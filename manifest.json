@@ -1,18 +1,18 @@
 {
-  "short_name": "Missão PMPE",
-  "name": "Missão PMPE 2026 - Preparatório Oficial Soldado",
+  "short_name": "BASE 35",
+  "name": "BASE 35 • P. Santos — Preparatório PMPE 2026",
   "icons": [
     {
-      "src": "./brasao-pmpe.png",
+      "src": "./logo-base35.jpg",
       "sizes": "192x192 512x512",
-      "type": "image/png",
+      "type": "image/jpeg",
       "purpose": "any maskable"
     }
   ],
   "start_url": "./",
-  "background_color": "#07080a",
-  "theme_color": "#07080a",
+  "background_color": "#080809",
+  "theme_color": "#080809",
   "display": "standalone",
   "orientation": "portrait",
-  "description": "Plataforma Tática Completa para Soldado da Polícia Militar de Pernambuco 2026 (Instituto AOCP): 2.052 Questões, Redação, SRS, TAF e Duelo 1v1."
+  "description": "BASE 35 • P. Santos — Plataforma Tática Espartana para Soldado da PMPE 2026 (Instituto AOCP): 2.526+ Questões, Telemetria em Tempo Real, Redação, SRS, TAF e Duelo 1v1."
 }
