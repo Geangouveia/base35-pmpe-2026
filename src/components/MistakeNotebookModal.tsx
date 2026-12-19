@@ -36,7 +36,7 @@ interface MistakeNotebookModalProps {
   userName: string;
   allQuestions: QuizQuestion[];
   onClose: () => void;
-  onQuestionAnswered?: (isCorrect: boolean, xpGained: number) => void;
+  onQuestionAnswered?: (isCorrect: boolean, xpGained: number, questionId?: string, categoryId?: string) => void;
 }
 
 export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
@@ -92,17 +92,17 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
 
     if (isCorrect) {
       sound.playSuccess();
-      onQuestionAnswered?.(true, 40);
+      onQuestionAnswered?.(true, 40, currentQ.id, currentQ.categoryId);
 
       confetti({
         particleCount: 40,
         spread: 60,
         origin: { y: 0.5 },
-        colors: ['#22c55e', '#10b981', '#3b82f6', '#fbbf24']
+        colors: ['#22c55e', '#10b981', '#c9a26b', '#e2c396']
       });
     } else {
       sound.playError();
-      onQuestionAnswered?.(false, 0);
+      onQuestionAnswered?.(false, 0, currentQ.id, currentQ.categoryId);
     }
   };
 
@@ -223,9 +223,9 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
                 </h2>
                 <span
                   style={{
-                    background: 'rgba(245, 158, 11, 0.2)',
-                    border: '1px solid #f59e0b',
-                    color: '#fbbf24',
+                    background: 'rgba(201, 162, 107, 0.2)',
+                    border: '1px solid #c9a26b',
+                    color: '#e2c396',
                     padding: '0.12rem 0.5rem',
                     borderRadius: '6px',
                     fontSize: '0.7rem',
@@ -297,9 +297,9 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
               fontWeight: 800,
               cursor: 'pointer',
               border: 'none',
-              background: activeTab === 'all_mistakes' ? '#f59e0b' : 'rgba(255, 255, 255, 0.06)',
+              background: activeTab === 'all_mistakes' ? '#c9a26b' : 'rgba(255, 255, 255, 0.06)',
               color: activeTab === 'all_mistakes' ? '#000000' : '#ffffff',
-              boxShadow: activeTab === 'all_mistakes' ? '0 0 12px rgba(245, 158, 11, 0.4)' : 'none'
+              boxShadow: activeTab === 'all_mistakes' ? '0 0 12px rgba(201, 162, 107, 0.4)' : 'none'
             }}
           >
             <Target size={14} />
@@ -342,9 +342,9 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
                   <div style={{ fontSize: '0.72rem', color: '#94a3b8', marginTop: '0.2rem' }}>Aguardando retreinamento imediato</div>
                 </div>
 
-                <div style={{ background: 'rgba(245, 158, 11, 0.1)', border: '1px solid rgba(245, 158, 11, 0.3)', borderRadius: '14px', padding: '1rem' }}>
+                <div style={{ background: 'rgba(201, 162, 107, 0.1)', border: '1px solid rgba(201, 162, 107, 0.3)', borderRadius: '14px', padding: '1rem' }}>
                   <div style={{ fontSize: '0.75rem', color: '#fef08a', fontWeight: 800 }}>EM APRENDIZADO (1-3 DIAS)</div>
-                  <div style={{ fontSize: '2rem', fontWeight: 900, color: '#fbbf24', marginTop: '0.25rem' }}>{srsStats.learning}</div>
+                  <div style={{ fontSize: '2rem', fontWeight: 900, color: '#e2c396', marginTop: '0.25rem' }}>{srsStats.learning}</div>
                   <div style={{ fontSize: '0.72rem', color: '#94a3b8', marginTop: '0.2rem' }}>Ciclo inicial de retenção rápida</div>
                 </div>
 
@@ -361,9 +361,9 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
                 </div>
               </div>
 
-              <div style={{ background: 'rgba(15, 20, 28, 0.8)', border: '1px solid rgba(245, 158, 11, 0.25)', borderRadius: '14px', padding: '1.25rem', color: '#cbd5e1', fontSize: '0.86rem', lineHeight: 1.6 }}>
-                <h4 style={{ margin: '0 0 0.5rem', color: '#fbbf24', fontSize: '0.98rem', fontWeight: 900, display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                  <BrainCircuit size={18} color="#fbbf24" />
+              <div style={{ background: 'rgba(15, 20, 28, 0.8)', border: '1px solid rgba(201, 162, 107, 0.25)', borderRadius: '14px', padding: '1.25rem', color: '#cbd5e1', fontSize: '0.86rem', lineHeight: 1.6 }}>
+                <h4 style={{ margin: '0 0 0.5rem', color: '#e2c396', fontSize: '0.98rem', fontWeight: 900, display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                  <BrainCircuit size={18} color="#e2c396" />
                   Como Funciona o Algoritmo SM-2 no seu Concurso:
                 </h4>
                 Quando você erra uma questão, nosso sistema salva o ponto cego e agenda revisões em intervalos matemáticos:
@@ -402,7 +402,7 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
               {/* STATUS DA QUESTÃO NO SRS */}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', background: 'rgba(15, 20, 28, 0.9)', padding: '0.65rem 1rem', borderRadius: '12px', border: '1px solid rgba(255, 255, 255, 0.08)' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-                  <span style={{ fontSize: '0.78rem', fontWeight: 900, color: '#fbbf24' }}>
+                  <span style={{ fontSize: '0.78rem', fontWeight: 900, color: '#e2c396' }}>
                     Questão {selectedIdx + 1} de {currentQuestionsList.length}
                   </span>
                   <span style={{ fontSize: '0.72rem', background: 'rgba(220, 38, 38, 0.25)', color: '#fca5a5', padding: '0.1rem 0.45rem', borderRadius: '4px', fontWeight: 800 }}>
@@ -424,9 +424,9 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
                       display: 'flex',
                       alignItems: 'center',
                       gap: '0.35rem',
-                      background: isAudioPlaying ? '#dc2626' : 'rgba(245, 158, 11, 0.15)',
-                      border: isAudioPlaying ? '1px solid #ef4444' : '1px solid rgba(245, 158, 11, 0.4)',
-                      color: isAudioPlaying ? '#ffffff' : '#fbbf24',
+                      background: isAudioPlaying ? '#dc2626' : 'rgba(201, 162, 107, 0.15)',
+                      border: isAudioPlaying ? '1px solid #ef4444' : '1px solid rgba(201, 162, 107, 0.4)',
+                      color: isAudioPlaying ? '#ffffff' : '#e2c396',
                       padding: '0.35rem 0.75rem',
                       borderRadius: '8px',
                       fontSize: '0.75rem',
@@ -543,7 +543,7 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
                   </div>
 
                   {currentQ.dicaMacete && (
-                    <div style={{ background: 'rgba(245, 158, 11, 0.15)', border: '1px solid rgba(245, 158, 11, 0.35)', borderRadius: '10px', padding: '0.6rem 0.9rem', color: '#fef08a', fontSize: '0.82rem', fontWeight: 700 }}>
+                    <div style={{ background: 'rgba(201, 162, 107, 0.15)', border: '1px solid rgba(201, 162, 107, 0.35)', borderRadius: '10px', padding: '0.6rem 0.9rem', color: '#fef08a', fontSize: '0.82rem', fontWeight: 700 }}>
                       💡 <strong>Dica Tática PMPE:</strong> {currentQ.dicaMacete}
                     </div>
                   )}
@@ -580,8 +580,8 @@ export const MistakeNotebookModal: React.FC<MistakeNotebookModalProps> = ({
                         <button
                           onClick={() => handleGradeSrs('hard')}
                           style={{
-                            background: 'rgba(245, 158, 11, 0.2)',
-                            border: '1px solid #f59e0b',
+                            background: 'rgba(201, 162, 107, 0.2)',
+                            border: '1px solid #c9a26b',
                             color: '#fde047',
                             padding: '0.65rem 0.5rem',
                             borderRadius: '10px',

@@ -61,8 +61,6 @@ export const RetaFinalModal: React.FC<RetaFinalModalProps> = ({
   onOpenMistakes,
   userName = 'Soldado'
 }) => {
-  if (!isOpen) return null;
-
   const [completedDays, setCompletedDays] = useState<Record<number, boolean>>(() => {
     try {
       const saved = localStorage.getItem(`pmpe_reta_final_${userName}`);
@@ -70,6 +68,8 @@ export const RetaFinalModal: React.FC<RetaFinalModalProps> = ({
     } catch {}
     return {};
   });
+
+  if (!isOpen) return null;
 
   const toggleDay = (day: number) => {
     sound.playClick();
@@ -112,10 +112,10 @@ export const RetaFinalModal: React.FC<RetaFinalModalProps> = ({
           width: '100%',
           maxWidth: '1050px',
           maxHeight: '94vh',
-          background: 'linear-gradient(180deg, #090e1a 0%, #05070c 100%)',
-          border: '2px solid rgba(245, 158, 11, 0.55)',
+          background: 'linear-gradient(180deg, #111216 0%, #08080a 100%)',
+          border: '2px solid rgba(201, 162, 107, 0.55)',
           borderRadius: '20px',
-          boxShadow: '0 0 50px rgba(0, 0, 0, 0.8), 0 0 30px rgba(245, 158, 11, 0.25)',
+          boxShadow: '0 0 50px rgba(0, 0, 0, 0.8), 0 0 30px rgba(201, 162, 107, 0.25)',
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden'
@@ -125,8 +125,8 @@ export const RetaFinalModal: React.FC<RetaFinalModalProps> = ({
         <div
           style={{
             padding: '1.25rem 1.5rem',
-            background: 'linear-gradient(90deg, rgba(220, 38, 38, 0.35) 0%, rgba(10, 17, 32, 0.98) 100%)',
-            borderBottom: '1px solid rgba(245, 158, 11, 0.35)',
+            background: 'linear-gradient(90deg, rgba(220, 38, 38, 0.35) 0%, rgba(12, 13, 16, 0.98) 100%)',
+            borderBottom: '1px solid rgba(201, 162, 107, 0.35)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -177,7 +177,7 @@ export const RetaFinalModal: React.FC<RetaFinalModalProps> = ({
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-            <div style={{ fontSize: '0.84rem', color: '#fbbf24', fontWeight: 800 }}>
+            <div style={{ fontSize: '0.84rem', color: '#e2c396', fontWeight: 800 }}>
               Progresso: {completedCount}/15 Dias ({progressPct}%)
             </div>
 
@@ -210,7 +210,7 @@ export const RetaFinalModal: React.FC<RetaFinalModalProps> = ({
             style={{
               height: '100%',
               width: `${progressPct}%`,
-              background: 'linear-gradient(90deg, #ef4444 0%, #f59e0b 60%, #22c55e 100%)',
+              background: 'linear-gradient(90deg, #ef4444 0%, #c9a26b 60%, #22c55e 100%)',
               transition: 'width 0.3s ease'
             }}
           />
@@ -272,8 +272,8 @@ export const RetaFinalModal: React.FC<RetaFinalModalProps> = ({
                           fontWeight: 800,
                           padding: '0.1rem 0.45rem',
                           borderRadius: '4px',
-                          background: 'rgba(245, 158, 11, 0.2)',
-                          color: '#fbbf24'
+                          background: 'rgba(201, 162, 107, 0.2)',
+                          color: '#e2c396'
                         }}
                       >
                         {item.focus}
@@ -291,8 +291,8 @@ export const RetaFinalModal: React.FC<RetaFinalModalProps> = ({
                   style={{
                     padding: '0.5rem 1.15rem',
                     borderRadius: '8px',
-                    background: 'linear-gradient(135deg, #f59e0b, #d97706)',
-                    color: '#060b17',
+                    background: 'linear-gradient(135deg, #c9a26b, #d97706)',
+                    color: '#0a0b0e',
                     fontWeight: 900,
                     fontSize: '0.82rem',
                     border: 'none',

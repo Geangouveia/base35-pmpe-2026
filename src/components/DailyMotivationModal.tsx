@@ -22,7 +22,7 @@ export const DailyMotivationModal: React.FC<DailyMotivationModalProps> = ({
       particleCount: 70,
       spread: 70,
       origin: { y: 0.6 },
-      colors: ['#06b6d4', '#f59e0b', '#3b82f6', '#10b981']
+      colors: ['#06b6d4', '#c9a26b', '#3b82f6', '#10b981']
     });
     onClose();
   };
@@ -36,8 +36,8 @@ export const DailyMotivationModal: React.FC<DailyMotivationModalProps> = ({
           padding: '2.5rem 2rem',
           textAlign: 'center',
           background: 'linear-gradient(180deg, rgba(15, 23, 42, 0.96) 0%, rgba(8, 14, 28, 0.98) 100%)',
-          border: '1px solid rgba(245, 158, 11, 0.4)',
-          boxShadow: '0 25px 60px rgba(0, 0, 0, 0.8), 0 0 35px rgba(245, 158, 11, 0.25)',
+          border: '1px solid rgba(201, 162, 107, 0.4)',
+          boxShadow: '0 25px 60px rgba(0, 0, 0, 0.8), 0 0 35px rgba(201, 162, 107, 0.25)',
           position: 'relative'
         }}
       >
@@ -66,9 +66,9 @@ export const DailyMotivationModal: React.FC<DailyMotivationModalProps> = ({
           gap: '0.4rem',
           padding: '0.25rem 0.8rem',
           borderRadius: '20px',
-          background: 'rgba(245, 158, 11, 0.15)',
-          border: '1px solid rgba(245, 158, 11, 0.35)',
-          color: '#fbbf24',
+          background: 'rgba(201, 162, 107, 0.15)',
+          border: '1px solid rgba(201, 162, 107, 0.35)',
+          color: '#e2c396',
           fontSize: '0.75rem',
           fontWeight: 800,
           textTransform: 'uppercase',
@@ -118,7 +118,7 @@ export const DailyMotivationModal: React.FC<DailyMotivationModalProps> = ({
             color: '#94a3b8',
             fontWeight: 700
           }}>
-            <Award size={16} color="#fbbf24" />
+            <Award size={16} color="#e2c396" />
             <span>— {quote.author}</span>
           </div>
         </div>

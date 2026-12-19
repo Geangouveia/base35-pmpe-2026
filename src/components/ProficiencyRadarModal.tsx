@@ -13,6 +13,7 @@ import {
   HelpCircle
 } from 'lucide-react';
 import { getAllStudents } from '../utils/studentAnalytics';
+import { getLocalLiveTelemetry } from '../utils/platformTracker';
 import { sound } from '../utils/sound';
 
 interface ProficiencyRadarModalProps {
@@ -51,16 +52,22 @@ export const ProficiencyRadarModal: React.FC<ProficiencyRadarModalProps> = ({
   currentUser,
   onNavigateToCategory
 }) => {
-  if (!isOpen) return null;
-
-  // Carrega os dados reais do aluno atual
+  // Carrega os dados reais em tempo real do aluno atual
   const subjectData: SubjectProficiency[] = useMemo(() => {
     let studentStats: Record<string, { answered: number; correct: number; accuracy: number }> = {};
     if (currentUser) {
       const all = getAllStudents();
       const profile = all[currentUser.trim()];
       if (profile && profile.subjectStats) {
-        studentStats = profile.subjectStats;
+        studentStats = { ...profile.subjectStats };
+      }
+      const live = getLocalLiveTelemetry(currentUser);
+      if (live?.subjectStats) {
+        for (const [k, v] of Object.entries(live.subjectStats)) {
+          if (!studentStats[k] || v.answered > studentStats[k].answered) {
+            studentStats[k] = { answered: v.answered, correct: v.correct, accuracy: v.accuracy };
+          }
+        }
       }
     }
 
@@ -91,7 +98,7 @@ export const ProficiencyRadarModal: React.FC<ProficiencyRadarModalProps> = ({
         recommendation: sub.tip
       };
     });
-  }, [currentUser]);
+  }, [currentUser, isOpen]);
 
   // Cálculos do Gráfico de Radar SVG
   const size = 380;
@@ -130,6 +137,8 @@ export const ProficiencyRadarModal: React.FC<ProficiencyRadarModalProps> = ({
   const warningSubjects = subjectData.filter((s) => s.zone === 'warning');
   const safeSubjects = subjectData.filter((s) => s.zone === 'safe');
 
+  if (!isOpen) return null;
+
   return (
     <div
       style={{
@@ -150,10 +159,10 @@ export const ProficiencyRadarModal: React.FC<ProficiencyRadarModalProps> = ({
           width: '100%',
           maxWidth: '1050px',
           maxHeight: '94vh',
-          background: 'linear-gradient(180deg, #090e1a 0%, #05070c 100%)',
-          border: '2px solid rgba(245, 158, 11, 0.45)',
+          background: 'linear-gradient(180deg, #111216 0%, #08080a 100%)',
+          border: '2px solid rgba(201, 162, 107, 0.45)',
           borderRadius: '20px',
-          boxShadow: '0 0 50px rgba(0, 0, 0, 0.8), 0 0 30px rgba(245, 158, 11, 0.15)',
+          boxShadow: '0 0 50px rgba(0, 0, 0, 0.8), 0 0 30px rgba(201, 162, 107, 0.15)',
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden'
@@ -163,8 +172,8 @@ export const ProficiencyRadarModal: React.FC<ProficiencyRadarModalProps> = ({
         <div
           style={{
             padding: '1.25rem 1.5rem',
-            background: 'linear-gradient(90deg, rgba(30, 58, 138, 0.3) 0%, rgba(10, 17, 32, 0.95) 100%)',
-            borderBottom: '1px solid rgba(245, 158, 11, 0.35)',
+            background: 'linear-gradient(90deg, rgba(201, 162, 107, 0.14) 0%, rgba(12, 13, 16, 0.97) 100%)',
+            borderBottom: '1px solid rgba(201, 162, 107, 0.35)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -178,11 +187,11 @@ export const ProficiencyRadarModal: React.FC<ProficiencyRadarModalProps> = ({
                 width: '44px',
                 height: '44px',
                 borderRadius: '12px',
-                background: 'linear-gradient(135deg, #f59e0b, #d97706)',
+                background: 'linear-gradient(135deg, #c9a26b, #d97706)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                boxShadow: '0 0 16px rgba(245, 158, 11, 0.4)',
+                boxShadow: '0 0 16px rgba(201, 162, 107, 0.4)',
                 color: '#ffffff'
               }}
             >
@@ -196,9 +205,9 @@ export const ProficiencyRadarModal: React.FC<ProficiencyRadarModalProps> = ({
                 </h2>
                 <span
                   style={{
-                    background: 'rgba(245, 158, 11, 0.2)',
-                    border: '1px solid #f59e0b',
-                    color: '#fbbf24',
+                    background: 'rgba(201, 162, 107, 0.2)',
+                    border: '1px solid #c9a26b',
+                    color: '#e2c396',
                     padding: '0.15rem 0.55rem',
                     borderRadius: '6px',
                     fontSize: '0.72rem',
@@ -271,12 +280,12 @@ export const ProficiencyRadarModal: React.FC<ProficiencyRadarModalProps> = ({
                   width: '42px',
                   height: '42px',
                   borderRadius: '10px',
-                  background: 'rgba(245, 158, 11, 0.2)',
-                  border: '1px solid #f59e0b',
+                  background: 'rgba(201, 162, 107, 0.2)',
+                  border: '1px solid #c9a26b',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  color: '#fbbf24'
+                  color: '#e2c396'
                 }}
               >
                 <TrendingUp size={22} />
@@ -285,7 +294,7 @@ export const ProficiencyRadarModal: React.FC<ProficiencyRadarModalProps> = ({
                 <div style={{ fontSize: '0.75rem', color: '#94a3b8', textTransform: 'uppercase', fontWeight: 700 }}>
                   Aproveitamento Global
                 </div>
-                <div style={{ fontSize: '1.4rem', fontWeight: 900, color: '#fbbf24' }}>
+                <div style={{ fontSize: '1.4rem', fontWeight: 900, color: '#e2c396' }}>
                   {avgAccuracy}%
                 </div>
               </div>
@@ -436,8 +445,8 @@ export const ProficiencyRadarModal: React.FC<ProficiencyRadarModalProps> = ({
                       return `${x.toFixed(1)},${y.toFixed(1)}`;
                     })
                     .join(' ')}
-                  fill="rgba(245, 158, 11, 0.35)"
-                  stroke="#f59e0b"
+                  fill="rgba(201, 162, 107, 0.35)"
+                  stroke="#c9a26b"
                   strokeWidth="2.5"
                 />
 
@@ -446,7 +455,7 @@ export const ProficiencyRadarModal: React.FC<ProficiencyRadarModalProps> = ({
                   const pt = getCoordinates(idx, item.accuracy);
                   const labelPt = getCoordinates(idx, 118);
 
-                  const ptColor = item.zone === 'safe' ? '#22c55e' : item.zone === 'warning' ? '#f59e0b' : '#ef4444';
+                  const ptColor = item.zone === 'safe' ? '#22c55e' : item.zone === 'warning' ? '#c9a26b' : '#ef4444';
 
                   return (
                     <g key={item.id}>
@@ -504,8 +513,8 @@ export const ProficiencyRadarModal: React.FC<ProficiencyRadarModalProps> = ({
                   <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#22c55e' }} />
                   Zona Segura (≥70%)
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', color: '#fbbf24' }}>
-                  <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#f59e0b' }} />
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', color: '#e2c396' }}>
+                  <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#c9a26b' }} />
                   Atenção (50-69%)
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', color: '#f87171' }}>
@@ -518,7 +527,7 @@ export const ProficiencyRadarModal: React.FC<ProficiencyRadarModalProps> = ({
             {/* LISTA DE MATÉRIAS & PRESCRIÇÃO TÁTICA */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.25rem' }}>
-                <Target size={18} color="#fbbf24" />
+                <Target size={18} color="#e2c396" />
                 <h3 style={{ margin: 0, fontSize: '1.05rem', color: '#ffffff', fontWeight: 900 }}>
                   Prescrição Tática de Estudos
                 </h3>
@@ -528,8 +537,8 @@ export const ProficiencyRadarModal: React.FC<ProficiencyRadarModalProps> = ({
                 const isDanger = item.zone === 'danger';
                 const isWarning = item.zone === 'warning';
 
-                const borderColor = isDanger ? 'rgba(239, 68, 68, 0.5)' : isWarning ? 'rgba(245, 158, 11, 0.4)' : 'rgba(34, 197, 94, 0.3)';
-                const badgeBg = isDanger ? 'rgba(239, 68, 68, 0.2)' : isWarning ? 'rgba(245, 158, 11, 0.2)' : 'rgba(34, 197, 94, 0.2)';
+                const borderColor = isDanger ? 'rgba(239, 68, 68, 0.5)' : isWarning ? 'rgba(201, 162, 107, 0.4)' : 'rgba(34, 197, 94, 0.3)';
+                const badgeBg = isDanger ? 'rgba(239, 68, 68, 0.2)' : isWarning ? 'rgba(201, 162, 107, 0.2)' : 'rgba(34, 197, 94, 0.2)';
                 const badgeColor = isDanger ? '#fca5a5' : isWarning ? '#fef08a' : '#86efac';
 
                 return (
@@ -575,7 +584,7 @@ export const ProficiencyRadarModal: React.FC<ProficiencyRadarModalProps> = ({
                         style={{
                           height: '100%',
                           width: `${item.accuracy}%`,
-                          background: isDanger ? '#ef4444' : isWarning ? '#f59e0b' : '#22c55e',
+                          background: isDanger ? '#ef4444' : isWarning ? '#c9a26b' : '#22c55e',
                           borderRadius: '3px'
                         }}
                       />
@@ -583,7 +592,7 @@ export const ProficiencyRadarModal: React.FC<ProficiencyRadarModalProps> = ({
 
                     {/* Dica Cirúrgica */}
                     <div style={{ fontSize: '0.78rem', color: '#cbd5e1', lineHeight: 1.4 }}>
-                      <strong style={{ color: '#fbbf24' }}>Mira da Prova: </strong>
+                      <strong style={{ color: '#e2c396' }}>Mira da Prova: </strong>
                       {item.recommendation}
                     </div>
 
@@ -603,7 +612,7 @@ export const ProficiencyRadarModal: React.FC<ProficiencyRadarModalProps> = ({
         <div
           style={{
             padding: '1rem 1.5rem',
-            background: 'rgba(10, 17, 32, 0.95)',
+            background: 'rgba(12, 13, 16, 0.97)',
             borderTop: '1px solid rgba(255, 255, 255, 0.1)',
             display: 'flex',
             justifyContent: 'space-between',
@@ -613,7 +622,7 @@ export const ProficiencyRadarModal: React.FC<ProficiencyRadarModalProps> = ({
           }}
         >
           <div style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
-            Edital PMPE AOCP: Exige nota mínima geral e <strong style={{ color: '#fbbf24' }}>NUNCA ZERAR NENHUMA DISCIPLINA</strong>.
+            Edital PMPE AOCP: Exige nota mínima geral e <strong style={{ color: '#e2c396' }}>NUNCA ZERAR NENHUMA DISCIPLINA</strong>.
           </div>
 
           <button
@@ -624,8 +633,8 @@ export const ProficiencyRadarModal: React.FC<ProficiencyRadarModalProps> = ({
             style={{
               padding: '0.65rem 1.5rem',
               borderRadius: '10px',
-              background: 'linear-gradient(135deg, #f59e0b, #d97706)',
-              color: '#060b17',
+              background: 'linear-gradient(135deg, #c9a26b, #d97706)',
+              color: '#0a0b0e',
               fontWeight: 900,
               fontSize: '0.88rem',
               border: 'none',

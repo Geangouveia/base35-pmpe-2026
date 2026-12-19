@@ -4,6 +4,8 @@
  * Sincronizado em tempo real na nuvem KVdb para múltiplos aparelhos (PC, celular, tablet).
  */
 
+import { cloudGetJson, cloudPutJson, isSupabaseActive } from './cloudStorage';
+
 export interface UserAccessRecord {
   name: string;
   status: 'approved' | 'pending' | 'rejected';
@@ -18,6 +20,24 @@ export interface UserAccessRecord {
   boundAt?: string;
   // Liberação VIP de Recursos pelo Comandante Gean (R$ 4,00)
   hasScheduleAccess?: boolean;
+  // Controle de Atualização Paga BASE 35 (liberado manualmente pelo Comandante Gean após pagamento via WhatsApp)
+  hasBase35Update?: boolean;
+  base35UpdatedAt?: string;
+  // Teste Grátis de 2 Dias (48h) para Novos Alunos (Acesso Parcial Degustação)
+  isTrial?: boolean;
+  trialStartedAt?: string;
+  trialExpiresAt?: string;
+  convertedFromTrialAt?: string;
+  // Resumo dos Simulados Automáticos de Domingo (visível no Painel do Comandante)
+  lastSundayEdition?: number;
+  lastSundayScore?: number;
+  lastSundayTotal?: number;
+  lastSundayDate?: string;
+  sundaySimuladosCount?: number;
+  // Sistema de Indicação ("Recrute um Guerreiro")
+  referralCode?: string;
+  referredBy?: string;
+  referredByCode?: string;
   // Sessão Ativa & Anti-Fraude
   activeSessionToken?: string;
   lastSessionHeartbeat?: string;
@@ -28,8 +48,15 @@ export interface UserAccessRecord {
   lastActiveTime?: string;
   lastLocationCity?: string;
   questionsTodayCount?: number;
+  correctTodayCount?: number;
   questionsTotalCount?: number;
+  correctTotalCount?: number;
+  wrongTotalCount?: number;
   overallAccuracy?: number;
+  timeTodaySeconds?: number;
+  totalTimeSeconds?: number;
+  currentActivity?: string;
+  lastHeartbeatIso?: string;
 }
 
 /**
@@ -256,6 +283,11 @@ export async function pushRegistryToCloud(registry: Record<string, UserAccessRec
 
     const consolidated = { ...currentCloud, ...registry };
 
+    // Espelha no Supabase automaticamente quando ativado pelo Comandante
+    if (isSupabaseActive()) {
+      cloudPutJson(MASTER_KEY_PREFIX, consolidated).catch(() => {});
+    }
+
     const res = await fetchWithTimeout(`${CLOUD_API_BASE}/${MASTER_KEY_PREFIX}?ttl=31536000`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -276,6 +308,16 @@ export async function fetchRegistryFromCloud(): Promise<Record<string, UserAcces
   const t = Date.now();
   let cloudRegistry: Record<string, UserAccessRecord> = {};
 
+  // 0. Se Supabase estiver ativo, lê dele com prioridade
+  if (isSupabaseActive()) {
+    try {
+      const sbData = await cloudGetJson<Record<string, UserAccessRecord>>(MASTER_KEY_PREFIX);
+      if (sbData && typeof sbData === 'object') {
+        cloudRegistry = sbData;
+      }
+    } catch {}
+  }
+
   // 1. Busca auth_registry_pmpe com cache-busting (rapido e confiavel em 1 unica requisicao)
   try {
     const res = await fetchWithTimeout(`${CLOUD_API_BASE}/${MASTER_KEY_PREFIX}?_t=${t}`, {
@@ -288,7 +330,7 @@ export async function fetchRegistryFromCloud(): Promise<Record<string, UserAcces
     if (res.ok) {
       const cloudData: Record<string, UserAccessRecord> = await res.json();
       if (cloudData && typeof cloudData === 'object') {
-        cloudRegistry = cloudData;
+        cloudRegistry = { ...cloudData, ...cloudRegistry };
       }
     }
   } catch (err) {
@@ -334,6 +376,18 @@ export async function fetchRegistryFromCloud(): Promise<Record<string, UserAcces
                         boundDeviceName: sp.boundDeviceName,
                         boundAt: sp.boundAt,
                         hasScheduleAccess: sp.hasScheduleAccess,
+                        hasBase35Update: Boolean(sp.hasBase35Update),
+                        base35UpdatedAt: sp.base35UpdatedAt,
+                        isTrial: Boolean(sp.isTrial),
+                        trialStartedAt: sp.trialStartedAt,
+                        trialExpiresAt: sp.trialExpiresAt,
+                        convertedFromTrialAt: sp.convertedFromTrialAt,
+                        phoneNumber: sp.phoneNumber,
+                        lastSundayEdition: sp.lastSundayEdition,
+                        lastSundayScore: sp.lastSundayScore,
+                        lastSundayTotal: sp.lastSundayTotal,
+                        lastSundayDate: sp.lastSundayDate,
+                        sundaySimuladosCount: sp.sundaySimuladosCount,
                         activeSessionToken: sp.activeSessionToken
                       };
                     }
@@ -517,11 +571,12 @@ export async function registerNewUser(
 
 /**
  * Cadastra e matricula um novo aluno pelo Comandante Gean
- * Cria já com status 'approved' e senha definida
+ * Cria já com status 'approved', senha definida e opção de liberar ou não a Atualização BASE 35
  */
 export async function registerStudentByCommander(
   name: string,
-  pass: string
+  pass: string,
+  grantBase35Update: boolean = true
 ): Promise<{ success: boolean; message: string; userRecord?: UserAccessRecord }> {
   const cleanName = name.trim();
   const cleanPass = pass.trim();
@@ -546,8 +601,13 @@ export async function registerStudentByCommander(
     registry[existingKey].status = 'approved';
     registry[existingKey].personalPassword = cleanPass;
     registry[existingKey].hasChangedPassword = true;
+    registry[existingKey].hasBase35Update = grantBase35Update;
+    if (grantBase35Update) {
+      registry[existingKey].base35UpdatedAt = new Date().toISOString();
+    }
     saveLocalUsersRegistry(registry);
     await pushRegistryToCloud(registry);
+    await syncAtomicBase35Flag(existingKey, grantBase35Update);
     return {
       success: true,
       message: `Aluno "${cleanName}" já existia e teve a matrícula e senha atualizadas com sucesso!`,
@@ -563,11 +623,14 @@ export async function registerStudentByCommander(
     approvedAt: new Date().toISOString(),
     hasChangedPassword: true,
     personalPassword: cleanPass,
+    hasBase35Update: grantBase35Update,
+    base35UpdatedAt: grantBase35Update ? new Date().toISOString() : undefined,
   };
 
   registry[key] = newStudent;
   saveLocalUsersRegistry(registry);
   await pushRegistryToCloud(registry);
+  await syncAtomicBase35Flag(key, grantBase35Update);
 
   // Também registra na nuvem de pelotão (student_*) para sincronizar com o ranking e estatísticas!
   try {
@@ -579,6 +642,8 @@ export async function registerStudentByCommander(
         name: cleanName,
         firstLogin: new Date().toISOString(),
         lastLogin: new Date().toISOString(),
+        hasBase35Update: grantBase35Update,
+        base35UpdatedAt: grantBase35Update ? new Date().toISOString() : undefined,
         totalSessions: 0,
         totalAnswered: 0,
         totalCorrect: 0,
@@ -596,7 +661,7 @@ export async function registerStudentByCommander(
 
   return {
     success: true,
-    message: `Aluno "${cleanName}" matriculado com sucesso no Batalhão! Senha liberada.`,
+    message: `Aluno "${cleanName}" matriculado com sucesso no Batalhão! ${grantBase35Update ? 'Atualização BASE 35 já liberada.' : 'Versão base liberada (BASE 35 bloqueada até pagamento).'}`,
     userRecord: newStudent
   };
 }
@@ -1270,7 +1335,7 @@ export async function revokeScheduleAccess(targetKeyOrName: string): Promise<boo
 export interface StudentSupportRequest {
   id: string;
   userName: string;
-  type: 'cronograma_vip' | 'sugestao' | 'duvida' | 'report_erro' | 'outro';
+  type: 'teste_gratis_2dias' | 'atualizacao_base35' | 'cronograma_vip' | 'sugestao' | 'duvida' | 'report_erro' | 'outro';
   message: string;
   whatsappContact?: string;
   createdAt: string;
@@ -1420,21 +1485,36 @@ export async function updateStudentTelemetry(
   data: {
     locationCity?: string;
     questionsTodayCount?: number;
+    correctTodayCount?: number;
     questionsTotalCount?: number;
+    correctTotalCount?: number;
+    wrongTotalCount?: number;
     overallAccuracy?: number;
+    timeTodaySeconds?: number;
+    totalTimeSeconds?: number;
+    currentActivity?: string;
+    lastHeartbeatIso?: string;
   }
 ): Promise<void> {
-  if (!userName || isMasterUser(userName)) return;
+  if (!userName) return;
   const key = normalizeUserName(userName);
 
   try {
     const registry = getLocalUsersRegistry();
-    if (registry[key]) {
-      registry[key].lastActiveTime = new Date().toISOString();
-      if (data.locationCity) registry[key].lastLocationCity = data.locationCity;
-      if (typeof data.questionsTodayCount === 'number') registry[key].questionsTodayCount = data.questionsTodayCount;
-      if (typeof data.questionsTotalCount === 'number') registry[key].questionsTotalCount = data.questionsTotalCount;
-      if (typeof data.overallAccuracy === 'number') registry[key].overallAccuracy = data.overallAccuracy;
+    const foundKey = findUserKey(registry, userName) || key;
+    if (registry[foundKey]) {
+      registry[foundKey].lastActiveTime = data.lastHeartbeatIso || new Date().toISOString();
+      if (data.locationCity) registry[foundKey].lastLocationCity = data.locationCity;
+      if (typeof data.questionsTodayCount === 'number') registry[foundKey].questionsTodayCount = data.questionsTodayCount;
+      if (typeof data.correctTodayCount === 'number') registry[foundKey].correctTodayCount = data.correctTodayCount;
+      if (typeof data.questionsTotalCount === 'number') registry[foundKey].questionsTotalCount = data.questionsTotalCount;
+      if (typeof data.correctTotalCount === 'number') registry[foundKey].correctTotalCount = data.correctTotalCount;
+      if (typeof data.wrongTotalCount === 'number') registry[foundKey].wrongTotalCount = data.wrongTotalCount;
+      if (typeof data.overallAccuracy === 'number') registry[foundKey].overallAccuracy = data.overallAccuracy;
+      if (typeof data.timeTodaySeconds === 'number') registry[foundKey].timeTodaySeconds = data.timeTodaySeconds;
+      if (typeof data.totalTimeSeconds === 'number') registry[foundKey].totalTimeSeconds = data.totalTimeSeconds;
+      if (data.currentActivity) registry[foundKey].currentActivity = data.currentActivity;
+      if (data.lastHeartbeatIso) registry[foundKey].lastHeartbeatIso = data.lastHeartbeatIso;
 
       saveLocalUsersRegistry(registry);
       pushRegistryToCloud(registry).catch(() => {});
@@ -1480,6 +1560,700 @@ export async function saveStudentPhoneAndScheduleTime(
     console.error('Erro ao salvar dados de contato do aluno:', err);
     return false;
   }
+}
+
+// ============================================================================
+// CONTROLE DE ATUALIZAÇÃO PAGA BASE 35 (LIBERAÇÃO VIA WHATSAPP PELO COMANDANTE)
+// ============================================================================
+
+export type Base35LockMode = 'features' | 'full';
+
+export interface Base35UpdateConfig {
+  lockMode: Base35LockMode; // 'features' = trava novidades (+400Q, Voz Quartel, Redação Foto, Simulado Domingo); 'full' = trava plataforma nova inteira
+  whatsappNumber: string;   // Ex: '5581987960927'
+  updatePriceLabel: string; // Ex: 'R$ 19,90' ou '' (negociar direto no WhatsApp)
+  trialEnabled?: boolean;   // Permite cadastro de novos alunos por 2 dias grátis (degustação parcial)
+  updatedAt?: string;
+}
+
+const BASE35_CONFIG_LOCAL_KEY = 'base35_update_config_v1';
+const BASE35_CONFIG_CLOUD_KEY = 'base35_update_config_v1';
+export const DEFAULT_COMMANDER_WHATSAPP = '5581987960927';
+export const TRIAL_DURATION_MS = 48 * 60 * 60 * 1000; // 48 horas exatas (2 dias grátis)
+
+export interface TrialStatusInfo {
+  isTrial: boolean;
+  isExpired: boolean;
+  remainingMs: number;
+  remainingLabel: string;
+  expiresAtIso?: string;
+}
+
+export function formatTrialRemaining(ms: number): string {
+  const safe = Math.max(0, Math.floor(ms / 1000));
+  if (safe <= 0) return 'Expirado';
+  const days = Math.floor(safe / 86400);
+  const hours = Math.floor((safe % 86400) / 3600);
+  const mins = Math.floor((safe % 3600) / 60);
+  if (days > 0) return `${days}d ${hours}h ${mins}min`;
+  if (hours > 0) return `${hours}h ${mins}min`;
+  return `${Math.max(1, mins)}min`;
+}
+
+export function computeTrialStatus(
+  record?: Pick<UserAccessRecord, 'isTrial' | 'trialExpiresAt'> | null
+): TrialStatusInfo {
+  if (!record || !record.isTrial) {
+    return { isTrial: false, isExpired: false, remainingMs: 0, remainingLabel: '' };
+  }
+  const expMs = record.trialExpiresAt ? new Date(record.trialExpiresAt).getTime() : 0;
+  const remainingMs = Math.max(0, expMs - Date.now());
+  const isExpired = !expMs || remainingMs <= 0;
+  return {
+    isTrial: true,
+    isExpired,
+    remainingMs,
+    remainingLabel: formatTrialRemaining(remainingMs),
+    expiresAtIso: record.trialExpiresAt
+  };
+}
+
+export function getUserTrialStatusLocal(userName?: string | null): TrialStatusInfo {
+  if (!userName || isMasterUser(userName)) {
+    return { isTrial: false, isExpired: false, remainingMs: 0, remainingLabel: '' };
+  }
+  try {
+    const reg = getLocalUsersRegistry();
+    const key = findUserKey(reg, userName);
+    if (key && reg[key]) {
+      return computeTrialStatus(reg[key]);
+    }
+    const norm = normalizeUserName(userName);
+    const raw = localStorage.getItem(`base35_trial_meta_${norm}`);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return computeTrialStatus(parsed);
+    }
+  } catch {}
+  return { isTrial: false, isExpired: false, remainingMs: 0, remainingLabel: '' };
+}
+
+export function getDefaultBase35UpdateConfig(): Base35UpdateConfig {
+  return {
+    lockMode: 'features',
+    whatsappNumber: DEFAULT_COMMANDER_WHATSAPP,
+    updatePriceLabel: '',
+    trialEnabled: true
+  };
+}
+
+export function getLocalBase35UpdateConfig(): Base35UpdateConfig {
+  try {
+    const raw = localStorage.getItem(BASE35_CONFIG_LOCAL_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      return {
+        lockMode: parsed.lockMode === 'full' ? 'full' : 'features',
+        whatsappNumber: String(parsed.whatsappNumber || DEFAULT_COMMANDER_WHATSAPP).replace(/\D/g, '') || DEFAULT_COMMANDER_WHATSAPP,
+        updatePriceLabel: typeof parsed.updatePriceLabel === 'string' ? parsed.updatePriceLabel : '',
+        trialEnabled: parsed.trialEnabled !== false,
+        updatedAt: parsed.updatedAt
+      };
+    }
+  } catch {}
+  return getDefaultBase35UpdateConfig();
+}
+
+export async function fetchBase35UpdateConfigFromCloud(): Promise<Base35UpdateConfig> {
+  const local = getLocalBase35UpdateConfig();
+  try {
+    const res = await fetchWithTimeout(`${CLOUD_API_BASE}/${BASE35_CONFIG_CLOUD_KEY}?_t=${Date.now()}`, {
+      cache: 'no-store'
+    }, 3500);
+    if (res.ok) {
+      const data = await res.json();
+      if (data && typeof data === 'object') {
+        const merged: Base35UpdateConfig = {
+          lockMode: data.lockMode === 'full' ? 'full' : 'features',
+          whatsappNumber: String(data.whatsappNumber || DEFAULT_COMMANDER_WHATSAPP).replace(/\D/g, '') || DEFAULT_COMMANDER_WHATSAPP,
+          updatePriceLabel: typeof data.updatePriceLabel === 'string' ? data.updatePriceLabel : '',
+          trialEnabled: data.trialEnabled !== false,
+          updatedAt: data.updatedAt
+        };
+        try {
+          localStorage.setItem(BASE35_CONFIG_LOCAL_KEY, JSON.stringify(merged));
+        } catch {}
+        return merged;
+      }
+    }
+  } catch {}
+  return local;
+}
+
+export async function saveBase35UpdateConfig(config: Base35UpdateConfig): Promise<boolean> {
+  const clean: Base35UpdateConfig = {
+    lockMode: config.lockMode === 'full' ? 'full' : 'features',
+    whatsappNumber: (config.whatsappNumber || DEFAULT_COMMANDER_WHATSAPP).replace(/\D/g, '') || DEFAULT_COMMANDER_WHATSAPP,
+    updatePriceLabel: (config.updatePriceLabel || '').trim(),
+    trialEnabled: config.trialEnabled !== false,
+    updatedAt: new Date().toISOString()
+  };
+  try {
+    localStorage.setItem(BASE35_CONFIG_LOCAL_KEY, JSON.stringify(clean));
+  } catch {}
+
+  try {
+    const res = await fetchWithTimeout(`${CLOUD_API_BASE}/${BASE35_CONFIG_CLOUD_KEY}?ttl=31536000`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(clean)
+    }, 4500);
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+export function buildTrialEnrollWhatsAppUrl(
+  userName: string,
+  phoneNumber?: string,
+  featureLabel?: string,
+  expired: boolean = false,
+  config?: Base35UpdateConfig
+): string {
+  const cfg = config || getLocalBase35UpdateConfig();
+  const phone = (cfg.whatsappNumber || DEFAULT_COMMANDER_WHATSAPP).replace(/\D/g, '') || DEFAULT_COMMANDER_WHATSAPP;
+  const normalizedPhone = phone.startsWith('55') ? phone : `55${phone}`;
+  const phoneSnippet = phoneNumber ? ` (Meu WhatsApp: ${phoneNumber})` : '';
+  const intro = expired
+    ? `Olá Comandante Gean! Meu teste grátis de 2 dias na *BASE 35 PMPE 2026* encerrou e eu quero fazer minha matrícula completa agora!`
+    : `Olá Comandante Gean! Estou no teste grátis de 2 dias da *BASE 35 PMPE 2026* e quero liberar a plataforma completa!`;
+  const featureSnippet = featureLabel ? ` Quero desbloquear "${featureLabel}" e todos os módulos!` : '';
+  const text = `${intro}\n👤 *Nome:* ${userName || 'Novo Aluno'}${phoneSnippet}${featureSnippet}`;
+  return `https://wa.me/${normalizedPhone}?text=${encodeURIComponent(text)}`;
+}
+
+export function buildBase35UpgradeWhatsAppUrl(
+  userName: string,
+  featureLabel?: string,
+  config?: Base35UpdateConfig
+): string {
+  const cfg = config || getLocalBase35UpdateConfig();
+  const phone = (cfg.whatsappNumber || DEFAULT_COMMANDER_WHATSAPP).replace(/\D/g, '') || DEFAULT_COMMANDER_WHATSAPP;
+  const normalizedPhone = phone.startsWith('55') ? phone : `55${phone}`;
+  const priceSnippet = cfg.updatePriceLabel ? ` (Valor: ${cfg.updatePriceLabel})` : '';
+  const featureSnippet = featureLabel ? ` Quero desbloquear "${featureLabel}" e todas as novidades!` : ' Quero desbloquear todas as novidades da versão atualizada!';
+  const text = `Olá Comandante Gean! Sou o(a) aluno(a) *${userName || 'Matriculado'}* da plataforma PMPE 2026 e quero efetuar o pagamento para liberar a *Atualização BASE 35* na minha conta${priceSnippet}.${featureSnippet}`;
+  return `https://wa.me/${normalizedPhone}?text=${encodeURIComponent(text)}`;
+}
+
+async function syncAtomicBase35Flag(
+  userKey: string,
+  granted: boolean,
+  extra?: { isTrial?: boolean; trialExpiresAt?: string }
+): Promise<void> {
+  const atomicKey = `base35_access_${encodeURIComponent(userKey)}`;
+  try {
+    await fetchWithTimeout(`${CLOUD_API_BASE}/${atomicKey}?ttl=31536000`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        hasBase35Update: granted,
+        isTrial: Boolean(extra?.isTrial),
+        trialExpiresAt: extra?.trialExpiresAt,
+        updatedAt: new Date().toISOString()
+      })
+    }, 3500);
+  } catch {}
+}
+
+/**
+ * Cadastro público de Teste Grátis de 2 Dias (48h) para novos alunos com proteção anti-abuso (1 teste por aparelho)
+ */
+export async function registerFreeTrialUser(
+  name: string,
+  phoneNumber: string,
+  pass: string,
+  referredByCode?: string
+): Promise<{
+  success: boolean;
+  message: string;
+  alreadyUsedDevice?: boolean;
+  userRecord?: UserAccessRecord;
+}> {
+  const cleanName = name.trim();
+  const cleanPhone = phoneNumber.trim();
+  const phoneDigits = cleanPhone.replace(/\D/g, '');
+  const cleanPass = pass.trim();
+
+  const cfg = await fetchBase35UpdateConfigFromCloud();
+  if (cfg.trialEnabled === false) {
+    return {
+      success: false,
+      message: 'O cadastro de teste grátis de 2 dias está temporariamente pausado pelo Comandante Gean. Fale direto no WhatsApp para fazer sua matrícula!'
+    };
+  }
+
+  if (!cleanName || cleanName.length < 3) {
+    return { success: false, message: 'Informe seu nome completo ou nome de guerra (mínimo 3 letras).' };
+  }
+  if (isMasterUser(cleanName)) {
+    return { success: false, message: 'Esta identificação é reservada ao Comando.' };
+  }
+  if (phoneDigits.length < 10) {
+    return { success: false, message: 'Informe um WhatsApp válido com DDD (ex: 81 99999-9999).' };
+  }
+  if (!cleanPass || cleanPass.length < 4) {
+    return { success: false, message: 'Crie uma senha com pelo menos 4 caracteres para acessar seus 2 dias grátis.' };
+  }
+
+  const deviceId = getCurrentDeviceId();
+  const deviceName = getDeviceFriendlyName();
+  const trialDeviceKey = `trial_dev_${encodeURIComponent(deviceId)}`;
+
+  // 1. Proteção Anti-Abuso Local + Nuvem (1 teste grátis por aparelho)
+  try {
+    const localUsed = localStorage.getItem('base35_trial_used_device');
+    if (localUsed) {
+      return {
+        success: false,
+        alreadyUsedDevice: true,
+        message: 'Este aparelho já utilizou o teste grátis de 2 dias da BASE 35. Fale com o Comandante Gean no WhatsApp para liberar sua matrícula completa!'
+      };
+    }
+    const devRes = await fetchWithTimeout(`${CLOUD_API_BASE}/${trialDeviceKey}?_t=${Date.now()}`, {
+      cache: 'no-store'
+    }, 3500);
+    if (devRes.ok) {
+      const existingTrial = await devRes.json();
+      if (existingTrial && existingTrial.deviceId) {
+        try {
+          localStorage.setItem('base35_trial_used_device', existingTrial.userName || 'used');
+        } catch {}
+        return {
+          success: false,
+          alreadyUsedDevice: true,
+          message: `Este aparelho já ativou um teste grátis de 2 dias anteriormente (${existingTrial.userName || 'conta anterior'}). Fale com o Comandante Gean no WhatsApp para ativar o acesso completo!`
+        };
+      }
+    }
+  } catch {}
+
+  // 2. Verifica se já existe conta com esse nome (não permite resetar conta existente!)
+  const key = normalizeUserName(cleanName);
+  const registry = await fetchRegistryFromCloud();
+  const existingKey = findUserKey(registry, cleanName);
+  if (existingKey && registry[existingKey]) {
+    return {
+      success: false,
+      message: `Já existe uma conta cadastrada com o nome "${cleanName}". Vá na aba "Já Sou Matriculado" e entre com sua senha!`
+    };
+  }
+
+  const nowIso = new Date().toISOString();
+  const expiresIso = new Date(Date.now() + TRIAL_DURATION_MS).toISOString();
+
+  // Resolve indicador (Sistema "Recrute um Guerreiro") caso tenha vindo por link ?ref= ou código
+  let resolvedReferrerName: string | undefined;
+  let resolvedReferrerCode: string | undefined;
+  const cleanRefInput = (referredByCode || '').trim().toUpperCase();
+  if (cleanRefInput) {
+    resolvedReferrerCode = cleanRefInput;
+    for (const rec of Object.values(registry)) {
+      const recClean = rec.name
+        .trim()
+        .toUpperCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/^(SOLDADO|SD\.?|RECRUTA|ALUNO|GUERREIRO|PMPE)\s+/i, '')
+        .replace(/[^A-Z0-9]/g, '');
+      const prefix = (recClean.slice(0, 5) || 'PMPE').padEnd(4, 'X');
+      let h = 0;
+      const seed = rec.name.trim().toLowerCase();
+      for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) % 90 + 10;
+      const derivedCode = (rec.referralCode || `B35-${prefix}${h}`).toUpperCase();
+      if (derivedCode === cleanRefInput || normalizeUserName(rec.name).toUpperCase() === cleanRefInput) {
+        resolvedReferrerName = rec.name;
+        resolvedReferrerCode = derivedCode;
+        break;
+      }
+    }
+    if (!resolvedReferrerName) {
+      resolvedReferrerName = cleanRefInput;
+    }
+  }
+
+  // Gera código próprio de indicação para o novo recruta
+  const ownClean = cleanName
+    .toUpperCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/^(SOLDADO|SD\.?|RECRUTA|ALUNO|GUERREIRO|PMPE)\s+/i, '')
+    .replace(/[^A-Z0-9]/g, '');
+  const ownPrefix = (ownClean.slice(0, 5) || 'PMPE').padEnd(4, 'X');
+  let ownHash = 0;
+  const ownSeed = cleanName.toLowerCase();
+  for (let i = 0; i < ownSeed.length; i++) ownHash = (ownHash * 31 + ownSeed.charCodeAt(i)) % 90 + 10;
+  const ownReferralCode = `B35-${ownPrefix}${ownHash}`;
+
+  const trialUser: UserAccessRecord = {
+    name: cleanName,
+    status: 'approved',
+    isAdmin: false,
+    requestedAt: nowIso,
+    approvedAt: nowIso,
+    hasChangedPassword: true,
+    personalPassword: cleanPass,
+    phoneNumber: cleanPhone,
+    hasBase35Update: false,
+    isTrial: true,
+    trialStartedAt: nowIso,
+    trialExpiresAt: expiresIso,
+    boundDeviceId: deviceId,
+    boundDeviceName: deviceName,
+    boundAt: nowIso,
+    referralCode: ownReferralCode,
+    referredBy: resolvedReferrerName,
+    referredByCode: resolvedReferrerCode
+  };
+
+  // Salva localmente + marca aparelho + sincroniza na nuvem
+  registry[key] = trialUser;
+  saveLocalUsersRegistry(registry);
+  try {
+    localStorage.setItem('base35_trial_used_device', cleanName);
+    localStorage.setItem(`base35_trial_meta_${key}`, JSON.stringify({ isTrial: true, trialExpiresAt: expiresIso }));
+    localStorage.setItem(`base35_update_unlocked_${key}`, 'false');
+  } catch {}
+
+  await pushRegistryToCloud(registry);
+  await syncAtomicBase35Flag(key, false, { isTrial: true, trialExpiresAt: expiresIso });
+
+  // Grava marca de dispositivo (anti-abuso 1 trial por celular) e trava de dispositivo único
+  try {
+    await Promise.allSettled([
+      fetchWithTimeout(`${CLOUD_API_BASE}/${trialDeviceKey}?ttl=31536000`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ deviceId, deviceName, userName: cleanName, phoneNumber: cleanPhone, createdAt: nowIso })
+      }, 3500),
+      fetchWithTimeout(`${CLOUD_API_BASE}/devlock_${encodeURIComponent(key)}?ttl=31536000`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ deviceId, deviceName, userName: cleanName, boundAt: nowIso })
+      }, 3500),
+      fetchWithTimeout(`${CLOUD_API_BASE}/student_${encodeURIComponent(key)}?ttl=31536000`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: cleanName,
+          phoneNumber: cleanPhone,
+          firstLogin: nowIso,
+          lastLogin: nowIso,
+          isTrial: true,
+          trialStartedAt: nowIso,
+          trialExpiresAt: expiresIso,
+          hasBase35Update: false,
+          totalSessions: 1,
+          totalAnswered: 0,
+          totalCorrect: 0,
+          totalWrong: 0,
+          overallAccuracy: 0,
+          totalScore: 0,
+          totalXp: 0,
+          totalTimeSpentSeconds: 0,
+          averageTimePerQuestion: 0,
+          sessions: [],
+          subjectStats: {}
+        })
+      }, 3500)
+    ]);
+  } catch {}
+
+  // Notifica automaticamente a Caixa de Pedidos do Comandante Gean com o novo Lead!
+  submitSupportRequest(
+    cleanName,
+    'teste_gratis_2dias',
+    `Novo aluno ativou o Teste Grátis de 2 Dias (48h) na BASE 35! Expira em ${new Date(expiresIso).toLocaleString('pt-BR')}.`,
+    cleanPhone
+  ).catch(() => {});
+
+  return {
+    success: true,
+    message: `🎁 Teste Grátis de 2 Dias (48h) ativado! Bem-vindo(a) à degustação BASE 35, ${cleanName}!`,
+    userRecord: trialUser
+  };
+}
+
+/**
+ * Converte um aluno do Teste Grátis de 2 Dias em ALUNO MATRICULADO DEFINITIVO (+ BASE 35 liberada)
+ */
+export async function convertTrialToFullStudent(
+  targetKeyOrName: string,
+  grantBase35: boolean = true
+): Promise<boolean> {
+  const nowIso = new Date().toISOString();
+  const local = getLocalUsersRegistry();
+  const localKey = findUserKey(local, targetKeyOrName) || normalizeUserName(targetKeyOrName);
+  if (local[localKey]) {
+    local[localKey].status = 'approved';
+    local[localKey].isTrial = false;
+    local[localKey].trialExpiresAt = undefined;
+    local[localKey].convertedFromTrialAt = nowIso;
+    local[localKey].hasBase35Update = grantBase35;
+    if (grantBase35) local[localKey].base35UpdatedAt = nowIso;
+    saveLocalUsersRegistry(local);
+  }
+  try {
+    localStorage.setItem(`base35_update_unlocked_${localKey}`, grantBase35 ? 'true' : 'false');
+    localStorage.setItem(`base35_trial_meta_${localKey}`, JSON.stringify({ isTrial: false }));
+  } catch {}
+
+  await syncAtomicBase35Flag(localKey, grantBase35, { isTrial: false });
+
+  const registry = await fetchRegistryFromCloud();
+  const key = findUserKey(registry, targetKeyOrName) || localKey;
+  if (key !== localKey) {
+    await syncAtomicBase35Flag(key, grantBase35, { isTrial: false });
+  }
+  if (registry[key]) {
+    registry[key].status = 'approved';
+    registry[key].isTrial = false;
+    registry[key].trialExpiresAt = undefined;
+    registry[key].convertedFromTrialAt = nowIso;
+    registry[key].hasBase35Update = grantBase35;
+    if (grantBase35) registry[key].base35UpdatedAt = nowIso;
+    saveLocalUsersRegistry(registry);
+    await pushRegistryToCloud(registry);
+  }
+
+  try {
+    const studentCloudKey = `student_${encodeURIComponent(key)}`;
+    const curRes = await fetchWithTimeout(`${CLOUD_API_BASE}/${studentCloudKey}`, {}, 3000);
+    if (curRes.ok) {
+      const data = await curRes.json();
+      data.isTrial = false;
+      data.trialExpiresAt = undefined;
+      data.convertedFromTrialAt = nowIso;
+      data.hasBase35Update = grantBase35;
+      if (grantBase35) data.base35UpdatedAt = nowIso;
+      await fetch(`${CLOUD_API_BASE}/${studentCloudKey}?ttl=31536000`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data)
+      });
+    }
+  } catch {}
+
+  return true;
+}
+
+/**
+ * Checagem local síncrona se o aluno possui a Atualização Paga BASE 35.
+ * IMPORTANTE: Para alunos já matriculados anteriormente, retorna FALSE até o Comandante Gean liberar!
+ */
+export function hasUserBase35UpdateLocal(userName?: string | null): boolean {
+  if (!userName) return false;
+  if (isMasterUser(userName)) return true;
+  try {
+    const reg = getLocalUsersRegistry();
+    const key = findUserKey(reg, userName);
+    if (key && reg[key]?.hasBase35Update === true) return true;
+    const norm = normalizeUserName(userName);
+    if (localStorage.getItem(`base35_update_unlocked_${norm}`) === 'true') return true;
+  } catch {}
+  return false;
+}
+
+/**
+ * Consulta em tempo real na nuvem KVdb o status de Atualização BASE 35 + Teste Grátis 2 Dias do aluno
+ */
+export async function checkUserBase35UpdateFromCloud(
+  userName: string
+): Promise<{
+  unlocked: boolean;
+  config: Base35UpdateConfig;
+  trial: TrialStatusInfo;
+  phoneNumber?: string;
+}> {
+  const config = await fetchBase35UpdateConfigFromCloud();
+  const emptyTrial: TrialStatusInfo = { isTrial: false, isExpired: false, remainingMs: 0, remainingLabel: '' };
+  if (!userName) return { unlocked: false, config, trial: emptyTrial };
+  if (isMasterUser(userName)) return { unlocked: true, config, trial: emptyTrial };
+
+  const normKey = normalizeUserName(userName);
+
+  // 1. Checa chave atômica ultrarrápida base35_access_{key} (prioridade máxima)
+  try {
+    const atomicRes = await fetchWithTimeout(`${CLOUD_API_BASE}/base35_access_${encodeURIComponent(normKey)}?_t=${Date.now()}`, {
+      cache: 'no-store'
+    }, 3500);
+    if (atomicRes.ok) {
+      const data = await atomicRes.json();
+      if (data && typeof data.hasBase35Update === 'boolean') {
+        const unlocked = data.hasBase35Update === true;
+        const trial = computeTrialStatus({
+          isTrial: Boolean(data.isTrial),
+          trialExpiresAt: data.trialExpiresAt
+        });
+        try {
+          localStorage.setItem(`base35_update_unlocked_${normKey}`, unlocked ? 'true' : 'false');
+          localStorage.setItem(`base35_trial_meta_${normKey}`, JSON.stringify({ isTrial: trial.isTrial, trialExpiresAt: trial.expiresAtIso }));
+        } catch {}
+        const localReg = getLocalUsersRegistry();
+        const localFoundKey = findUserKey(localReg, userName);
+        return {
+          unlocked,
+          config,
+          trial,
+          phoneNumber: localFoundKey ? localReg[localFoundKey]?.phoneNumber : undefined
+        };
+      }
+    }
+  } catch {}
+
+  // 2. Checa registro geral na nuvem (auth_registry_pmpe_v2)
+  try {
+    const reg = await fetchRegistryFromCloud();
+    const key = findUserKey(reg, userName);
+    const rec = key ? reg[key] : undefined;
+    const unlocked = Boolean(rec?.hasBase35Update === true);
+    const trial = computeTrialStatus(rec);
+    try {
+      localStorage.setItem(`base35_update_unlocked_${normKey}`, unlocked ? 'true' : 'false');
+      localStorage.setItem(`base35_trial_meta_${normKey}`, JSON.stringify({ isTrial: trial.isTrial, trialExpiresAt: trial.expiresAtIso }));
+    } catch {}
+    return { unlocked, config, trial, phoneNumber: rec?.phoneNumber };
+  } catch {}
+
+  return {
+    unlocked: hasUserBase35UpdateLocal(userName),
+    config,
+    trial: getUserTrialStatusLocal(userName)
+  };
+}
+
+/**
+ * Libera a Atualização Paga BASE 35 para um aluno específico (uso exclusivo do Comandante Gean)
+ */
+export async function grantBase35UpdateAccess(targetKeyOrName: string): Promise<boolean> {
+  const nowIso = new Date().toISOString();
+  const local = getLocalUsersRegistry();
+  const localKey = findUserKey(local, targetKeyOrName) || normalizeUserName(targetKeyOrName);
+  if (local[localKey]) {
+    local[localKey].hasBase35Update = true;
+    local[localKey].base35UpdatedAt = nowIso;
+    saveLocalUsersRegistry(local);
+  }
+  try {
+    localStorage.setItem(`base35_update_unlocked_${localKey}`, 'true');
+  } catch {}
+
+  await syncAtomicBase35Flag(localKey, true);
+
+  const registry = await fetchRegistryFromCloud();
+  const key = findUserKey(registry, targetKeyOrName) || localKey;
+  if (key !== localKey) {
+    await syncAtomicBase35Flag(key, true);
+  }
+  if (registry[key]) {
+    registry[key].hasBase35Update = true;
+    registry[key].base35UpdatedAt = nowIso;
+    saveLocalUsersRegistry(registry);
+    await pushRegistryToCloud(registry);
+  }
+
+  // Sincroniza também na chave individual student_*
+  try {
+    const studentCloudKey = `student_${encodeURIComponent(key)}`;
+    const curRes = await fetchWithTimeout(`${CLOUD_API_BASE}/${studentCloudKey}`, {}, 3000);
+    if (curRes.ok) {
+      const data = await curRes.json();
+      data.hasBase35Update = true;
+      data.base35UpdatedAt = nowIso;
+      await fetch(`${CLOUD_API_BASE}/${studentCloudKey}?ttl=31536000`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data)
+      });
+    }
+  } catch {}
+
+  return true;
+}
+
+/**
+ * Revoga / trava a Atualização Paga BASE 35 de um aluno específico (uso exclusivo do Comandante Gean)
+ */
+export async function revokeBase35UpdateAccess(targetKeyOrName: string): Promise<boolean> {
+  const local = getLocalUsersRegistry();
+  const localKey = findUserKey(local, targetKeyOrName) || normalizeUserName(targetKeyOrName);
+  if (local[localKey]) {
+    local[localKey].hasBase35Update = false;
+    saveLocalUsersRegistry(local);
+  }
+  try {
+    localStorage.setItem(`base35_update_unlocked_${localKey}`, 'false');
+  } catch {}
+
+  await syncAtomicBase35Flag(localKey, false);
+
+  const registry = await fetchRegistryFromCloud();
+  const key = findUserKey(registry, targetKeyOrName) || localKey;
+  if (key !== localKey) {
+    await syncAtomicBase35Flag(key, false);
+  }
+  if (registry[key]) {
+    registry[key].hasBase35Update = false;
+    saveLocalUsersRegistry(registry);
+    await pushRegistryToCloud(registry);
+  }
+
+  try {
+    const studentCloudKey = `student_${encodeURIComponent(key)}`;
+    const curRes = await fetchWithTimeout(`${CLOUD_API_BASE}/${studentCloudKey}`, {}, 3000);
+    if (curRes.ok) {
+      const data = await curRes.json();
+      data.hasBase35Update = false;
+      await fetch(`${CLOUD_API_BASE}/${studentCloudKey}?ttl=31536000`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data)
+      });
+    }
+  } catch {}
+
+  return true;
+}
+
+/**
+ * Grava resumo do Simulado Automático de Domingo na ficha do aluno (para visibilidade ao vivo no Painel do Comandante)
+ */
+export async function recordStudentSundaySummary(
+  userName: string,
+  summary: {
+    editionNumber: number;
+    score: number;
+    total: number;
+    sundayDateStr: string;
+    totalCompleted: number;
+  }
+): Promise<void> {
+  if (!userName) return;
+  const key = normalizeUserName(userName);
+  try {
+    const registry = getLocalUsersRegistry();
+    const foundKey = findUserKey(registry, userName) || key;
+    if (registry[foundKey]) {
+      registry[foundKey].lastSundayEdition = summary.editionNumber;
+      registry[foundKey].lastSundayScore = summary.score;
+      registry[foundKey].lastSundayTotal = summary.total;
+      registry[foundKey].lastSundayDate = summary.sundayDateStr;
+      registry[foundKey].sundaySimuladosCount = summary.totalCompleted;
+      saveLocalUsersRegistry(registry);
+      pushRegistryToCloud(registry).catch(() => {});
+    }
+  } catch {}
 }
 
 

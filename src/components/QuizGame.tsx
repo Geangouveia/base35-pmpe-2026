@@ -22,9 +22,11 @@ import { sound } from '../utils/sound';
 import confetti from 'canvas-confetti';
 import { prepareGameQuestions } from '../utils/questionRandomizer';
 import { filterOutAnsweredToday, markQuestionAnsweredToday } from '../utils/dailyQuestionTracker';
+import { QuestionActionToolbar } from './QuestionActionToolbar';
 
 interface QuizGameProps {
   questions: QuizQuestion[];
+  userName?: string;
   onFinish: (result: {
     score: number;
     xpEarned: number;
@@ -37,11 +39,12 @@ interface QuizGameProps {
   }) => void;
   onExit: () => void;
   onAwardXp?: (amount: number) => void;
-  onQuestionAnswered?: (isCorrect: boolean, xpGained: number, questionId?: string) => void;
+  onQuestionAnswered?: (isCorrect: boolean, xpGained: number, questionId?: string, categoryId?: string, isTimeout?: boolean) => void;
 }
 
 export const QuizGame: React.FC<QuizGameProps> = ({ 
-  questions, 
+  questions,
+  userName,
   onFinish, 
   onExit,
   onAwardXp,
@@ -97,7 +100,7 @@ export const QuizGame: React.FC<QuizGameProps> = ({
     sound.playError();
     setCombo(0);
     setTimeSpentTotal((prev) => prev + 30);
-    onQuestionAnswered?.(false, 0, currentQ?.id);
+    onQuestionAnswered?.(false, 0, currentQ?.id, currentQ?.categoryId, true);
     const subj = currentQ?.materiaNome || currentQ?.categoryId || 'Geral';
     setSubjectBreakdown((prev) => {
       const current = prev[subj] || { total: 0, correct: 0 };
@@ -159,7 +162,7 @@ export const QuizGame: React.FC<QuizGameProps> = ({
           particleCount: 35,
           spread: 60,
           origin: { y: 0.8 },
-          colors: ['#06b6d4', '#f59e0b', '#10b981']
+          colors: ['#06b6d4', '#c9a26b', '#10b981']
         });
       } else {
         sound.playSuccess();
@@ -167,7 +170,7 @@ export const QuizGame: React.FC<QuizGameProps> = ({
     } else {
       sound.playError();
       setCombo(0);
-      onQuestionAnswered?.(false, 0, currentQ?.id);
+      onQuestionAnswered?.(false, 0, currentQ?.id, currentQ?.categoryId, false);
     }
   };
 
@@ -301,6 +304,13 @@ export const QuizGame: React.FC<QuizGameProps> = ({
 
       {/* Conteúdo da Questão */}
       <div className="quiz-question-card">
+        <QuestionActionToolbar
+          userName={userName}
+          questionId={currentQ.id}
+          categoryId={currentQ.categoryId}
+          questionText={currentQ.question}
+          isAnswered={isAnswered}
+        />
         <div>
           {/* Tags da Matéria e Tópico do Edital */}
           <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.85rem' }}>
@@ -341,9 +351,9 @@ export const QuizGame: React.FC<QuizGameProps> = ({
                 fontWeight: 700,
                 padding: '0.25rem 0.6rem',
                 borderRadius: '8px',
-                background: 'rgba(245, 158, 11, 0.15)',
-                color: '#fbbf24',
-                border: '1px solid rgba(245, 158, 11, 0.3)'
+                background: 'rgba(201, 162, 107, 0.15)',
+                color: '#e2c396',
+                border: '1px solid rgba(201, 162, 107, 0.3)'
               }}
             >
               {currentQ.banca || 'Instituto AOCP'}
@@ -379,8 +389,8 @@ export const QuizGame: React.FC<QuizGameProps> = ({
             style={{
               padding: '0.85rem 1.15rem',
               borderRadius: '12px',
-              background: 'rgba(245, 158, 11, 0.12)',
-              border: '1px solid rgba(245, 158, 11, 0.3)',
+              background: 'rgba(201, 162, 107, 0.12)',
+              border: '1px solid rgba(201, 162, 107, 0.3)',
               color: '#fef3c7',
               fontSize: '0.9rem',
               display: 'flex',
@@ -389,7 +399,7 @@ export const QuizGame: React.FC<QuizGameProps> = ({
               animation: 'fadeIn 0.2s ease',
             }}
           >
-            <Lightbulb size={18} color="#f59e0b" />
+            <Lightbulb size={18} color="#c9a26b" />
             <span><strong>Dica da Banca:</strong> {currentQ.hint}</span>
           </div>
         )}
@@ -539,13 +549,13 @@ export const QuizGame: React.FC<QuizGameProps> = ({
                 <div style={{
                   padding: '0.85rem 1rem',
                   borderRadius: '12px',
-                  background: 'rgba(245, 158, 11, 0.08)',
-                  borderLeft: '4px solid #f59e0b',
+                  background: 'rgba(201, 162, 107, 0.08)',
+                  borderLeft: '4px solid #c9a26b',
                   display: 'flex',
                   flexDirection: 'column',
                   gap: '0.35rem'
                 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#fbbf24', fontWeight: 800, fontSize: '0.88rem' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#e2c396', fontWeight: 800, fontSize: '0.88rem' }}>
                     <AlertTriangle size={16} />
                     <span>POR QUE A ALTERNATIVA {optionLetters[selectedOption]} ESTÁ ERRADA:</span>
                   </div>
@@ -651,15 +661,15 @@ export const QuizGame: React.FC<QuizGameProps> = ({
                 <div style={{
                   padding: '0.75rem 1rem',
                   borderRadius: '12px',
-                  background: 'linear-gradient(135deg, rgba(168, 85, 247, 0.15), rgba(234, 179, 8, 0.15))',
+                  background: 'linear-gradient(135deg, rgba(168, 85, 247, 0.15), rgba(201, 162, 107, 0.15))',
                   border: '1px solid rgba(168, 85, 247, 0.35)',
                   display: 'flex',
                   alignItems: 'center',
                   gap: '0.6rem'
                 }}>
-                  <Sparkles size={20} color="#fbbf24" />
+                  <Sparkles size={20} color="#e2c396" />
                   <div style={{ fontSize: '0.88rem' }}>
-                    <strong style={{ color: '#fbbf24' }}>BIZU TÁTICO PMPE:</strong>{' '}
+                    <strong style={{ color: '#e2c396' }}>BIZU TÁTICO PMPE:</strong>{' '}
                     <span style={{ color: '#f3e8ff' }}>{currentQ.dicaMacete}</span>
                   </div>
                 </div>
@@ -669,11 +679,11 @@ export const QuizGame: React.FC<QuizGameProps> = ({
               {currentQ.fundamentacaoLegal && (
                 <div style={{
                   fontSize: '0.85rem',
-                  color: '#fbbf24',
-                  background: 'rgba(245, 158, 11, 0.08)',
+                  color: '#e2c396',
+                  background: 'rgba(201, 162, 107, 0.08)',
                   padding: '0.5rem 0.85rem',
                   borderRadius: '10px',
-                  borderLeft: '3px solid #f59e0b',
+                  borderLeft: '3px solid #c9a26b',
                   display: 'flex',
                   alignItems: 'center',
                   gap: '0.4rem'

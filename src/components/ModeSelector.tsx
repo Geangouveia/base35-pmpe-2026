@@ -1,30 +1,53 @@
 import React from 'react';
 import type { GameMode } from '../types/game';
-import { Target, Network, Swords, Compass, ArrowRight, Flame, Zap, Search } from 'lucide-react';
+import { Target, Network, Swords, Compass, ArrowRight, Flame, Zap, Search, Lock } from 'lucide-react';
 import { sound } from '../utils/sound';
 
 interface ModeSelectorProps {
   onSelectMode: (mode: GameMode) => void;
+  isTrialMode?: boolean;
+  onRequestTrialUpgrade?: (featureLabel: string) => void;
 }
 
-export const ModeSelector: React.FC<ModeSelectorProps> = ({ onSelectMode }) => {
+export const ModeSelector: React.FC<ModeSelectorProps> = ({
+  onSelectMode,
+  isTrialMode = false,
+  onRequestTrialUpgrade
+}) => {
   const modes = [
     {
       id: 'survival' as GameMode,
       title: 'Operação Sobrevivência: Tiro Certo',
       subtitle: 'Morte Súbita • 4 Vidas, 50s & Barrinha de Patentes',
       description: '4 vidas táticas, cronômetro de 50s, 4 disparos de pistola e barrinha de promoção militar (acerte 4 consecutivas para subir na carreira da PMPE). Questões 100% comentadas!',
-      icon: <Flame size={26} color="#d4af37" />,
+      icon: <Flame size={26} color="#c9a26b" />,
       badge: 'Mais Viciante 🔥',
-      badgeColor: '#d4af37',
-      badgeBg: 'rgba(212, 175, 55, 0.15)',
-      badgeBorder: 'rgba(212, 175, 55, 0.4)',
-      color: '#d4af37',
-      subtitleColor: '#d4af37',
-      accentBg: 'linear-gradient(135deg, rgba(212, 175, 55, 0.2), rgba(184, 134, 11, 0.12))',
-      iconBorder: '1px solid rgba(212, 175, 55, 0.45)',
-      shadow: 'rgba(212, 175, 55, 0.35)',
-      borderColor: 'rgba(212, 175, 55, 0.35)'
+      badgeColor: '#c9a26b',
+      badgeBg: 'rgba(201, 162, 107, 0.15)',
+      badgeBorder: 'rgba(201, 162, 107, 0.4)',
+      color: '#c9a26b',
+      subtitleColor: '#c9a26b',
+      accentBg: 'linear-gradient(135deg, rgba(201, 162, 107, 0.2), rgba(184, 134, 11, 0.12))',
+      iconBorder: '1px solid rgba(201, 162, 107, 0.45)',
+      shadow: 'rgba(201, 162, 107, 0.35)',
+      borderColor: 'rgba(201, 162, 107, 0.35)'
+    },
+    {
+      id: 'quiz' as GameMode,
+      title: 'Simulado Livre de Questões (Sem Vidas)',
+      subtitle: 'Treino Contínuo • 2.926 Questões Comentadas AOCP',
+      description: 'Resolva questões sem limite de vidas com comentários completos por alternativa, fundamentação legal, dica tática e cobrança do Sargento BASE 35 ao errar.',
+      icon: <Target size={26} color="#e2c396" />,
+      badge: 'Treino Direto 🎯',
+      badgeColor: '#e2c396',
+      badgeBg: 'rgba(201, 162, 107, 0.16)',
+      badgeBorder: 'rgba(201, 162, 107, 0.42)',
+      color: '#e2c396',
+      subtitleColor: '#e2c396',
+      accentBg: 'linear-gradient(135deg, rgba(201, 162, 107, 0.18), rgba(197, 202, 210, 0.08))',
+      iconBorder: '1px solid rgba(201, 162, 107, 0.45)',
+      shadow: 'rgba(201, 162, 107, 0.3)',
+      borderColor: 'rgba(201, 162, 107, 0.35)'
     },
     {
       id: 'wordsearch' as GameMode,
@@ -48,34 +71,34 @@ export const ModeSelector: React.FC<ModeSelectorProps> = ({ onSelectMode }) => {
       title: 'Labirinto Tático: Caçada Policial',
       subtitle: 'Incursão Noturna • 4 Vidas • 6 Questões por Nível',
       description: 'Guie o policial pelo labirinto tático até o destino. A cada acerto, o policial avança pelos corredores; a cada erro, o bandido se aproxima no escuro! 4 vidas antes da emboscada final.',
-      icon: <Compass size={26} color="#e5c158" />,
+      icon: <Compass size={26} color="#e2c396" />,
       badge: 'Novo Modo Tático 🧭',
-      badgeColor: '#e5c158',
-      badgeBg: 'rgba(212, 175, 55, 0.12)',
-      badgeBorder: 'rgba(212, 175, 55, 0.35)',
-      color: '#e5c158',
+      badgeColor: '#e2c396',
+      badgeBg: 'rgba(201, 162, 107, 0.12)',
+      badgeBorder: 'rgba(201, 162, 107, 0.35)',
+      color: '#e2c396',
       subtitleColor: '#cbd5e1',
       accentBg: 'linear-gradient(135deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02))',
-      iconBorder: '1px solid rgba(212, 175, 55, 0.35)',
-      shadow: 'rgba(212, 175, 55, 0.25)',
-      borderColor: 'rgba(212, 175, 55, 0.25)'
+      iconBorder: '1px solid rgba(201, 162, 107, 0.35)',
+      shadow: 'rgba(201, 162, 107, 0.25)',
+      borderColor: 'rgba(201, 162, 107, 0.25)'
     },
     {
       id: 'match' as GameMode,
       title: 'Conexão Tática',
       subtitle: 'Fixação de Fatos & Artigos de Lei',
       description: 'Conecte datas históricas de PE (1817, 1824, Guararapes), crimes extravagantes e dispositivos constitucionais às definições certas.',
-      icon: <Network size={26} color="#d4af37" />,
+      icon: <Network size={26} color="#c9a26b" />,
       badge: 'Treino de Memória 🧠',
       badgeColor: '#cbd5e1',
       badgeBg: 'rgba(255, 255, 255, 0.05)',
       badgeBorder: 'rgba(255, 255, 255, 0.15)',
-      color: '#d4af37',
+      color: '#c9a26b',
       subtitleColor: '#cbd5e1',
       accentBg: 'linear-gradient(135deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.02))',
-      iconBorder: '1px solid rgba(212, 175, 55, 0.35)',
-      shadow: 'rgba(212, 175, 55, 0.25)',
-      borderColor: 'rgba(212, 175, 55, 0.25)'
+      iconBorder: '1px solid rgba(201, 162, 107, 0.35)',
+      shadow: 'rgba(201, 162, 107, 0.25)',
+      borderColor: 'rgba(201, 162, 107, 0.25)'
     },
     {
       id: 'battle' as GameMode,
@@ -99,17 +122,17 @@ export const ModeSelector: React.FC<ModeSelectorProps> = ({ onSelectMode }) => {
       title: 'Flashcards Táticos Operacionais',
       subtitle: 'Mnemônicos, Prazos e Leis Secas',
       description: 'Cartões interativos frente e verso com rotação 3D para revisões relâmpago de 10 a 15 min: "Até a Maria sua", Prazos do ECA, Leis de De Morgan, 3T+H e CF Art. 144.',
-      icon: <Zap size={26} color="#d4af37" />,
+      icon: <Zap size={26} color="#c9a26b" />,
       badge: 'Revisão Rápida ⚡',
-      badgeColor: '#d4af37',
-      badgeBg: 'rgba(212, 175, 55, 0.12)',
-      badgeBorder: 'rgba(212, 175, 55, 0.35)',
-      color: '#d4af37',
+      badgeColor: '#c9a26b',
+      badgeBg: 'rgba(201, 162, 107, 0.12)',
+      badgeBorder: 'rgba(201, 162, 107, 0.35)',
+      color: '#c9a26b',
       subtitleColor: '#cbd5e1',
-      accentBg: 'linear-gradient(135deg, rgba(212, 175, 55, 0.15), rgba(255, 255, 255, 0.03))',
-      iconBorder: '1px solid rgba(212, 175, 55, 0.35)',
-      shadow: 'rgba(212, 175, 55, 0.25)',
-      borderColor: 'rgba(212, 175, 55, 0.25)'
+      accentBg: 'linear-gradient(135deg, rgba(201, 162, 107, 0.15), rgba(255, 255, 255, 0.03))',
+      iconBorder: '1px solid rgba(201, 162, 107, 0.35)',
+      shadow: 'rgba(201, 162, 107, 0.25)',
+      borderColor: 'rgba(201, 162, 107, 0.25)'
     }
   ];
 
@@ -124,17 +147,25 @@ export const ModeSelector: React.FC<ModeSelectorProps> = ({ onSelectMode }) => {
       </div>
 
       <div className="modes-grid">
-        {modes.map((m) => (
+        {modes.map((m) => {
+          const isLockedInTrial = isTrialMode && m.id !== 'survival' && m.id !== 'quiz' && m.id !== 'flashcards';
+          return (
           <div
             key={m.id}
             className="glass-panel mode-card"
             onClick={() => {
+              if (isLockedInTrial) {
+                sound.playError();
+                onRequestTrialUpgrade?.(m.title);
+                return;
+              }
               sound.playClick();
               onSelectMode(m.id);
             }}
             style={{
               background: 'linear-gradient(145deg, rgba(16, 18, 24, 0.98), rgba(9, 10, 14, 0.98))',
-              border: `1.5px solid ${m.borderColor}`,
+              border: isLockedInTrial ? '1.5px dashed rgba(201, 162, 107, 0.45)' : `1.5px solid ${m.borderColor}`,
+              opacity: isLockedInTrial ? 0.88 : 1,
               boxShadow: '0 10px 30px rgba(0, 0, 0, 0.85)',
               ['--card-border' as string]: m.color,
               ['--card-shadow' as string]: m.shadow,
@@ -153,7 +184,7 @@ export const ModeSelector: React.FC<ModeSelectorProps> = ({ onSelectMode }) => {
                     boxShadow: `0 4px 15px ${m.shadow}`
                   }}
                 >
-                  {m.icon}
+                  {isLockedInTrial ? <Lock size={23} color="#e2c396" /> : m.icon}
                 </div>
                 <span
                   style={{
@@ -161,13 +192,13 @@ export const ModeSelector: React.FC<ModeSelectorProps> = ({ onSelectMode }) => {
                     fontWeight: 800,
                     padding: '0.25rem 0.65rem',
                     borderRadius: '20px',
-                    background: m.badgeBg,
-                    color: m.badgeColor,
-                    border: m.badgeBorder,
+                    background: isLockedInTrial ? 'rgba(201, 162, 107, 0.2)' : m.badgeBg,
+                    color: isLockedInTrial ? '#e2c396' : m.badgeColor,
+                    border: isLockedInTrial ? '1px solid rgba(201, 162, 107, 0.5)' : m.badgeBorder,
                     letterSpacing: '0.04em'
                   }}
                 >
-                  {m.badge}
+                  {isLockedInTrial ? '🔒 MATRÍCULA COMPLETA' : isTrialMode ? '🎁 LIBERADO NO TESTE' : m.badge}
                 </span>
               </div>
 
@@ -181,14 +212,17 @@ export const ModeSelector: React.FC<ModeSelectorProps> = ({ onSelectMode }) => {
             </div>
 
             <div className="mode-footer" style={{ borderTop: '1px solid rgba(255, 255, 255, 0.08)' }}>
-              <span style={{ color: '#71717a', fontSize: '0.82rem', fontWeight: 600 }}>Iniciar Missão</span>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', color: m.color, fontWeight: 800 }}>
-                <span>Entrar</span>
+              <span style={{ color: '#71717a', fontSize: '0.82rem', fontWeight: 600 }}>
+                {isLockedInTrial ? 'Exclusivo Matriculados' : 'Iniciar Missão'}
+              </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', color: isLockedInTrial ? '#e2c396' : m.color, fontWeight: 800 }}>
+                <span>{isLockedInTrial ? 'Desbloquear' : 'Entrar'}</span>
                 <ArrowRight size={16} />
               </div>
             </div>
           </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

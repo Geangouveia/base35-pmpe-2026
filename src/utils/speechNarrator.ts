@@ -3,6 +3,8 @@
  * Utiliza a Web Speech API para narrar enunciados e alternativas para estudo no TAF, trânsito ou academia.
  */
 
+import { stopIronicVoice } from './ironicVoice';
+
 let isCurrentlySpeaking = false;
 
 export interface SpeechCallbacks {
@@ -35,7 +37,8 @@ export function speakQuestion(
     onError = callbacksOrStart.onError;
   }
 
-  // Interrompe qualquer narração prévia
+  // Interrompe qualquer narração prévia ou voz motivacional em curso
+  stopIronicVoice();
   window.speechSynthesis.cancel();
 
   // Limpa tags do enunciado

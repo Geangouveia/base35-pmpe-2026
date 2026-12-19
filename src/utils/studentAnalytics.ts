@@ -26,6 +26,12 @@ export interface StudentProfile {
   totalScore: number;
   totalXp: number;
   totalTimeSpentSeconds: number;
+  timeTodaySeconds?: number;
+  todayDate?: string;
+  todayAnswered?: number;
+  todayCorrect?: number;
+  currentActivity?: string;
+  lastHeartbeatIso?: string;
   averageTimePerQuestion: number;
   sessions: StudentSessionRecord[];
   subjectStats: Record<string, { answered: number; correct: number; accuracy: number }>;
@@ -204,6 +210,90 @@ export function recordStudentLogin(name: string): StudentProfile {
   return db[cleanName];
 }
 
+let liveStudentSyncTimer: ReturnType<typeof setTimeout> | null = null;
+const pendingStudentProfiles = new Map<string, StudentProfile>();
+
+function scheduleStudentProfileCloudSync(profile: StudentProfile): void {
+  pendingStudentProfiles.set(profile.name, profile);
+  if (liveStudentSyncTimer) clearTimeout(liveStudentSyncTimer);
+  liveStudentSyncTimer = setTimeout(() => {
+    pendingStudentProfiles.forEach((p) => {
+      syncStudentToCloud(p).catch(() => {});
+    });
+    pendingStudentProfiles.clear();
+  }, 600);
+}
+
+/**
+ * Atualiza em TEMPO REAL o perfil do aluno a cada questão respondida (acertos, erros, taxa e matéria)
+ */
+export function recordLiveAnswerToStudentProfile(
+  name: string,
+  isCorrect: boolean,
+  xpGained: number,
+  categoryId?: string,
+  activeTimeInfo?: { timeTodaySeconds?: number; totalTimeSeconds?: number; currentActivity?: string }
+): StudentProfile {
+  const cleanName = name.trim();
+  let db = getAllStudents();
+
+  if (!db[cleanName]) {
+    recordStudentLogin(cleanName);
+    db = getAllStudents();
+  }
+
+  const profile = db[cleanName];
+  const now = new Date();
+  const todayLocal = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+
+  if (profile.todayDate !== todayLocal) {
+    profile.todayDate = todayLocal;
+    profile.todayAnswered = 0;
+    profile.todayCorrect = 0;
+  }
+
+  profile.todayAnswered = (profile.todayAnswered || 0) + 1;
+  if (isCorrect) profile.todayCorrect = (profile.todayCorrect || 0) + 1;
+
+  profile.totalAnswered = (profile.totalAnswered || 0) + 1;
+  if (isCorrect) {
+    profile.totalCorrect = (profile.totalCorrect || 0) + 1;
+  } else {
+    profile.totalWrong = (profile.totalWrong || 0) + 1;
+  }
+  profile.overallAccuracy = Math.round((profile.totalCorrect / Math.max(1, profile.totalAnswered)) * 100);
+  profile.totalXp = (profile.totalXp || 0) + Math.max(0, xpGained || 0);
+  profile.lastLogin = now.toISOString();
+  profile.lastHeartbeatIso = now.toISOString();
+
+  if (activeTimeInfo) {
+    if (typeof activeTimeInfo.timeTodaySeconds === 'number') {
+      profile.timeTodaySeconds = activeTimeInfo.timeTodaySeconds;
+    }
+    if (typeof activeTimeInfo.totalTimeSeconds === 'number') {
+      profile.totalTimeSpentSeconds = Math.max(profile.totalTimeSpentSeconds || 0, activeTimeInfo.totalTimeSeconds);
+    }
+    if (activeTimeInfo.currentActivity) {
+      profile.currentActivity = activeTimeInfo.currentActivity;
+    }
+  }
+
+  if (categoryId && categoryId !== 'all' && categoryId !== 'simulado_geral') {
+    if (!profile.subjectStats) profile.subjectStats = {};
+    if (!profile.subjectStats[categoryId]) {
+      profile.subjectStats[categoryId] = { answered: 0, correct: 0, accuracy: 0 };
+    }
+    const stat = profile.subjectStats[categoryId];
+    stat.answered += 1;
+    if (isCorrect) stat.correct += 1;
+    stat.accuracy = Math.round((stat.correct / Math.max(1, stat.answered)) * 100);
+  }
+
+  saveAllStudents(db);
+  scheduleStudentProfileCloudSync(profile);
+  return profile;
+}
+
 export function recordQuizCompletion(
   name: string,
   sessionData: {
@@ -218,12 +308,13 @@ export function recordQuizCompletion(
   }
 ): StudentProfile {
   const cleanName = name.trim();
-  const db = getAllStudents();
+  let db = getAllStudents();
   const now = new Date();
 
-  // Garante que o perfil existe
+  // Garante que o perfil existe e recarrega o objeto atualizado
   if (!db[cleanName]) {
     recordStudentLogin(cleanName);
+    db = getAllStudents();
   }
 
   const profile = db[cleanName];
@@ -257,17 +348,16 @@ export function recordQuizCompletion(
     subjectBreakdown: sessionData.subjectBreakdown || {}
   };
 
-  // Atualiza totais globais
+  // Atualiza metadados da sessão sem duplicar contadores já gravados em tempo real
   profile.totalSessions += 1;
-  profile.totalAnswered += sessionData.totalAnswered;
-  profile.totalCorrect += sessionData.correctAnswers;
-  profile.totalWrong += wrongAnswers;
   profile.totalScore += sessionData.score;
-  profile.totalXp += sessionData.xpEarned;
-  profile.totalTimeSpentSeconds = (profile.totalTimeSpentSeconds || 0) + sessionTimeSpent;
+  profile.totalAnswered = Math.max(profile.totalAnswered || 0, sessionData.totalAnswered);
+  profile.totalCorrect = Math.max(profile.totalCorrect || 0, sessionData.correctAnswers);
+  profile.totalWrong = Math.max(0, profile.totalAnswered - profile.totalCorrect);
+  profile.totalTimeSpentSeconds = Math.max(profile.totalTimeSpentSeconds || 0, (profile.totalTimeSpentSeconds || 0) + (sessionTimeSpent > 0 ? 0 : 0));
   profile.averageTimePerQuestion = profile.totalAnswered > 0
     ? Math.round(((profile.totalTimeSpentSeconds || 0) / profile.totalAnswered) * 10) / 10
-    : 0;
+    : sessionAvgTime;
   profile.overallAccuracy = Math.round((profile.totalCorrect / Math.max(1, profile.totalAnswered)) * 100);
   profile.lastLogin = now.toISOString();
 
@@ -277,34 +367,7 @@ export function recordQuizCompletion(
     profile.sessions.pop();
   }
 
-  // Atualiza estatísticas por disciplina
-  if (!profile.subjectStats) profile.subjectStats = {};
-  for (const [subject, data] of Object.entries(sessionData.subjectBreakdown || {})) {
-    if (!profile.subjectStats[subject]) {
-      profile.subjectStats[subject] = { answered: 0, correct: 0, accuracy: 0 };
-    }
-    const stat = profile.subjectStats[subject];
-    stat.answered += data.total;
-    stat.correct += data.correct;
-    stat.accuracy = Math.round((stat.correct / Math.max(1, stat.answered)) * 100);
-  }
-
   saveAllStudents(db);
-
-  // Calcula questões respondidas hoje
-  const todayStr = now.toISOString().slice(0, 10);
-  const questionsToday = profile.sessions
-    .filter(s => s.date && s.date.slice(0, 10) === todayStr)
-    .reduce((sum, s) => sum + s.totalAnswered, 0);
-
-  // Sincroniza telemetria do aluno para o Comandante Gean
-  updateStudentTelemetry(cleanName, {
-    questionsTodayCount: questionsToday,
-    questionsTotalCount: profile.totalAnswered,
-    overallAccuracy: profile.overallAccuracy
-  }).catch(() => {});
-
-  // Sincroniza em segundo plano com a nuvem compartilhada
   syncStudentToCloud(profile).catch(() => {});
 
   return profile;

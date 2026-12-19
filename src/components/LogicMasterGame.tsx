@@ -882,7 +882,7 @@ export const LogicMasterGame: React.FC<LogicMasterGameProps> = ({ userName, onEx
             <span>{stats.accuracy}%</span>
           </div>
           <div style={{ height: '16px', width: '1px', background: 'var(--border-subtle)' }} />
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', color: '#fbbf24', fontWeight: 700 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem', color: '#e2c396', fontWeight: 700 }}>
             <Zap size={14} />
             <span>+{stats.correctCount * 40} XP</span>
           </div>
@@ -1063,7 +1063,7 @@ export const LogicMasterGame: React.FC<LogicMasterGameProps> = ({ userName, onEx
               </div>
 
               {/* Fórmula Tática / Macete */}
-              <div style={{ marginTop: '0.85rem', paddingTop: '0.75rem', borderTop: '1px solid rgba(255, 255, 255, 0.08)', display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#fbbf24', fontSize: '0.84rem', fontWeight: 700 }}>
+              <div style={{ marginTop: '0.85rem', paddingTop: '0.75rem', borderTop: '1px solid rgba(255, 255, 255, 0.08)', display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#e2c396', fontSize: '0.84rem', fontWeight: 700 }}>
                 <Zap size={15} />
                 <span>Fórmula Tática da Banca: {currentQ.formulaOuMacete}</span>
               </div>

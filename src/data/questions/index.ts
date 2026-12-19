@@ -35,6 +35,18 @@ import { BANCO_100_HUMANOS_LEIS_AOCP } from './banco100IneditasDireitosHumanosLe
 import { BANCO_100_LEGISLAO_EXTRAVAGANTE_AOCP } from './banco100IneditasLegislacaoExtravaganteAocp';
 import { BANCO_100_LEGISLAO_PMPE_AOCP } from './banco100IneditasLegislacaoPmpeAocp';
 
+// Novo Super Caderno BASE 35: 200 Questões 100% Inéditas sem Repetição (25 por Matéria)
+import { BASE35_200_BLOCO1 } from './base35_200_bloco1';
+import { BASE35_200_BLOCO2 } from './base35_200_bloco2';
+import { BASE35_200_BLOCO3A } from './base35_200_bloco3a';
+import { BASE35_200_BLOCO3B } from './base35_200_bloco3b';
+
+// 2º Lote Extra BASE 35: +200 Questões 100% Inéditas sem Repetição (25 por Matéria)
+import { BASE35_EXTRA200_BLOCO1 } from './base35_extra200_bloco1';
+import { BASE35_EXTRA200_BLOCO2 } from './base35_extra200_bloco2';
+import { BASE35_EXTRA200_BLOCO3A } from './base35_extra200_bloco3a';
+import { BASE35_EXTRA200_BLOCO3B } from './base35_extra200_bloco3b';
+
 export {
   SIMULADO_SEMANA_1,
   SIMULADO_SEMANA_2,
@@ -67,11 +79,21 @@ export {
   BANCO_100_CONSTITUCIONAL_AOCP,
   BANCO_100_HUMANOS_LEIS_AOCP,
   BANCO_100_LEGISLAO_EXTRAVAGANTE_AOCP,
-  BANCO_100_LEGISLAO_PMPE_AOCP
+  BANCO_100_LEGISLAO_PMPE_AOCP,
+  BASE35_200_BLOCO1,
+  BASE35_200_BLOCO2,
+  BASE35_200_BLOCO3A,
+  BASE35_200_BLOCO3B,
+  BASE35_EXTRA200_BLOCO1,
+  BASE35_EXTRA200_BLOCO2,
+  BASE35_EXTRA200_BLOCO3A,
+  BASE35_EXTRA200_BLOCO3B
 };
 
 export const SIMULADOS_LIST = [
-  { id: 'all', name: '⭐ Acervo Geral Soldado PMPE (Questões 100% Inéditas e Sem Repetição)', count: 2952, tag: '⭐ Acervo Geral (2.952 Q)' },
+  { id: 'all', name: '⭐ Acervo Geral Soldado PMPE (2.926 Questões 100% Únicas e Sem Repetição)', count: 2926, tag: '⭐ Acervo Geral (2.926 Q)' },
+  { id: 'caderno_extra_200_base35', name: '🔥 NOVÍSSIMO Lote 2 BASE 35: +200 Questões Inéditas (Zero Repetição • 25/Matéria)', count: 200, tag: '🔥 +200 Novas Lote 2' },
+  { id: 'caderno_200_base35', name: '🔥 Super Caderno BASE 35 (Lote 1): 200 Questões Inéditas (Zero Repetição • 25/Matéria)', count: 200, tag: '🔥 200 Inéditas Lote 1' },
   { id: 'caderno_100_leg_extravagante_aocp', name: '🚨 100 Inéditas: Legislação Extravagante AOCP (Drogas, Desarmamento, Hediondos, Trânsito)', count: 100, tag: '🚨 100 Leg. Extravagante' },
   { id: 'caderno_100_legislacao_pmpe_aocp', name: '🛡️ 100 Inéditas: Legislação da PMPE (Estatuto, LC 108/08, BOPE, Choque, Const. PE)', count: 100, tag: '🛡️ 100 Leg. PMPE' },
   { id: 'caderno_600_ineditas_edital', name: '⭐ Super Caderno PMPE: 600 Questões Inéditas do Edital AOCP (100 por Matéria)', count: 600, tag: '⭐ 600 Inéditas (100/Matéria)' },
@@ -104,6 +126,14 @@ export const SIMULADOS_LIST = [
 // Filtro rigoroso de singularidade: NENHUMA questão repetida ou duplicada é servida ao aluno
 export const ALL_QUESTIONS: QuizQuestion[] = (() => {
   const rawList: QuizQuestion[] = [
+    ...BASE35_EXTRA200_BLOCO1,
+    ...BASE35_EXTRA200_BLOCO2,
+    ...BASE35_EXTRA200_BLOCO3A,
+    ...BASE35_EXTRA200_BLOCO3B,
+    ...BASE35_200_BLOCO1,
+    ...BASE35_200_BLOCO2,
+    ...BASE35_200_BLOCO3A,
+    ...BASE35_200_BLOCO3B,
     ...BANCO_100_LEGISLAO_EXTRAVAGANTE_AOCP,
     ...BANCO_100_LEGISLAO_PMPE_AOCP,
     ...BANCO_100_PORTUGUES_AOCP,

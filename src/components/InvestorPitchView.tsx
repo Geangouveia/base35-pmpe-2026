@@ -118,7 +118,7 @@ export const InvestorPitchView: React.FC<InvestorPitchViewProps> = ({
       <header style={{
         padding: '0.75rem 1.5rem',
         background: 'rgba(10, 11, 15, 0.98)',
-        borderBottom: '1.5px solid rgba(212, 175, 55, 0.35)',
+        borderBottom: '1.5px solid rgba(201, 162, 107, 0.35)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'space-between',
@@ -138,10 +138,10 @@ export const InvestorPitchView: React.FC<InvestorPitchViewProps> = ({
               alignItems: 'center',
               gap: '0.4rem',
               padding: '0.5rem 0.9rem',
-              background: 'rgba(212, 175, 55, 0.12)',
-              border: '1px solid rgba(212, 175, 55, 0.4)',
+              background: 'rgba(201, 162, 107, 0.12)',
+              border: '1px solid rgba(201, 162, 107, 0.4)',
               borderRadius: '8px',
-              color: '#d4af37',
+              color: '#c9a26b',
               fontWeight: 800,
               fontSize: '0.82rem',
               cursor: 'pointer'
@@ -153,9 +153,9 @@ export const InvestorPitchView: React.FC<InvestorPitchViewProps> = ({
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
               <span style={{
-                background: 'rgba(212, 175, 55, 0.2)',
-                color: '#d4af37',
-                border: '1px solid rgba(212, 175, 55, 0.4)',
+                background: 'rgba(201, 162, 107, 0.2)',
+                color: '#c9a26b',
+                border: '1px solid rgba(201, 162, 107, 0.4)',
                 padding: '2px 6px',
                 borderRadius: '4px',
                 fontSize: '0.65rem',
@@ -195,7 +195,7 @@ export const InvestorPitchView: React.FC<InvestorPitchViewProps> = ({
             <ChevronLeft size={16} /> Anterior
           </button>
 
-          <span style={{ fontSize: '0.85rem', fontWeight: 900, color: '#d4af37', padding: '0 0.5rem' }}>
+          <span style={{ fontSize: '0.85rem', fontWeight: 900, color: '#c9a26b', padding: '0 0.5rem' }}>
             {currentSlide + 1} / {totalSlides}
           </span>
 
@@ -204,7 +204,7 @@ export const InvestorPitchView: React.FC<InvestorPitchViewProps> = ({
             disabled={currentSlide === totalSlides - 1}
             style={{
               padding: '0.45rem 0.75rem',
-              background: currentSlide === totalSlides - 1 ? 'rgba(30, 41, 59, 0.3)' : 'linear-gradient(135deg, #c59b27, #967117)',
+              background: currentSlide === totalSlides - 1 ? 'rgba(30, 41, 59, 0.3)' : 'linear-gradient(135deg, #b88e58, #7c5c34)',
               border: 'none',
               borderRadius: '6px',
               color: currentSlide === totalSlides - 1 ? '#475569' : '#07080a',
@@ -312,7 +312,7 @@ export const InvestorPitchView: React.FC<InvestorPitchViewProps> = ({
               alignItems: 'center',
               gap: '0.5rem',
               padding: '0.4rem 1rem',
-              background: 'rgba(234, 179, 8, 0.15)',
+              background: 'rgba(201, 162, 107, 0.15)',
               border: '1px solid #facc15',
               borderRadius: '999px',
               color: '#fef08a',
@@ -378,7 +378,7 @@ export const InvestorPitchView: React.FC<InvestorPitchViewProps> = ({
                 fontWeight: 900,
                 fontSize: '1rem',
                 cursor: 'pointer',
-                boxShadow: '0 0 25px rgba(234, 179, 8, 0.45)',
+                boxShadow: '0 0 25px rgba(201, 162, 107, 0.45)',
                 display: 'inline-flex',
                 alignItems: 'center',
                 gap: '0.5rem'
@@ -470,7 +470,7 @@ export const InvestorPitchView: React.FC<InvestorPitchViewProps> = ({
                 </p>
               </div>
 
-              <div style={{ background: 'rgba(30, 41, 59, 0.7)', border: '1px solid rgba(234, 179, 8, 0.3)', borderRadius: '12px', padding: '1.25rem' }}>
+              <div style={{ background: 'rgba(30, 41, 59, 0.7)', border: '1px solid rgba(201, 162, 107, 0.3)', borderRadius: '12px', padding: '1.25rem' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.75rem' }}>
                   <Scale size={22} color="#facc15" />
                   <h3 style={{ fontSize: '1.05rem', fontWeight: 800, color: '#facc15', margin: 0 }}>Vade Mecum 2026</h3>
@@ -657,7 +657,7 @@ export const InvestorPitchView: React.FC<InvestorPitchViewProps> = ({
             </div>
 
             <div style={{
-              background: 'rgba(234, 179, 8, 0.12)',
+              background: 'rgba(201, 162, 107, 0.12)',
               border: '1px solid #facc15',
               borderRadius: '12px',
               padding: '1rem',
@@ -687,7 +687,7 @@ export const InvestorPitchView: React.FC<InvestorPitchViewProps> = ({
             {/* Caixa dos Sliders Interativos */}
             <div style={{
               background: 'rgba(15, 23, 42, 0.95)',
-              border: '2px solid rgba(234, 179, 8, 0.4)',
+              border: '2px solid rgba(201, 162, 107, 0.4)',
               borderRadius: '16px',
               padding: '1.5rem',
               boxShadow: '0 10px 35px rgba(0, 0, 0, 0.8)',
@@ -756,7 +756,7 @@ export const InvestorPitchView: React.FC<InvestorPitchViewProps> = ({
                 <span style={{ fontSize: '0.75rem', color: '#64748b', display: 'block', marginTop: '0.3rem' }}>por mês</span>
               </div>
 
-              <div style={{ background: 'rgba(30, 41, 59, 0.85)', padding: '1.25rem', borderRadius: '12px', border: '1px solid rgba(234, 179, 8, 0.4)' }}>
+              <div style={{ background: 'rgba(30, 41, 59, 0.85)', padding: '1.25rem', borderRadius: '12px', border: '1px solid rgba(201, 162, 107, 0.4)' }}>
                 <span style={{ fontSize: '0.8rem', color: '#94a3b8', display: 'block', fontWeight: 600 }}>PROJEÇÃO ANUALIZADA (ARR)</span>
                 <strong style={{ fontSize: '1.75rem', color: '#facc15', fontWeight: 900 }}>
                   R$ {annualRevenue.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}

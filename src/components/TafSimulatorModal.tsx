@@ -37,8 +37,6 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
   onClose,
   userName = 'Soldado'
 }) => {
-  if (!isOpen) return null;
-
   const [gender, setGender] = useState<Gender>('male');
   const [activeTab, setActiveTab] = useState<'calculadora' | 'cronometro' | 'treinamento'>('calculadora');
 
@@ -229,6 +227,8 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
     return () => clearInterval(timerRef.current);
   }, []);
 
+  if (!isOpen) return null;
+
   const handlePrintTafPlan = () => {
     sound.playLevelUp();
     const printWindow = window.open('', '_blank');
@@ -249,7 +249,7 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
           .table th, .table td { border: 1px solid #444; padding: 8px 12px; text-align: left; }
           .table th { background: #e2e8f0; font-weight: 800; }
           .verdict { margin-top: 25px; padding: 15px; border: 2px solid ${results.isTotalApto ? '#16a34a' : '#dc2626'}; background: ${results.isTotalApto ? '#f0fdf4' : '#fef2f2'}; font-weight: 900; font-size: 13pt; text-align: center; }
-          .plan-box { margin-top: 25px; border-left: 4px solid #f59e0b; padding-left: 12px; }
+          .plan-box { margin-top: 25px; border-left: 4px solid #c9a26b; padding-left: 12px; }
         </style>
       </head>
       <body>
@@ -340,10 +340,10 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
           width: '100%',
           maxWidth: '1100px',
           maxHeight: '94vh',
-          background: 'linear-gradient(180deg, #090e1a 0%, #05070c 100%)',
-          border: '2px solid rgba(245, 158, 11, 0.45)',
+          background: 'linear-gradient(180deg, #111216 0%, #08080a 100%)',
+          border: '2px solid rgba(201, 162, 107, 0.45)',
           borderRadius: '20px',
-          boxShadow: '0 0 50px rgba(0, 0, 0, 0.8), 0 0 30px rgba(245, 158, 11, 0.2)',
+          boxShadow: '0 0 50px rgba(0, 0, 0, 0.8), 0 0 30px rgba(201, 162, 107, 0.2)',
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden'
@@ -353,8 +353,8 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
         <div
           style={{
             padding: '1.25rem 1.5rem',
-            background: 'linear-gradient(90deg, rgba(30, 58, 138, 0.35) 0%, rgba(10, 17, 32, 0.98) 100%)',
-            borderBottom: '1px solid rgba(245, 158, 11, 0.35)',
+            background: 'linear-gradient(90deg, rgba(30, 58, 138, 0.35) 0%, rgba(12, 13, 16, 0.98) 100%)',
+            borderBottom: '1px solid rgba(201, 162, 107, 0.35)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -476,8 +476,8 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                     setActiveTab(tab.id as any);
                   }}
                   style={{
-                    background: isActive ? '#f59e0b' : 'rgba(255, 255, 255, 0.06)',
-                    color: isActive ? '#060b17' : '#cbd5e1',
+                    background: isActive ? '#c9a26b' : 'rgba(255, 255, 255, 0.06)',
+                    color: isActive ? '#0a0b0e' : '#cbd5e1',
                     border: 'none',
                     padding: '0.45rem 0.95rem',
                     borderRadius: '8px',
@@ -559,8 +559,8 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                   padding: '1.5rem',
                   borderRadius: '16px',
                   background: results.isTotalApto
-                    ? 'linear-gradient(135deg, rgba(34, 197, 94, 0.2) 0%, rgba(10, 17, 32, 0.95) 100%)'
-                    : 'linear-gradient(135deg, rgba(239, 68, 68, 0.2) 0%, rgba(10, 17, 32, 0.95) 100%)',
+                    ? 'linear-gradient(135deg, rgba(34, 197, 94, 0.2) 0%, rgba(12, 13, 16, 0.97) 100%)'
+                    : 'linear-gradient(135deg, rgba(239, 68, 68, 0.2) 0%, rgba(12, 13, 16, 0.97) 100%)',
                   border: results.isTotalApto ? '2px solid #22c55e' : '2px solid #ef4444',
                   boxShadow: results.isTotalApto ? '0 0 30px rgba(34, 197, 94, 0.25)' : '0 0 30px rgba(239, 68, 68, 0.25)'
                 }}
@@ -624,7 +624,7 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
 
               {/* SEÇÃO 1: 1º DIA DE TESTES DO EDITAL PMPE */}
               <div>
-                <div style={{ fontSize: '0.84rem', fontWeight: 900, color: '#fbbf24', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '0.65rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                <div style={{ fontSize: '0.84rem', fontWeight: 900, color: '#e2c396', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '0.65rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                   <span>📅 1º Dia de Testes Oficiais: Barra, Salto e Natação</span>
                 </div>
 
@@ -681,8 +681,8 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                           padding: '0.5rem',
                           borderRadius: '8px',
                           background: '#07090e',
-                          border: '1px solid rgba(245, 158, 11, 0.4)',
-                          color: '#fbbf24',
+                          border: '1px solid rgba(201, 162, 107, 0.4)',
+                          color: '#e2c396',
                           fontSize: '1.2rem',
                           fontWeight: 900,
                           textAlign: 'center'
@@ -741,8 +741,8 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                           padding: '0.5rem',
                           borderRadius: '8px',
                           background: '#07090e',
-                          border: '1px solid rgba(245, 158, 11, 0.4)',
-                          color: '#fbbf24',
+                          border: '1px solid rgba(201, 162, 107, 0.4)',
+                          color: '#e2c396',
                           fontSize: '1.2rem',
                           fontWeight: 900,
                           textAlign: 'center'
@@ -800,8 +800,8 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                           padding: '0.5rem',
                           borderRadius: '8px',
                           background: '#07090e',
-                          border: '1px solid rgba(245, 158, 11, 0.4)',
-                          color: '#fbbf24',
+                          border: '1px solid rgba(201, 162, 107, 0.4)',
+                          color: '#e2c396',
                           fontSize: '1.2rem',
                           fontWeight: 900,
                           textAlign: 'center'
@@ -874,8 +874,8 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                           padding: '0.5rem',
                           borderRadius: '8px',
                           background: '#07090e',
-                          border: '1px solid rgba(245, 158, 11, 0.4)',
-                          color: '#fbbf24',
+                          border: '1px solid rgba(201, 162, 107, 0.4)',
+                          color: '#e2c396',
                           fontSize: '1.2rem',
                           fontWeight: 900,
                           textAlign: 'center'
@@ -933,8 +933,8 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                           padding: '0.5rem',
                           borderRadius: '8px',
                           background: '#07090e',
-                          border: '1px solid rgba(245, 158, 11, 0.4)',
-                          color: '#fbbf24',
+                          border: '1px solid rgba(201, 162, 107, 0.4)',
+                          color: '#e2c396',
                           fontSize: '1.2rem',
                           fontWeight: 900,
                           textAlign: 'center'
@@ -952,8 +952,8 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                           padding: '0.5rem',
                           borderRadius: '8px',
                           background: '#07090e',
-                          border: '1px solid rgba(245, 158, 11, 0.4)',
-                          color: '#fbbf24',
+                          border: '1px solid rgba(201, 162, 107, 0.4)',
+                          color: '#e2c396',
                           fontSize: '1.2rem',
                           fontWeight: 900,
                           textAlign: 'center'
@@ -984,8 +984,8 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                   style={{
                     padding: '0.5rem 1rem',
                     borderRadius: '10px',
-                    background: stopwatchTarget === '60s' ? '#f59e0b' : 'rgba(255,255,255,0.06)',
-                    color: stopwatchTarget === '60s' ? '#060b17' : '#cbd5e1',
+                    background: stopwatchTarget === '60s' ? '#c9a26b' : 'rgba(255,255,255,0.06)',
+                    color: stopwatchTarget === '60s' ? '#0a0b0e' : '#cbd5e1',
                     border: 'none',
                     fontWeight: 900,
                     cursor: 'pointer'
@@ -1000,7 +1000,7 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                     padding: '0.5rem 1rem',
                     borderRadius: '10px',
                     background: stopwatchTarget === '25s' ? '#ec4899' : 'rgba(255,255,255,0.06)',
-                    color: stopwatchTarget === '25s' ? '#060b17' : '#cbd5e1',
+                    color: stopwatchTarget === '25s' ? '#0a0b0e' : '#cbd5e1',
                     border: 'none',
                     fontWeight: 900,
                     cursor: 'pointer'
@@ -1015,7 +1015,7 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                     padding: '0.5rem 1rem',
                     borderRadius: '10px',
                     background: stopwatchTarget === '70s' ? '#38bdf8' : 'rgba(255,255,255,0.06)',
-                    color: stopwatchTarget === '70s' ? '#060b17' : '#cbd5e1',
+                    color: stopwatchTarget === '70s' ? '#0a0b0e' : '#cbd5e1',
                     border: 'none',
                     fontWeight: 900,
                     cursor: 'pointer'
@@ -1030,7 +1030,7 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                     padding: '0.5rem 1rem',
                     borderRadius: '10px',
                     background: stopwatchTarget === '11m30s' ? '#22c55e' : 'rgba(255,255,255,0.06)',
-                    color: stopwatchTarget === '11m30s' ? '#060b17' : '#cbd5e1',
+                    color: stopwatchTarget === '11m30s' ? '#0a0b0e' : '#cbd5e1',
                     border: 'none',
                     fontWeight: 900,
                     cursor: 'pointer'
@@ -1045,7 +1045,7 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                     padding: '0.5rem 1rem',
                     borderRadius: '10px',
                     background: stopwatchTarget === '13m30s' ? '#a855f7' : 'rgba(255,255,255,0.06)',
-                    color: stopwatchTarget === '13m30s' ? '#060b17' : '#cbd5e1',
+                    color: stopwatchTarget === '13m30s' ? '#0a0b0e' : '#cbd5e1',
                     border: 'none',
                     fontWeight: 900,
                     cursor: 'pointer'
@@ -1062,8 +1062,8 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                   height: '180px',
                   borderRadius: '24px',
                   background: 'linear-gradient(180deg, #060911 0%, #020306 100%)',
-                  border: isTimerRunning ? '3px solid #22c55e' : '3px solid rgba(245, 158, 11, 0.5)',
-                  boxShadow: isTimerRunning ? '0 0 35px rgba(34, 197, 94, 0.4)' : '0 0 25px rgba(245, 158, 11, 0.2)',
+                  border: isTimerRunning ? '3px solid #22c55e' : '3px solid rgba(201, 162, 107, 0.5)',
+                  boxShadow: isTimerRunning ? '0 0 35px rgba(34, 197, 94, 0.4)' : '0 0 25px rgba(201, 162, 107, 0.2)',
                   display: 'flex',
                   flexDirection: 'column',
                   alignItems: 'center',
@@ -1071,7 +1071,7 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                   transition: 'all 0.3s ease'
                 }}
               >
-                <div style={{ fontSize: '0.75rem', fontWeight: 900, color: isTimerRunning ? '#4ade80' : '#fbbf24', letterSpacing: '0.1em', textTransform: 'uppercase' }}>
+                <div style={{ fontSize: '0.75rem', fontWeight: 900, color: isTimerRunning ? '#4ade80' : '#e2c396', letterSpacing: '0.1em', textTransform: 'uppercase' }}>
                   {isTimerRunning ? '🚨 CRONÔMETRO ATIVO' : 'PAUSADO / AGUARDANDO'}
                 </div>
                 <div
@@ -1181,7 +1181,7 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                     key={idx}
                     style={{
                       background: 'rgba(255, 255, 255, 0.03)',
-                      border: '1px solid rgba(245, 158, 11, 0.3)',
+                      border: '1px solid rgba(201, 162, 107, 0.3)',
                       borderRadius: '14px',
                       padding: '1.15rem',
                       display: 'flex',
@@ -1189,7 +1189,7 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                       gap: '0.5rem'
                     }}
                   >
-                    <div style={{ fontSize: '0.92rem', fontWeight: 900, color: '#fbbf24' }}>
+                    <div style={{ fontSize: '0.92rem', fontWeight: 900, color: '#e2c396' }}>
                       {item.fase}
                     </div>
                     <div style={{ fontSize: '0.8rem', color: '#e2e8f0' }}>
@@ -1212,7 +1212,7 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
         <div
           style={{
             padding: '1rem 1.5rem',
-            background: 'rgba(10, 17, 32, 0.95)',
+            background: 'rgba(12, 13, 16, 0.97)',
             borderTop: '1px solid rgba(255, 255, 255, 0.1)',
             display: 'flex',
             justifyContent: 'space-between',

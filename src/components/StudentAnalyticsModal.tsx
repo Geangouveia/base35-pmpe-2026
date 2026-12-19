@@ -27,7 +27,14 @@ import {
   purgeAllStudentsExceptCommander,
   type StudentProfile 
 } from '../utils/studentAnalytics';
-import { purgeAllUsersExceptCommander, isMasterUser } from '../utils/authManager';
+import { purgeAllUsersExceptCommander, isMasterUser, normalizeUserName } from '../utils/authManager';
+import {
+  fetchAllLiveTelemetry,
+  formatStudyDuration,
+  formatLastSeen,
+  isUserOnlineNow,
+  type LiveStudentTelemetryWithPresence
+} from '../utils/platformTracker';
 import { sound } from '../utils/sound';
 
 interface StudentAnalyticsModalProps {
@@ -48,7 +55,7 @@ const MILITARY_MOTIVATIONAL_QUOTES = [
 
 function getMilitaryRank(questionsAnswered: number, accuracy: number, isCommander: boolean): { title: string; badge: string; color: string } {
   if (isCommander) {
-    return { title: 'Comandante Titular', badge: '🎖️ OFICIAL', color: '#fbbf24' };
+    return { title: 'Comandante Titular', badge: '🎖️ OFICIAL', color: '#e2c396' };
   }
   if (questionsAnswered >= 300 && accuracy >= 70) {
     return { title: '1º Sargento Tático', badge: '⭐⭐⭐ SGT', color: '#38bdf8' };
@@ -70,6 +77,7 @@ export const StudentAnalyticsModal: React.FC<StudentAnalyticsModalProps> = ({
   onClose,
 }) => {
   const [studentsMap, setStudentsMap] = useState<Record<string, StudentProfile>>(() => getAllStudents());
+  const [liveTelemetryMap, setLiveTelemetryMap] = useState<Record<string, LiveStudentTelemetryWithPresence>>({});
   const [isLoadingCloud, setIsLoadingCloud] = useState(false);
   const [lastSyncTime, setLastSyncTime] = useState<string>('Agora');
   const [cloudSynced, setCloudSynced] = useState(true);
@@ -82,26 +90,89 @@ export const StudentAnalyticsModal: React.FC<StudentAnalyticsModalProps> = ({
 
   const isUserCommander = isMasterUser(currentUserName);
 
-  // Sincroniza com a nuvem compartilhada ao abrir o modal
-  const handleSyncCloud = async () => {
-    setIsLoadingCloud(true);
-    sound.playClick();
+  // Sincroniza com a nuvem compartilhada + telemetria ao vivo
+  const handleSyncCloud = async (silent = false) => {
+    if (!silent) {
+      setIsLoadingCloud(true);
+      sound.playClick();
+    }
     try {
-      const updated = await fetchCloudPelotao();
-      setStudentsMap(updated);
+      const [updated, liveMap] = await Promise.all([
+        fetchCloudPelotao(),
+        fetchAllLiveTelemetry()
+      ]);
+      // Mescla números em tempo real de `live_telemetry_*` dentro de cada perfil
+      const merged: Record<string, StudentProfile> = { ...updated };
+      Object.values(liveMap).forEach((live) => {
+        const matchKey = Object.keys(merged).find(
+          (k) => normalizeUserName(k) === live.userKey || normalizeUserName(merged[k].name) === live.userKey
+        );
+        if (matchKey && merged[matchKey]) {
+          const p = merged[matchKey];
+          const totalAnswered = Math.max(p.totalAnswered || 0, live.questionsTotal || 0);
+          const totalCorrect = Math.max(p.totalCorrect || 0, live.correctTotal || 0);
+          const totalWrong = Math.max(0, totalAnswered - totalCorrect);
+          merged[matchKey] = {
+            ...p,
+            totalAnswered,
+            totalCorrect,
+            totalWrong,
+            overallAccuracy: totalAnswered > 0 ? Math.round((totalCorrect / totalAnswered) * 100) : (p.overallAccuracy || 0),
+            timeTodaySeconds: Math.max(p.timeTodaySeconds || 0, live.timeTodaySeconds || 0),
+            totalTimeSpentSeconds: Math.max(p.totalTimeSpentSeconds || 0, live.totalTimeSeconds || 0),
+            todayAnswered: Math.max(p.todayAnswered || 0, live.questionsToday || 0),
+            todayCorrect: Math.max(p.todayCorrect || 0, live.correctToday || 0),
+            currentActivity: live.currentActivity || p.currentActivity,
+            lastHeartbeatIso: live.lastHeartbeatIso || p.lastHeartbeatIso,
+            lastLogin: live.lastHeartbeatIso || p.lastLogin
+          };
+        } else {
+          merged[live.name] = {
+            name: live.name,
+            firstLogin: live.lastHeartbeatIso,
+            lastLogin: live.lastHeartbeatIso,
+            totalSessions: 0,
+            totalAnswered: live.questionsTotal,
+            totalCorrect: live.correctTotal,
+            totalWrong: live.wrongTotal,
+            overallAccuracy: live.overallAccuracy,
+            totalScore: live.correctTotal * 100,
+            totalXp: live.correctTotal * 25,
+            totalTimeSpentSeconds: live.totalTimeSeconds,
+            timeTodaySeconds: live.timeTodaySeconds,
+            todayAnswered: live.questionsToday,
+            todayCorrect: live.correctToday,
+            currentActivity: live.currentActivity,
+            lastHeartbeatIso: live.lastHeartbeatIso,
+            averageTimePerQuestion: 0,
+            sessions: [],
+            subjectStats: live.subjectStats || {}
+          };
+        }
+      });
+
+      setStudentsMap(merged);
+      setLiveTelemetryMap(liveMap);
       setLastSyncTime(new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
       setCloudSynced(true);
-      sound.playSuccess();
+      if (!silent) sound.playSuccess();
     } catch {
       setCloudSynced(false);
-      sound.playError();
+      if (!silent) sound.playError();
     } finally {
-      setIsLoadingCloud(false);
+      if (!silent) setIsLoadingCloud(false);
     }
   };
 
   useEffect(() => {
-    handleSyncCloud();
+    handleSyncCloud(false);
+    // Atualização automática em tempo real a cada 10s enquanto o modal estiver aberto
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        handleSyncCloud(true);
+      }
+    }, 10000);
+    return () => clearInterval(timer);
   }, []);
 
   const studentsList: StudentProfile[] = Object.values(studentsMap);
@@ -158,10 +229,15 @@ export const StudentAnalyticsModal: React.FC<StudentAnalyticsModalProps> = ({
 
   const opponentProfile = sortedStudents.find(s => s.name.toLowerCase() === selectedDuelOpponent.toLowerCase()) || null;
 
-  // Estatísticas agregadas do pelotão
+  // Estatísticas agregadas do pelotão (incluindo tempo online total e alunos online agora)
   const totalPelotaoQuestions = sortedStudents.reduce((acc, s) => acc + s.totalAnswered, 0);
   const totalPelotaoCorrect = sortedStudents.reduce((acc, s) => acc + s.totalCorrect, 0);
   const averageCohortAccuracy = totalPelotaoQuestions > 0 ? Math.round((totalPelotaoCorrect / totalPelotaoQuestions) * 100) : 0;
+  const totalPelotaoTimeSeconds = sortedStudents.reduce((acc, s) => acc + (s.totalTimeSpentSeconds || 0), 0);
+  const onlinePelotaoCount = sortedStudents.filter((s) => {
+    const live = liveTelemetryMap[normalizeUserName(s.name)];
+    return live ? live.isOnline : isUserOnlineNow(s.lastHeartbeatIso);
+  }).length;
 
   // Ação de zerar banco de dados mantendo apenas Gean
   const handlePurgeAllStudents = async () => {
@@ -200,14 +276,14 @@ export const StudentAnalyticsModal: React.FC<StudentAnalyticsModalProps> = ({
           maxHeight: '94vh',
           overflowY: 'auto',
           padding: '1.75rem',
-          background: 'radial-gradient(ellipse at top, #142416 0%, #0a110b 50%, #060907 100%)',
-          border: '2px solid rgba(245, 158, 11, 0.45)',
-          boxShadow: '0 25px 80px rgba(0, 0, 0, 0.95), 0 0 50px rgba(34, 197, 94, 0.18)',
+          background: 'radial-gradient(ellipse at top, #18191f 0%, #0d0e12 50%, #070709 100%)',
+          border: '1.5px solid rgba(201, 162, 107, 0.45)',
+          boxShadow: '0 25px 80px rgba(0, 0, 0, 0.96), 0 0 42px rgba(201, 162, 107, 0.16)',
           borderRadius: '24px',
           color: '#ffffff'
         }}
       >
-        {/* CABEÇALHO TÁTICO MILITAR */}
+        {/* CABEÇALHO ESPARTANO BASE 35 */}
         <div style={{
           display: 'flex',
           justifyContent: 'space-between',
@@ -215,7 +291,7 @@ export const StudentAnalyticsModal: React.FC<StudentAnalyticsModalProps> = ({
           marginBottom: '1.25rem',
           flexWrap: 'wrap',
           gap: '1rem',
-          borderBottom: '1px solid rgba(245, 158, 11, 0.25)',
+          borderBottom: '1px solid rgba(201, 162, 107, 0.25)',
           paddingBottom: '1.25rem'
         }}>
           <div>
@@ -226,16 +302,16 @@ export const StudentAnalyticsModal: React.FC<StudentAnalyticsModalProps> = ({
                 gap: '0.4rem',
                 padding: '0.3rem 0.85rem',
                 borderRadius: '8px',
-                background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.25) 0%, rgba(202, 138, 4, 0.2) 100%)',
-                border: '1px solid #f59e0b',
-                color: '#fbbf24',
+                background: 'linear-gradient(135deg, rgba(201, 162, 107, 0.22) 0%, rgba(148, 111, 64, 0.18) 100%)',
+                border: '1px solid rgba(201, 162, 107, 0.6)',
+                color: '#e2c396',
                 fontSize: '0.78rem',
                 fontWeight: 900,
                 textTransform: 'uppercase',
                 letterSpacing: '0.08em'
               }}>
                 <Crosshair size={15} />
-                <span>CENTRO DE OPERAÇÕES MILITARES • PELOTÃO PMPE 2026</span>
+                <span>BASE 35 • TELEMETRIA EM TEMPO REAL DO PELOTÃO</span>
               </span>
 
               <span style={{
@@ -273,7 +349,7 @@ export const StudentAnalyticsModal: React.FC<StudentAnalyticsModalProps> = ({
               margin: 0,
               letterSpacing: '-0.02em',
               textTransform: 'uppercase',
-              textShadow: '0 0 20px rgba(245, 158, 11, 0.4)'
+              textShadow: '0 0 20px rgba(201, 162, 107, 0.4)'
             }}>
               Quadro de Guerra & Disputa Amigável de Pelotão
             </h2>
@@ -284,7 +360,7 @@ export const StudentAnalyticsModal: React.FC<StudentAnalyticsModalProps> = ({
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
             <button
-              onClick={handleSyncCloud}
+              onClick={() => handleSyncCloud(false)}
               disabled={isLoadingCloud}
               className="btn-secondary"
               style={{
@@ -445,7 +521,7 @@ export const StudentAnalyticsModal: React.FC<StudentAnalyticsModalProps> = ({
               <Flame size={20} color="#ffffff" />
             </div>
             <div>
-              <div style={{ fontSize: '0.7rem', color: '#fbbf24', fontWeight: 900, letterSpacing: '0.06em', textTransform: 'uppercase' }}>
+              <div style={{ fontSize: '0.7rem', color: '#e2c396', fontWeight: 900, letterSpacing: '0.06em', textTransform: 'uppercase' }}>
                 ORDEM DO DIA • {currentQuote.author}
               </div>
               <div style={{ fontSize: '0.94rem', fontWeight: 800, color: '#f0fdf4', fontStyle: 'italic', marginTop: '0.15rem' }}>
@@ -461,9 +537,9 @@ export const StudentAnalyticsModal: React.FC<StudentAnalyticsModalProps> = ({
               padding: '0.45rem 0.85rem',
               fontSize: '0.78rem',
               borderRadius: '8px',
-              background: 'rgba(245, 158, 11, 0.15)',
-              borderColor: '#f59e0b',
-              color: '#fbbf24',
+              background: 'rgba(201, 162, 107, 0.15)',
+              borderColor: '#c9a26b',
+              color: '#e2c396',
               fontWeight: 800,
               flexShrink: 0,
               display: 'flex',
@@ -494,7 +570,7 @@ export const StudentAnalyticsModal: React.FC<StudentAnalyticsModalProps> = ({
               padding: '0.55rem 1.25rem',
               borderRadius: '10px',
               background: activeTab === 'duel' ? 'linear-gradient(135deg, #b45309, #d97706)' : 'rgba(255, 255, 255, 0.05)',
-              border: activeTab === 'duel' ? '1px solid #f59e0b' : '1px solid transparent',
+              border: activeTab === 'duel' ? '1px solid #c9a26b' : '1px solid transparent',
               color: '#ffffff',
               fontSize: '0.88rem',
               fontWeight: 900,
@@ -502,7 +578,7 @@ export const StudentAnalyticsModal: React.FC<StudentAnalyticsModalProps> = ({
               alignItems: 'center',
               gap: '0.5rem',
               cursor: 'pointer',
-              boxShadow: activeTab === 'duel' ? '0 0 15px rgba(245, 158, 11, 0.4)' : 'none'
+              boxShadow: activeTab === 'duel' ? '0 0 15px rgba(201, 162, 107, 0.4)' : 'none'
             }}
           >
             <Swords size={18} />
@@ -577,7 +653,7 @@ export const StudentAnalyticsModal: React.FC<StudentAnalyticsModalProps> = ({
               gap: '0.75rem'
             }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <Crosshair size={18} color="#f59e0b" />
+                <Crosshair size={18} color="#c9a26b" />
                 <span style={{ fontSize: '0.88rem', fontWeight: 800, color: '#fde68a' }}>
                   ESCOLHA O COMBATENTE PARA O CONFRONTO DIRETO:
                 </span>
@@ -644,9 +720,9 @@ export const StudentAnalyticsModal: React.FC<StudentAnalyticsModalProps> = ({
                     gap: '0.4rem',
                     padding: '0.3rem 1rem',
                     borderRadius: '20px',
-                    background: 'rgba(245, 158, 11, 0.2)',
-                    border: '1px solid #f59e0b',
-                    color: '#fbbf24',
+                    background: 'rgba(201, 162, 107, 0.2)',
+                    border: '1px solid #c9a26b',
+                    color: '#e2c396',
                     fontWeight: 900,
                     fontSize: '0.82rem',
                     letterSpacing: '0.05em'
@@ -686,7 +762,7 @@ export const StudentAnalyticsModal: React.FC<StudentAnalyticsModalProps> = ({
                         <div style={{ fontSize: '1.15rem', fontWeight: 900, color: '#4ade80' }}>
                           {currentStudent.name} (Você)
                         </div>
-                        <div style={{ fontSize: '0.75rem', color: '#fbbf24', fontWeight: 800 }}>
+                        <div style={{ fontSize: '0.75rem', color: '#e2c396', fontWeight: 800 }}>
                           {getMilitaryRank(currentStudent.totalAnswered, currentStudent.overallAccuracy, isUserCommander).title}
                         </div>
                       </div>
@@ -729,7 +805,7 @@ export const StudentAnalyticsModal: React.FC<StudentAnalyticsModalProps> = ({
                         <div style={{
                           height: '100%',
                           width: `${currentStudent.overallAccuracy}%`,
-                          background: 'linear-gradient(90deg, #15803d, #22c55e, #fbbf24)',
+                          background: 'linear-gradient(90deg, #15803d, #22c55e, #e2c396)',
                           boxShadow: '0 0 10px rgba(34, 197, 94, 0.7)',
                           transition: 'width 0.8s cubic-bezier(0.4, 0, 0.2, 1)'
                         }} />
@@ -809,7 +885,7 @@ export const StudentAnalyticsModal: React.FC<StudentAnalyticsModalProps> = ({
                   background: 'rgba(0,0,0,0.4)',
                   border: '1px solid rgba(255,255,255,0.06)'
                 }}>
-                  <div style={{ fontSize: '0.8rem', color: '#fbbf24', fontWeight: 800, marginBottom: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                  <div style={{ fontSize: '0.8rem', color: '#e2c396', fontWeight: 800, marginBottom: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                     <BarChart3 size={16} />
                     <span>BALANÇO VISUAL DE DISPAROS & PONTARIA:</span>
                   </div>
@@ -851,7 +927,7 @@ export const StudentAnalyticsModal: React.FC<StudentAnalyticsModalProps> = ({
               <div style={{
                 padding: '2.5rem',
                 borderRadius: '16px',
-                border: '2px dashed rgba(245, 158, 11, 0.35)',
+                border: '2px dashed rgba(201, 162, 107, 0.35)',
                 background: 'rgba(0, 0, 0, 0.25)',
                 textAlign: 'center'
               }}>
@@ -862,7 +938,7 @@ export const StudentAnalyticsModal: React.FC<StudentAnalyticsModalProps> = ({
                 <p style={{ fontSize: '0.88rem', color: '#94a3b8', margin: '0.5rem auto 1rem', maxWidth: '450px' }}>
                   O banco foi limpo e está aguardando os novos colegas se cadastrarem. Assim que o próximo guerreiro responder as primeiras questões, o duelo lado a lado será ativado automaticamente aqui!
                 </p>
-                <div style={{ fontSize: '0.82rem', color: '#fbbf24', fontWeight: 700 }}>
+                <div style={{ fontSize: '0.82rem', color: '#e2c396', fontWeight: 700 }}>
                   Compartilhe o link do aplicativo com os outros 5 membros do pelotão!
                 </div>
               </div>
@@ -957,17 +1033,17 @@ export const StudentAnalyticsModal: React.FC<StudentAnalyticsModalProps> = ({
                       padding: '1.25rem',
                       borderRadius: '16px',
                       background: isCommanderSlot 
-                        ? 'linear-gradient(135deg, rgba(30, 41, 26, 0.95) 0%, rgba(15, 24, 14, 0.98) 100%)'
+                        ? 'linear-gradient(135deg, rgba(24, 23, 21, 0.96) 0%, rgba(12, 13, 16, 0.98) 100%)'
                         : isSelf
-                        ? 'linear-gradient(135deg, rgba(20, 36, 26, 0.95) 0%, rgba(10, 20, 14, 0.98) 100%)'
+                        ? 'linear-gradient(135deg, rgba(20, 21, 26, 0.96) 0%, rgba(11, 12, 15, 0.98) 100%)'
                         : 'rgba(20, 26, 34, 0.75)',
                       border: isCommanderSlot
-                        ? '2px solid #f59e0b'
+                        ? '2px solid #c9a26b'
                         : isSelf
                         ? '2px solid #22c55e'
                         : '1px solid rgba(255, 255, 255, 0.12)',
                       boxShadow: isCommanderSlot
-                        ? '0 0 25px rgba(245, 158, 11, 0.25)'
+                        ? '0 0 25px rgba(201, 162, 107, 0.25)'
                         : isSelf
                         ? '0 0 20px rgba(34, 197, 94, 0.2)'
                         : 'none',
@@ -1023,35 +1099,51 @@ export const StudentAnalyticsModal: React.FC<StudentAnalyticsModalProps> = ({
                         border: '1px solid rgba(255,255,255,0.06)'
                       }}>
                         <div style={{ fontSize: '0.62rem', color: '#94a3b8' }}>PRECISÃO</div>
-                        <div style={{ fontSize: '1.15rem', fontWeight: 900, color: student.overallAccuracy >= 70 ? '#4ade80' : '#fbbf24' }}>
+                        <div style={{ fontSize: '1.15rem', fontWeight: 900, color: student.overallAccuracy >= 70 ? '#4ade80' : '#e2c396' }}>
                           {student.overallAccuracy}%
                         </div>
                       </div>
                     </div>
 
-                    {/* HORÁRIOS: QUE HORAS ENTROU / ÚLTIMO ACESSO (EXIGIDO NO ÁUDIO) */}
-                    <div style={{
-                      padding: '0.65rem',
-                      borderRadius: '10px',
-                      background: 'rgba(0, 0, 0, 0.35)',
-                      fontSize: '0.75rem',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '0.35rem'
-                    }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#94a3b8' }}>
-                        <Clock size={13} color="#f59e0b" />
-                        <span>
-                          <strong>Último acesso:</strong> {new Date(student.lastLogin).toLocaleDateString('pt-BR')} às {new Date(student.lastLogin).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
-                        </span>
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#64748b' }}>
-                        <Calendar size={13} />
-                        <span>
-                          Alistado em: {new Date(student.firstLogin).toLocaleDateString('pt-BR')} às {new Date(student.firstLogin).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
-                        </span>
-                      </div>
-                    </div>
+                    {/* HORÁRIOS, PRESENÇA ONLINE & TEMPO NA PLATAFORMA */}
+                    {(() => {
+                      const live = liveTelemetryMap[normalizeUserName(student.name)];
+                      const online = live ? live.isOnline : isUserOnlineNow(student.lastHeartbeatIso);
+                      const timeToday = Math.max(live?.timeTodaySeconds || 0, student.timeTodaySeconds || 0);
+                      const timeTotal = Math.max(timeToday, live?.totalTimeSeconds || 0, student.totalTimeSpentSeconds || 0);
+                      const activity = live?.currentActivity || student.currentActivity || 'Menu Principal';
+                      return (
+                        <div style={{
+                          padding: '0.65rem',
+                          borderRadius: '10px',
+                          background: 'rgba(0, 0, 0, 0.4)',
+                          border: online ? '1px solid rgba(34, 197, 94, 0.4)' : '1px solid rgba(197, 202, 210, 0.1)',
+                          fontSize: '0.75rem',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '0.35rem'
+                        }}>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem', flexWrap: 'wrap' }}>
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', color: online ? '#4ade80' : '#9ca3af', fontWeight: 800 }}>
+                              {online ? <span className="live-pulse-dot" style={{ width: '7px', height: '7px' }} /> : <Clock size={12} color="#c9a26b" />}
+                              {online ? `ONLINE • ${activity}` : formatLastSeen(student.lastHeartbeatIso || student.lastLogin)}
+                            </span>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#e2c396', fontWeight: 700 }}>
+                            <Clock size={13} color="#c9a26b" />
+                            <span>
+                              Tempo na plataforma: <strong>{formatStudyDuration(timeToday)}</strong> hoje • <strong>{formatStudyDuration(timeTotal)}</strong> total
+                            </span>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#8e95a1' }}>
+                            <Calendar size={13} />
+                            <span>
+                              Último acesso: {new Date(student.lastLogin).toLocaleDateString('pt-BR')} às {new Date(student.lastLogin).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })()}
 
                     {/* MÉTRICAS DE COMBATE */}
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.4rem', textAlign: 'center' }}>
@@ -1081,7 +1173,7 @@ export const StudentAnalyticsModal: React.FC<StudentAnalyticsModalProps> = ({
                           padding: '0.5rem',
                           borderRadius: '8px',
                           background: 'linear-gradient(135deg, #b45309, #d97706)',
-                          border: '1px solid #f59e0b',
+                          border: '1px solid #c9a26b',
                           color: '#ffffff',
                           fontSize: '0.78rem',
                           fontWeight: 900,
@@ -1120,15 +1212,17 @@ export const StudentAnalyticsModal: React.FC<StudentAnalyticsModalProps> = ({
               marginBottom: '1.5rem'
             }}>
               <div>
-                <div style={{ fontSize: '0.72rem', color: '#94a3b8', fontWeight: 600 }}>MEMBROS DO PELOTÃO</div>
-                <div style={{ fontSize: '1.35rem', fontWeight: 900, color: '#fbbf24', marginTop: '0.2rem' }}>
+                <div style={{ fontSize: '0.72rem', color: '#9ca3af', fontWeight: 600 }}>MEMBROS & ONLINE AGORA</div>
+                <div style={{ fontSize: '1.35rem', fontWeight: 900, color: '#e2c396', marginTop: '0.2rem' }}>
                   {sortedStudents.length} / 6 Alistados
                 </div>
-                <div style={{ fontSize: '0.7rem', color: '#64748b' }}>Atualizado às {lastSyncTime}</div>
+                <div style={{ fontSize: '0.7rem', color: '#4ade80' }}>
+                  🟢 {onlinePelotaoCount} online agora • Sync {lastSyncTime}
+                </div>
               </div>
 
               <div>
-                <div style={{ fontSize: '0.72rem', color: '#94a3b8', fontWeight: 600 }}>DISPAROS / QUESTÕES</div>
+                <div style={{ fontSize: '0.72rem', color: '#9ca3af', fontWeight: 600 }}>DISPAROS / QUESTÕES</div>
                 <div style={{ fontSize: '1.35rem', fontWeight: 900, color: '#ffffff', marginTop: '0.2rem' }}>
                   {totalPelotaoQuestions} questões
                 </div>
@@ -1136,13 +1230,21 @@ export const StudentAnalyticsModal: React.FC<StudentAnalyticsModalProps> = ({
               </div>
 
               <div>
-                <div style={{ fontSize: '0.72rem', color: '#94a3b8', fontWeight: 600 }}>APROVEITAMENTO MÉDIO</div>
-                <div style={{ fontSize: '1.35rem', fontWeight: 900, color: averageCohortAccuracy >= 70 ? '#34d399' : '#f59e0b', marginTop: '0.2rem' }}>
+                <div style={{ fontSize: '0.72rem', color: '#9ca3af', fontWeight: 600 }}>APROVEITAMENTO MÉDIO</div>
+                <div style={{ fontSize: '1.35rem', fontWeight: 900, color: averageCohortAccuracy >= 70 ? '#34d399' : '#c9a26b', marginTop: '0.2rem' }}>
                   {averageCohortAccuracy}%
                 </div>
                 <div style={{ fontSize: '0.7rem', color: averageCohortAccuracy >= 30 ? '#34d399' : '#f87171' }}>
                   {averageCohortAccuracy >= 30 ? '✅ Acima do corte PMPE' : '⚠️ Reforçar simulados'}
                 </div>
+              </div>
+
+              <div>
+                <div style={{ fontSize: '0.72rem', color: '#9ca3af', fontWeight: 600 }}>TEMPO NA PLATAFORMA</div>
+                <div style={{ fontSize: '1.35rem', fontWeight: 900, color: '#e2c396', marginTop: '0.2rem', fontFamily: 'var(--font-mono)' }}>
+                  {formatStudyDuration(totalPelotaoTimeSeconds)}
+                </div>
+                <div style={{ fontSize: '0.7rem', color: '#9ca3af' }}>Tempo acumulado da tropa</div>
               </div>
             </div>
 
@@ -1189,10 +1291,11 @@ export const StudentAnalyticsModal: React.FC<StudentAnalyticsModalProps> = ({
                       <strong style={{ color: '#ffffff' }}>{st.name}</strong>
                     </div>
 
-                    <div style={{ display: 'flex', gap: '1.25rem', fontSize: '0.82rem', fontWeight: 700 }}>
-                      <span style={{ color: '#94a3b8' }}>{st.totalAnswered} resolvidas</span>
+                    <div style={{ display: 'flex', gap: '1rem', fontSize: '0.82rem', fontWeight: 700, flexWrap: 'wrap', alignItems: 'center' }}>
+                      <span style={{ color: '#c9a26b', fontFamily: 'var(--font-mono)' }}>⏱️ {formatStudyDuration(st.totalTimeSpentSeconds)}</span>
+                      <span style={{ color: '#9ca3af' }}>{st.totalAnswered} resolvidas</span>
                       <span style={{ color: '#4ade80' }}>{st.totalCorrect} acertos</span>
-                      <strong style={{ color: '#fbbf24' }}>{st.overallAccuracy}%</strong>
+                      <strong style={{ color: '#e2c396' }}>{st.overallAccuracy}%</strong>
                     </div>
                   </div>
                 ))}

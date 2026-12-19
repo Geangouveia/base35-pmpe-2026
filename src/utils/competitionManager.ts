@@ -14,6 +14,7 @@
  */
 
 import { isMasterUser, normalizeUserName, updateStudentTelemetry } from './authManager';
+import { getLocalTodayDate } from './platformTracker';
 
 const CLOUD_BUCKET_ID = 'NdxEHuePZcZiBQmK9oR99o';
 const CLOUD_API_BASE = `https://kvdb.io/${CLOUD_BUCKET_ID}`;
@@ -123,7 +124,7 @@ export function getMilitaryWeekInfo(referenceDate = new Date()): MilitaryWeekInf
   monday.setHours(0, 0, 0, 0);
   saturday.setHours(23, 59, 59, 999);
 
-  const mondayIso = monday.toISOString().slice(0, 10);
+  const mondayIso = getLocalTodayDate(monday);
   const weekId = `week_${mondayIso}`;
 
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -354,7 +355,7 @@ export async function toggleSoldierEnrollment(
 export function getLocalSoldierScore(soldierName: string, weekId: string): SoldierCompetitionScore {
   const soldierKey = normalizeUserName(soldierName);
   const storageKey = `${LOCAL_COMP_SCORE_PREFIX}${weekId}_${soldierKey}`;
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = getLocalTodayDate();
 
   try {
     const raw = localStorage.getItem(storageKey);
@@ -451,7 +452,7 @@ export function recordLiveQuestionAnswer(
   const soldierKey = normalizeUserName(cleanName);
   const weekInfo = getMilitaryWeekInfo();
   const now = new Date();
-  const todayStr = now.toISOString().slice(0, 10);
+  const todayStr = getLocalTodayDate(now);
   const nowIso = now.toISOString();
 
   const score = getLocalSoldierScore(cleanName, weekInfo.weekId);
@@ -495,9 +496,10 @@ export function recordLiveQuestionAnswer(
     score.daysActiveCount = score.weekActiveDays.length;
   }
 
-  // Aproveitamento percentual da semana
+  // Aproveitamento percentual real da semana (evita ultrapassar 100% durante Ronda Noturna 2X)
   const totalInWeek = Math.max(1, score.weekTotalAnswered);
-  score.weekAccuracy = Math.round((score.weekScore / totalInWeek) * 100);
+  const realCorrectInWeek = Math.max(0, score.weekTotalAnswered - (score.weekWrongAnswers || 0));
+  score.weekAccuracy = Math.min(100, Math.round((realCorrectInWeek / totalInWeek) * 100));
 
   // 4. Tempo logado estimado na semana
   const nowMs = Date.now();
@@ -550,7 +552,7 @@ export async function fetchWeeklyLeaderboard(
   const weekInfo = getMilitaryWeekInfo();
   const weekId = targetWeekId || weekInfo.weekId;
   const config = await fetchCompetitionConfig();
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = getLocalTodayDate();
 
   // 1. Busca todos os scores da semana armazenados na nuvem
   const cloudScores: Record<string, SoldierCompetitionScore> = {};
@@ -625,7 +627,7 @@ export async function fetchWeeklyLeaderboard(
       weekWrongAnswers: baseScore.weekWrongAnswers || 0,
       weekAccuracy:
         baseScore.weekTotalAnswered > 0
-          ? Math.round((baseScore.weekScore / baseScore.weekTotalAnswered) * 100)
+          ? Math.min(100, Math.round((Math.max(0, baseScore.weekTotalAnswered - (baseScore.weekWrongAnswers || 0)) / baseScore.weekTotalAnswered) * 100))
           : 0,
       todayDate: todayStr,
       questionsToday,

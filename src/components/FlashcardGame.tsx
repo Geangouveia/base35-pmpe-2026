@@ -103,9 +103,9 @@ export const FlashcardGame: React.FC<FlashcardGameProps> = ({ cards, onFinish, o
             letterSpacing: '0.08em',
             padding: '0.25rem 0.75rem',
             borderRadius: '20px',
-            background: 'rgba(212, 175, 55, 0.15)',
-            border: '1px solid rgba(212, 175, 55, 0.35)',
-            color: '#d4af37'
+            background: 'rgba(201, 162, 107, 0.15)',
+            border: '1px solid rgba(201, 162, 107, 0.35)',
+            color: '#c9a26b'
           }}
         >
           {currentCard.categoryName}
@@ -138,10 +138,10 @@ export const FlashcardGame: React.FC<FlashcardGameProps> = ({ cards, onFinish, o
           {/* Verso do Card */}
           <div className="flashcard-face flashcard-back">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: '0.8rem', color: '#d4af37', fontWeight: 700 }}>
+              <span style={{ fontSize: '0.8rem', color: '#c9a26b', fontWeight: 700 }}>
                 VERSO • DEFINIÇÃO & RESPOSTA
               </span>
-              <Sparkles size={18} color="#d4af37" />
+              <Sparkles size={18} color="#c9a26b" />
             </div>
 
             <div style={{ padding: '1.5rem 0' }}>
@@ -182,9 +182,9 @@ export const FlashcardGame: React.FC<FlashcardGameProps> = ({ cards, onFinish, o
               onClick={() => handleRate('medium')}
               className="btn-secondary"
               style={{
-                borderColor: 'rgba(212, 175, 55, 0.4)',
+                borderColor: 'rgba(201, 162, 107, 0.4)',
                 color: '#fef08a',
-                background: 'rgba(212, 175, 55, 0.1)'
+                background: 'rgba(201, 162, 107, 0.1)'
               }}
             >
               <span>Médio (2)</span>
@@ -194,10 +194,10 @@ export const FlashcardGame: React.FC<FlashcardGameProps> = ({ cards, onFinish, o
               onClick={() => handleRate('easy')}
               className="btn-primary"
               style={{
-                background: 'linear-gradient(135deg, #b8860b, #d4af37)',
+                background: 'linear-gradient(135deg, #946f40, #c9a26b)',
                 color: '#07080a',
                 fontWeight: 900,
-                boxShadow: '0 6px 20px rgba(212, 175, 55, 0.4)'
+                boxShadow: '0 6px 20px rgba(201, 162, 107, 0.4)'
               }}
             >
               <Check size={18} />

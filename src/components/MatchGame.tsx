@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import type { MatchPair } from '../types/game';
 import { Timer, Check, ArrowRight, ArrowLeft, Zap, Shield, AlertTriangle, Crosshair, Award, Volume2, Sparkles, RefreshCw } from 'lucide-react';
 import { sound } from '../utils/sound';
+import { speakIronicMotivation } from '../utils/ironicVoice';
 import confetti from 'canvas-confetti';
 
 export interface MatchLevelConfig {
@@ -47,7 +48,7 @@ export const MATCH_LEVELS: MatchLevelConfig[] = [
     badge: '⚔️',
     pairCount: 5,
     xpReward: 150,
-    color: '#c59b27',
+    color: '#b88e58',
     description: 'Prazos operacionais e artigos de rotina militar'
   },
   {
@@ -58,7 +59,7 @@ export const MATCH_LEVELS: MatchLevelConfig[] = [
     badge: '🛡️',
     pairCount: 5,
     xpReward: 180,
-    color: '#d4af37',
+    color: '#c9a26b',
     description: 'Prazos legais, regras de RLM e exceções constitucionais'
   },
   {
@@ -69,7 +70,7 @@ export const MATCH_LEVELS: MatchLevelConfig[] = [
     badge: '⭐',
     pairCount: 5,
     xpReward: 220,
-    color: '#e5c158',
+    color: '#e2c396',
     description: 'Doutrina militar aprofundada e enunciados densos'
   },
   {
@@ -80,7 +81,7 @@ export const MATCH_LEVELS: MatchLevelConfig[] = [
     badge: '🌟',
     pairCount: 6,
     xpReward: 280,
-    color: '#f59e0b',
+    color: '#c9a26b',
     description: 'Jurisprudência e normas específicas da corporação'
   },
   {
@@ -251,9 +252,11 @@ export const MatchGame: React.FC<MatchGameProps> = ({ pairs, onFinish, onExit, o
       } else {
         // === ERRO ===
         sound.playError();
-        setMistakesThisLevel((prev) => prev + 1);
+        const nextMistakes = mistakesThisLevel + 1;
+        setMistakesThisLevel(nextMistakes);
         setTotalMistakes((prev) => prev + 1);
         setWrongMatch({ termId: selectedTermId, defId: selectedDefId });
+        speakIronicMotivation({ consecutiveErrors: nextMistakes });
 
         // Identifica o termo e a definição incorreta para montar a explicação didática
         const termItem = activePairs.find((p) => p.id === selectedTermId);
@@ -392,8 +395,8 @@ export const MatchGame: React.FC<MatchGameProps> = ({ pairs, onFinish, onExit, o
               display: 'flex',
               alignItems: 'center',
               gap: '0.4rem',
-              background: 'rgba(234, 179, 8, 0.15)',
-              border: '1px solid rgba(234, 179, 8, 0.35)',
+              background: 'rgba(201, 162, 107, 0.15)',
+              border: '1px solid rgba(201, 162, 107, 0.35)',
               padding: '0.3rem 0.75rem',
               borderRadius: '999px',
               color: '#facc15',
@@ -779,8 +782,8 @@ export const MatchGame: React.FC<MatchGameProps> = ({ pairs, onFinish, onExit, o
             {/* Bônus de XP Ganho */}
             <div
               style={{
-                background: 'rgba(234, 179, 8, 0.15)',
-                border: '1px solid rgba(234, 179, 8, 0.4)',
+                background: 'rgba(201, 162, 107, 0.15)',
+                border: '1px solid rgba(201, 162, 107, 0.4)',
                 borderRadius: '14px',
                 padding: '0.85rem 1.25rem',
                 display: 'inline-flex',
@@ -855,8 +858,8 @@ export const MatchGame: React.FC<MatchGameProps> = ({ pairs, onFinish, onExit, o
                     flexDirection: 'column',
                     alignItems: 'center',
                     gap: '0.25rem',
-                    background: 'rgba(234, 179, 8, 0.15)',
-                    border: '1px solid rgba(234, 179, 8, 0.35)',
+                    background: 'rgba(201, 162, 107, 0.15)',
+                    border: '1px solid rgba(201, 162, 107, 0.35)',
                     color: '#fde047'
                   }}
                 >
@@ -966,7 +969,7 @@ export const MatchGame: React.FC<MatchGameProps> = ({ pairs, onFinish, onExit, o
                 <button
                   onClick={handleFinishGame}
                   style={{
-                    background: 'linear-gradient(135deg, #f59e0b, #d97706)',
+                    background: 'linear-gradient(135deg, #c9a26b, #d97706)',
                     color: '#ffffff',
                     border: 'none',
                     padding: '0.95rem 1.5rem',
@@ -978,7 +981,7 @@ export const MatchGame: React.FC<MatchGameProps> = ({ pairs, onFinish, onExit, o
                     alignItems: 'center',
                     justifyContent: 'center',
                     gap: '0.6rem',
-                    boxShadow: '0 4px 15px rgba(245, 158, 11, 0.4)',
+                    boxShadow: '0 4px 15px rgba(201, 162, 107, 0.4)',
                     transition: 'all 0.2s ease'
                   }}
                   onMouseEnter={(e) => (e.currentTarget.style.transform = 'translateY(-2px)')}

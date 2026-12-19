@@ -1,26 +1,40 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { 
   Volume2, VolumeX, Trophy, PlusCircle, Flame, Sparkles, LogOut, UserCheck, 
-  BarChart3, ShieldCheck, Calendar, FileText, MessageSquare, BookOpen, 
+  ShieldCheck, Calendar, FileText, MessageSquare, BookOpen, 
   Target, Award, Gamepad2, ChevronDown, ChevronUp, Zap, Swords, PenTool, Radar,
-  Headphones, AlertTriangle, Activity
+  Headphones, AlertTriangle, Activity, Mic, MicOff, Clock, Lock
 } from 'lucide-react';
 import type { PlayerStats } from '../types/game';
 import { sound } from '../utils/sound';
 import { StreakFlame } from './StreakFlame';
 import { PmpeBrasaoLogo } from './PmpeBrasaoLogo';
 import { isMasterUser } from '../utils/authManager';
+import { formatStudyDuration } from '../utils/platformTracker';
+import {
+  testIronicVoice,
+  getIronicVoiceStyle,
+  toggleIronicVoiceStyle,
+  IRONIC_VOICE_STYLE_EVENT,
+  type IronicVoiceStyle
+} from '../utils/ironicVoice';
 
 interface HeaderProps {
   stats: PlayerStats;
   isMuted: boolean;
   onToggleMute: () => void;
+  isIronicVoiceOn?: boolean;
+  onToggleIronicVoice?: () => void;
+  timeTodaySeconds?: number;
+  totalTimeSeconds?: number;
+  onOpenStudyReport?: () => void;
   onOpenAchievements: () => void;
   onOpenDeckCreator: () => void;
   onResetToHome: () => void;
   userName?: string;
   onLogout?: () => void;
   onOpenAnalytics?: () => void;
+  onOpenDuel?: () => void;
   onOpenMotivation?: () => void;
   onOpenCommanderAccess?: () => void;
   pendingUsersCount?: number;
@@ -44,18 +58,27 @@ interface HeaderProps {
   onOpenCertificate?: () => void;
   onOpenRetaFinal?: () => void;
   onOpenPodcast?: () => void;
+  onOpenVoiceStudio?: () => void;
+  hasBase35Update?: boolean;
+  onRequestUpgrade?: (featureLabel: string) => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
   stats,
   isMuted,
   onToggleMute,
+  isIronicVoiceOn = true,
+  onToggleIronicVoice,
+  timeTodaySeconds = 0,
+  totalTimeSeconds = 0,
+  onOpenStudyReport,
   onOpenAchievements,
   onOpenDeckCreator,
   onResetToHome,
   userName,
   onLogout,
   onOpenAnalytics,
+  onOpenDuel,
   onOpenMotivation,
   onOpenCommanderAccess,
   pendingUsersCount,
@@ -79,9 +102,24 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenCertificate,
   onOpenRetaFinal,
   onOpenPodcast,
+  onOpenVoiceStudio,
+  hasBase35Update = true,
+  onRequestUpgrade,
 }) => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [voiceStyle, setVoiceStyle] = useState<IronicVoiceStyle>(() => getIronicVoiceStyle());
   const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const onStyleChange = (ev: Event) => {
+      const ce = ev as CustomEvent<IronicVoiceStyle>;
+      if (ce.detail === 'real' || ce.detail === 'sargento') {
+        setVoiceStyle(ce.detail);
+      }
+    };
+    window.addEventListener(IRONIC_VOICE_STYLE_EVENT, onStyleChange);
+    return () => window.removeEventListener(IRONIC_VOICE_STYLE_EVENT, onStyleChange);
+  }, []);
 
   // Fecha o menu suspenso ao clicar fora dele
   useEffect(() => {
@@ -107,7 +145,7 @@ export const Header: React.FC<HeaderProps> = ({
     <header className="main-header" style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
       {/* LINHA 1: IDENTIDADE & UTILIDADES DO RECRUTA */}
       <div className="header-brand-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.85rem', width: '100%' }}>
-        {/* Lado Esquerdo: Marca & Brasão Oficial PMPE */}
+        {/* Lado Esquerdo: Marca & Logo Oficial BASE 35 • P. SANTOS */}
         <div 
           className="brand-section" 
           onClick={() => {
@@ -120,28 +158,27 @@ export const Header: React.FC<HeaderProps> = ({
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
-            filter: 'drop-shadow(0 0 10px rgba(212, 175, 55, 0.3))',
             transition: 'transform 0.2s ease'
           }}>
-            <PmpeBrasaoLogo size={42} showText={false} />
+            <PmpeBrasaoLogo size={46} showText={false} />
           </div>
           <div>
             <div className="brand-title">
-              MISSÃO PMPE
-              <span className="brand-badge" style={{ background: 'rgba(212, 175, 55, 0.15)', color: '#d4af37', borderColor: 'rgba(212, 175, 55, 0.4)' }}>
-                SOLDADO 2026
+              BASE 35
+              <span className="brand-badge">
+                P. SANTOS
               </span>
             </div>
-            <div style={{ fontSize: '0.78rem', color: '#a1a1aa', display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
-              <span>Preparatório Oficial • Instituto AOCP</span>
-              <span style={{ color: 'rgba(255, 255, 255, 0.2)' }}>•</span>
-              <span style={{ fontSize: '0.68rem', color: '#71717a' }}>Powered by</span>
+            <div style={{ fontSize: '0.76rem', color: '#9ca3af', display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+              <span>Preparatório PMPE 2026 • Instituto AOCP</span>
+              <span style={{ color: 'rgba(197, 202, 210, 0.25)' }}>•</span>
+              <span style={{ fontSize: '0.68rem', color: '#6b7280' }}>Powered by</span>
               <span style={{
                 fontFamily: '"Caveat", "Dancing Script", cursive',
                 fontSize: '1.05rem',
                 fontWeight: 900,
-                color: '#d4af37',
-                textShadow: '0 0 8px rgba(212, 175, 55, 0.45)',
+                color: '#c9a26b',
+                textShadow: '0 0 8px rgba(201, 162, 107, 0.4)',
                 lineHeight: 1
               }}>
                 GEAN
@@ -150,7 +187,7 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
         </div>
 
-        {/* Lado Direito: Ações de Utilidade (Padrão Tático BOPE: Preto, Dourado e Aço) */}
+        {/* Lado Direito: Ações de Utilidade (Tema Espartano BASE 35: Obsidiana, Aço & Bronze) */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
           {userName && (
             <div 
@@ -160,15 +197,16 @@ export const Header: React.FC<HeaderProps> = ({
                 gap: '0.4rem',
                 padding: '0.38rem 0.75rem',
                 borderRadius: '10px',
-                background: 'rgba(255, 255, 255, 0.05)',
-                border: '1px solid rgba(212, 175, 55, 0.35)',
+                background: 'rgba(197, 202, 210, 0.05)',
+                border: '1px solid rgba(201, 162, 107, 0.35)',
                 fontSize: '0.78rem',
-                color: '#f4f4f5',
+                color: '#f3f4f6',
                 fontWeight: 700
               }}
               title={`Guerreiro autenticado: ${userName}`}
             >
-              <UserCheck size={14} color="#d4af37" />
+              <span className="live-pulse-dot" title="Sessão online em tempo real" />
+              <UserCheck size={14} color="#c9a26b" />
               <span>{userName}</span>
             </div>
           )}
@@ -183,11 +221,11 @@ export const Header: React.FC<HeaderProps> = ({
                 borderRadius: '10px',
                 background: (pendingUsersCount && pendingUsersCount > 0)
                   ? 'linear-gradient(135deg, rgba(220, 38, 38, 0.25) 0%, rgba(185, 28, 28, 0.2) 100%)'
-                  : 'rgba(255, 255, 255, 0.05)',
+                  : 'rgba(201, 162, 107, 0.1)',
                 borderColor: (pendingUsersCount && pendingUsersCount > 0)
                   ? '#dc2626'
-                  : 'rgba(212, 175, 55, 0.4)',
-                color: (pendingUsersCount && pendingUsersCount > 0) ? '#fca5a5' : '#d4af37',
+                  : 'rgba(201, 162, 107, 0.48)',
+                color: (pendingUsersCount && pendingUsersCount > 0) ? '#fca5a5' : '#e2c396',
                 fontWeight: 800,
                 display: 'flex',
                 alignItems: 'center',
@@ -200,9 +238,9 @@ export const Header: React.FC<HeaderProps> = ({
                 sound.playClick();
                 onOpenCommanderAccess();
               }}
-              title="Painel de Controle de Acesso Militar (Exclusivo Comandante Gean)"
+              title="Painel de Comando & Monitoramento em Tempo Real (Exclusivo Comandante Gean)"
             >
-              <ShieldCheck size={15} color={pendingUsersCount && pendingUsersCount > 0 ? '#ef4444' : '#d4af37'} />
+              <ShieldCheck size={15} color={pendingUsersCount && pendingUsersCount > 0 ? '#ef4444' : '#c9a26b'} />
               <span>Comando {pendingUsersCount && pendingUsersCount > 0 ? `(${pendingUsersCount})` : ''}</span>
             </button>
           )}
@@ -212,9 +250,9 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               className="icon-btn"
               style={{
-                background: 'rgba(255, 255, 255, 0.05)',
-                borderColor: 'rgba(212, 175, 55, 0.35)',
-                color: '#d4af37'
+                background: 'rgba(197, 202, 210, 0.05)',
+                borderColor: 'rgba(201, 162, 107, 0.32)',
+                color: '#c9a26b'
               }}
               onClick={() => {
                 sound.playClick();
@@ -222,7 +260,7 @@ export const Header: React.FC<HeaderProps> = ({
               }}
               title="Canal de Pedidos & Dúvidas com o Comandante Gean"
             >
-              <MessageSquare size={17} color="#d4af37" />
+              <MessageSquare size={17} color="#c9a26b" />
             </button>
           )}
 
@@ -230,9 +268,9 @@ export const Header: React.FC<HeaderProps> = ({
           <button 
             className="icon-btn" 
             style={{
-              background: 'rgba(255, 255, 255, 0.05)',
-              borderColor: 'rgba(212, 175, 55, 0.35)',
-              color: '#d4af37'
+              background: 'rgba(197, 202, 210, 0.05)',
+              borderColor: 'rgba(201, 162, 107, 0.32)',
+              color: '#c9a26b'
             }}
             onClick={() => {
               sound.playClick();
@@ -240,24 +278,67 @@ export const Header: React.FC<HeaderProps> = ({
             }}
             title="Conquistas e Medalhas Militares"
           >
-            <Trophy size={17} color="#d4af37" />
+            <Trophy size={17} color="#c9a26b" />
             {unlockedBadgesCount > 0 && (
               <span className="badge-counter" style={{ background: '#b91c1c', color: '#ffffff' }}>{unlockedBadgesCount}</span>
             )}
           </button>
 
+          {/* Toggle Voz Irônica Motivacional ao Errar */}
+          {onToggleIronicVoice && (
+            <button
+              className="icon-btn"
+              style={{
+                background: !hasBase35Update
+                  ? 'rgba(201, 162, 107, 0.08)'
+                  : isIronicVoiceOn
+                    ? 'rgba(201, 162, 107, 0.14)'
+                    : 'rgba(197, 202, 210, 0.04)',
+                borderColor: !hasBase35Update
+                  ? 'rgba(201, 162, 107, 0.38)'
+                  : isIronicVoiceOn
+                    ? 'rgba(201, 162, 107, 0.55)'
+                    : 'rgba(197, 202, 210, 0.2)',
+                color: isIronicVoiceOn ? '#e2c396' : '#6b7280'
+              }}
+              onClick={() => {
+                if (!hasBase35Update) {
+                  sound.playError();
+                  onRequestUpgrade?.('Voz Forte de Quartel (45 Cobranças Masculinas PT-BR)');
+                  return;
+                }
+                onToggleIronicVoice();
+              }}
+              title={
+                !hasBase35Update
+                  ? '🔒 Voz Forte de Quartel (BASE 35) — Clique para desbloquear via WhatsApp'
+                  : isIronicVoiceOn
+                    ? `Voz Masculina de Quartel (${voiceStyle === 'real' ? 'Voz Real' : 'Sargento PT-BR'}): ATIVA (clique para desativar)`
+                    : 'Voz Masculina de Quartel: DESATIVADA (clique para ativar)'
+              }
+            >
+              {!hasBase35Update ? (
+                <Lock size={16} color="#e2c396" />
+              ) : isIronicVoiceOn ? (
+                <Mic size={17} color="#e2c396" />
+              ) : (
+                <MicOff size={17} color="#6b7280" />
+              )}
+            </button>
+          )}
+
           {/* Som Ativo/Mudo */}
           <button 
             className="icon-btn" 
             style={{
-              background: 'rgba(255, 255, 255, 0.05)',
-              borderColor: 'rgba(212, 175, 55, 0.35)',
-              color: '#d4af37'
+              background: 'rgba(197, 202, 210, 0.05)',
+              borderColor: 'rgba(201, 162, 107, 0.32)',
+              color: '#c9a26b'
             }}
             onClick={onToggleMute}
             title={isMuted ? 'Ativar Efeitos Sonoros' : 'Mutar Sons'}
           >
-            {isMuted ? <VolumeX size={17} color="var(--text-dim)" /> : <Volume2 size={17} color="#d4af37" />}
+            {isMuted ? <VolumeX size={17} color="var(--text-dim)" /> : <Volume2 size={17} color="#c9a26b" />}
           </button>
 
           {/* Sair do Jogo */}
@@ -265,8 +346,8 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               className="header-logout-btn"
               style={{
-                background: 'rgba(185, 28, 28, 0.15)',
-                borderColor: 'rgba(220, 38, 38, 0.35)',
+                background: 'rgba(185, 28, 28, 0.16)',
+                borderColor: 'rgba(220, 38, 38, 0.38)',
                 color: '#fca5a5'
               }}
               onClick={() => {
@@ -282,19 +363,19 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
       </div>
 
-      {/* DIVISÓRIA MILITAR SUAVE (BOPE DOURADO / AÇO) */}
-      <div style={{ height: '1px', background: 'linear-gradient(90deg, rgba(212, 175, 55, 0.35) 0%, rgba(185, 28, 28, 0.3) 50%, transparent 100%)' }} />
+      {/* DIVISÓRIA METÁLICA BASE 35 (AÇO & BRONZE) */}
+      <div style={{ height: '1px', background: 'linear-gradient(90deg, rgba(201, 162, 107, 0.42) 0%, rgba(197, 202, 210, 0.22) 52%, transparent 100%)' }} />
 
       {/* LINHA 2: HUD DO GUERREIRO & AÇÕES OPERACIONAIS PRINCIPAIS */}
       <div className="player-hud" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.85rem', width: '100%' }}>
-        {/* Esquerda: Nível & Barra de XP + Fogo Sagrado */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', flexWrap: 'wrap' }}>
+        {/* Esquerda: Nível & Barra de XP + Fogo Sagrado + Tempo na Plataforma */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
           <div 
             className="hud-stat-pill" 
-            title={`Nível Militar ${stats.level} • ${xpCurrentLevel}/100 XP (Cada questão correta eleva o XP)`}
+            title={`Nível Espartano ${stats.level} • ${xpCurrentLevel}/100 XP (Cada questão correta eleva o XP)`}
             style={{
-              background: 'linear-gradient(135deg, rgba(16, 18, 24, 0.96) 0%, rgba(10, 11, 15, 0.98) 100%)',
-              border: '1px solid rgba(212, 175, 55, 0.35)',
+              background: 'linear-gradient(135deg, rgba(20, 21, 26, 0.96) 0%, rgba(11, 12, 15, 0.98) 100%)',
+              border: '1px solid rgba(201, 162, 107, 0.35)',
               boxShadow: '0 4px 14px rgba(0, 0, 0, 0.5)',
               padding: '0.45rem 0.85rem'
             }}
@@ -303,26 +384,26 @@ export const Header: React.FC<HeaderProps> = ({
               width: '26px',
               height: '26px',
               borderRadius: '7px',
-              background: 'linear-gradient(135deg, #b8860b, #d4af37)',
+              background: 'linear-gradient(135deg, #d7b27c, #946f40)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              boxShadow: '0 0 10px rgba(212, 175, 55, 0.35)'
+              boxShadow: '0 0 10px rgba(201, 162, 107, 0.32)'
             }}>
-              <Sparkles size={15} color="#07080a" />
+              <Sparkles size={15} color="#080809" />
             </div>
-            <div className="xp-progress-bar-wrap" style={{ minWidth: '130px' }}>
+            <div className="xp-progress-bar-wrap" style={{ minWidth: '125px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.74rem', gap: '0.5rem' }}>
-                <span style={{ color: '#d4af37', fontWeight: 900, letterSpacing: '0.04em' }}>NÍVEL {stats.level}</span>
-                <span style={{ color: '#a1a1aa', fontWeight: 700 }}>{xpCurrentLevel}/100 XP</span>
+                <span style={{ color: '#e2c396', fontWeight: 900, letterSpacing: '0.04em' }}>NÍVEL {stats.level}</span>
+                <span style={{ color: '#9ca3af', fontWeight: 700 }}>{xpCurrentLevel}/100 XP</span>
               </div>
               <div className="xp-bar-track" style={{ height: '6px', background: 'rgba(0, 0, 0, 0.65)' }}>
                 <div 
                   className="xp-bar-fill" 
                   style={{ 
                     width: `${xpPercentage}%`,
-                    background: 'linear-gradient(90deg, #967117 0%, #d4af37 100%)',
-                    boxShadow: '0 0 10px rgba(212, 175, 55, 0.5)'
+                    background: 'linear-gradient(90deg, #8a6539 0%, #c9a26b 65%, #e2c396 100%)',
+                    boxShadow: '0 0 10px rgba(201, 162, 107, 0.45)'
                   }} 
                 />
               </div>
@@ -331,62 +412,43 @@ export const Header: React.FC<HeaderProps> = ({
 
           {/* Fogo Sagrado / Dias Ativos */}
           <StreakFlame days={stats.streakDays} size="sm" />
+
+          {/* Tempo Permanente Acumulado na Conta + Hoje (Clicável para abrir o Relatório Completo) */}
+          <button
+            type="button"
+            onClick={() => {
+              sound.playClick();
+              onOpenStudyReport?.();
+            }}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '0.42rem',
+              padding: '0.42rem 0.82rem',
+              borderRadius: '30px',
+              background: 'rgba(20, 21, 26, 0.94)',
+              border: '1px solid rgba(201, 162, 107, 0.42)',
+              fontSize: '0.76rem',
+              color: '#e5e7eb',
+              fontWeight: 800,
+              cursor: onOpenStudyReport ? 'pointer' : 'default'
+            }}
+            title="Tempo total acumulado na sua conta (nunca zera!) — Clique para abrir seu Relatório Completo de Estudos e Entradas/Saídas"
+          >
+            <Clock size={14} color="#c9a26b" />
+            <span style={{ color: '#9ca3af', fontWeight: 700 }}>Total:</span>
+            <span style={{ color: '#e2c396', fontFamily: 'var(--font-mono)', fontWeight: 900 }}>
+              {formatStudyDuration(Math.max(totalTimeSeconds, timeTodaySeconds))}
+            </span>
+            <span style={{ color: 'rgba(255,255,255,0.22)' }}>|</span>
+            <span style={{ color: '#86efac', fontFamily: 'var(--font-mono)', fontSize: '0.72rem' }}>
+              Hoje {formatStudyDuration(timeTodaySeconds)}
+            </span>
+          </button>
         </div>
 
         {/* Direita: Ações Prioritárias & Menu Tático Suspenso */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
-          {/* Badge Ronda Noturna 2X (quando ativa) */}
-          {isRondaNoturnaActive && (
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.35rem',
-                padding: '0.45rem 0.8rem',
-                borderRadius: '10px',
-                background: 'linear-gradient(135deg, rgba(220, 38, 38, 0.3) 0%, rgba(185, 28, 28, 0.35) 100%)',
-                border: '1.5px solid #dc2626',
-                color: '#ffffff',
-                fontSize: '0.75rem',
-                fontWeight: 900,
-                boxShadow: '0 0 15px rgba(220, 38, 38, 0.35)',
-                animation: 'pulse 2s infinite'
-              }}
-              title="Ronda Noturna Operacional ativa até 23:59: Pontos em dobro (2x)!"
-            >
-              <span>🚨 2X PONTOS ATIVOS</span>
-            </div>
-          )}
-
-          {/* Competição Semanal (Destaque Principal) */}
-          {onOpenCompetition && (
-            <button 
-              className="btn-secondary"
-              style={{
-                padding: '0.48rem 0.95rem',
-                fontSize: '0.84rem',
-                borderRadius: '10px',
-                background: 'linear-gradient(135deg, rgba(20, 22, 28, 0.98) 0%, rgba(12, 13, 17, 0.98) 100%)',
-                borderColor: 'rgba(212, 175, 55, 0.45)',
-                color: '#f4f4f5',
-                fontWeight: 800,
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.45rem',
-                boxShadow: '0 2px 10px rgba(0, 0, 0, 0.5)',
-                cursor: 'pointer'
-              }}
-              onClick={() => {
-                sound.playLevelUp();
-                onOpenCompetition();
-              }}
-              title="Competição Semanal do Pelotão PMPE (Segunda a Sábado com Premiação Oficial R$ 50/R$ 100)"
-            >
-              <Trophy size={16} color="#d4af37" />
-              <span>🏆 Competição Semanal</span>
-            </button>
-          )}
-
           {/* QG da Redação PMPE */}
           {onOpenRedacao && (
             <button 
@@ -396,7 +458,7 @@ export const Header: React.FC<HeaderProps> = ({
                 fontSize: '0.84rem',
                 borderRadius: '10px',
                 background: 'linear-gradient(135deg, rgba(20, 22, 28, 0.98) 0%, rgba(12, 13, 17, 0.98) 100%)',
-                borderColor: 'rgba(212, 175, 55, 0.45)',
+                borderColor: 'rgba(201, 162, 107, 0.45)',
                 color: '#f4f4f5',
                 fontWeight: 800,
                 display: 'flex',
@@ -411,7 +473,7 @@ export const Header: React.FC<HeaderProps> = ({
               }}
               title="QG da Redação PMPE: Folha Pautada Oficial (20-30 Linhas), Temas Quentes e Modelos Coringa"
             >
-              <PenTool size={16} color="#d4af37" />
+              <PenTool size={16} color="#c9a26b" />
               <span>✍️ Redação PMPE</span>
             </button>
           )}
@@ -425,7 +487,7 @@ export const Header: React.FC<HeaderProps> = ({
                 fontSize: '0.84rem',
                 borderRadius: '10px',
                 background: 'linear-gradient(135deg, rgba(20, 22, 28, 0.98) 0%, rgba(12, 13, 17, 0.98) 100%)',
-                borderColor: 'rgba(212, 175, 55, 0.45)',
+                borderColor: 'rgba(201, 162, 107, 0.45)',
                 color: '#f4f4f5',
                 fontWeight: 800,
                 display: 'flex',
@@ -440,7 +502,7 @@ export const Header: React.FC<HeaderProps> = ({
               }}
               title="Raio-X de Proficiência: Gráfico Radar de Fraquezas nas 8 Matérias do Edital AOCP"
             >
-              <Radar size={16} color="#d4af37" />
+              <Radar size={16} color="#c9a26b" />
               <span>🕸️ Radar AOCP</span>
             </button>
           )}
@@ -459,21 +521,21 @@ export const Header: React.FC<HeaderProps> = ({
                 padding: '0.48rem 0.95rem',
                 borderRadius: '10px',
                 background: isMenuOpen 
-                  ? 'linear-gradient(135deg, rgba(212, 175, 55, 0.25) 0%, rgba(185, 28, 28, 0.25) 100%)' 
+                  ? 'linear-gradient(135deg, rgba(201, 162, 107, 0.25) 0%, rgba(185, 28, 28, 0.25) 100%)' 
                   : 'linear-gradient(135deg, #111319 0%, #0a0b0e 100%)',
-                border: isMenuOpen ? '1.5px solid #d4af37' : '1px solid rgba(212, 175, 55, 0.45)',
+                border: isMenuOpen ? '1.5px solid #c9a26b' : '1px solid rgba(201, 162, 107, 0.45)',
                 color: '#ffffff',
                 fontSize: '0.84rem',
                 fontWeight: 800,
                 cursor: 'pointer',
-                boxShadow: isMenuOpen ? '0 0 15px rgba(212, 175, 55, 0.35)' : '0 2px 8px rgba(0,0,0,0.6)',
+                boxShadow: isMenuOpen ? '0 0 15px rgba(201, 162, 107, 0.35)' : '0 2px 8px rgba(0,0,0,0.6)',
                 transition: 'all 0.2s ease'
               }}
               title="Acesse todas as ferramentas táticas do aplicativo em um só lugar"
             >
-              <Zap size={16} color="#d4af37" />
+              <Zap size={16} color="#c9a26b" />
               <span style={{ letterSpacing: '0.04em' }}>Menu Tático</span>
-              {isMenuOpen ? <ChevronUp size={15} color="#d4af37" /> : <ChevronDown size={15} color="#a1a1aa" />}
+              {isMenuOpen ? <ChevronUp size={15} color="#c9a26b" /> : <ChevronDown size={15} color="#a1a1aa" />}
             </button>
 
             {/* PAINEL DROPDOWN SUSPENSO (BOPE MILITAR: PRETO, DOURADO, VERMELHO E BRANCO) */}
@@ -488,9 +550,9 @@ export const Header: React.FC<HeaderProps> = ({
                   maxHeight: 'min(80vh, 640px)',
                   overflowY: 'auto',
                   background: 'linear-gradient(180deg, #0d0f15 0%, #06070a 100%)',
-                  border: '1.5px solid rgba(212, 175, 55, 0.45)',
+                  border: '1.5px solid rgba(201, 162, 107, 0.45)',
                   borderRadius: '14px',
-                  boxShadow: '0 20px 50px rgba(0, 0, 0, 0.95), 0 0 25px rgba(212, 175, 55, 0.15)',
+                  boxShadow: '0 20px 50px rgba(0, 0, 0, 0.95), 0 0 25px rgba(201, 162, 107, 0.15)',
                   backdropFilter: 'blur(20px)',
                   padding: '0.85rem',
                   zIndex: 9999,
@@ -502,8 +564,8 @@ export const Header: React.FC<HeaderProps> = ({
               >
                 {/* GRUPO 1: ESTUDO & CADERNOS */}
                 <div>
-                  <div style={{ fontSize: '0.7rem', fontWeight: 900, color: '#d4af37', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '0.45rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                    <BookOpen size={13} color="#d4af37" />
+                  <div style={{ fontSize: '0.7rem', fontWeight: 900, color: '#c9a26b', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: '0.45rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                    <BookOpen size={13} color="#c9a26b" />
                     <span>Estudos & Legislação</span>
                   </div>
 
@@ -521,8 +583,8 @@ export const Header: React.FC<HeaderProps> = ({
                           justifyContent: 'space-between',
                           padding: '0.5rem 0.65rem',
                           borderRadius: '8px',
-                          background: 'rgba(212, 175, 55, 0.08)',
-                          border: '1px solid rgba(212, 175, 55, 0.35)',
+                          background: 'rgba(201, 162, 107, 0.08)',
+                          border: '1px solid rgba(201, 162, 107, 0.35)',
                           color: '#f4f4f5',
                           fontSize: '0.82rem',
                           fontWeight: 800,
@@ -531,10 +593,10 @@ export const Header: React.FC<HeaderProps> = ({
                         }}
                       >
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                          <PenTool size={15} color="#d4af37" />
+                          <PenTool size={15} color="#c9a26b" />
                           <span>QG da Redação PMPE</span>
                         </div>
-                        <span style={{ fontSize: '0.62rem', padding: '0.1rem 0.35rem', borderRadius: '4px', background: '#b8860b', color: '#07080a', fontWeight: 900 }}>
+                        <span style={{ fontSize: '0.62rem', padding: '0.1rem 0.35rem', borderRadius: '4px', background: '#946f40', color: '#07080a', fontWeight: 900 }}>
                           20-30 LINHAS
                         </span>
                       </button>
@@ -553,8 +615,8 @@ export const Header: React.FC<HeaderProps> = ({
                           justifyContent: 'space-between',
                           padding: '0.5rem 0.65rem',
                           borderRadius: '8px',
-                          background: 'rgba(212, 175, 55, 0.08)',
-                          border: '1px solid rgba(212, 175, 55, 0.35)',
+                          background: 'rgba(201, 162, 107, 0.08)',
+                          border: '1px solid rgba(201, 162, 107, 0.35)',
                           color: '#f4f4f5',
                           fontSize: '0.82rem',
                           fontWeight: 800,
@@ -563,10 +625,10 @@ export const Header: React.FC<HeaderProps> = ({
                         }}
                       >
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                          <Radar size={15} color="#d4af37" />
+                          <Radar size={15} color="#c9a26b" />
                           <span>Radar de Fraquezas AOCP</span>
                         </div>
-                        <span style={{ fontSize: '0.62rem', padding: '0.1rem 0.35rem', borderRadius: '4px', background: '#b8860b', color: '#07080a', fontWeight: 900 }}>
+                        <span style={{ fontSize: '0.62rem', padding: '0.1rem 0.35rem', borderRadius: '4px', background: '#946f40', color: '#07080a', fontWeight: 900 }}>
                           RAIO-X
                         </span>
                       </button>
@@ -618,7 +680,7 @@ export const Header: React.FC<HeaderProps> = ({
                           padding: '0.5rem 0.65rem',
                           borderRadius: '8px',
                           background: 'rgba(255, 255, 255, 0.04)',
-                          border: '1px solid rgba(212, 175, 55, 0.35)',
+                          border: '1px solid rgba(201, 162, 107, 0.35)',
                           color: '#f4f4f5',
                           fontSize: '0.82rem',
                           fontWeight: 800,
@@ -627,10 +689,10 @@ export const Header: React.FC<HeaderProps> = ({
                         }}
                       >
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                          <Headphones size={15} color="#d4af37" />
+                          <Headphones size={15} color="#c9a26b" />
                           <span>Podcast Tático PMPE</span>
                         </div>
-                        <span style={{ fontSize: '0.62rem', padding: '0.1rem 0.35rem', borderRadius: '4px', background: '#b8860b', color: '#07080a', fontWeight: 900 }}>
+                        <span style={{ fontSize: '0.62rem', padding: '0.1rem 0.35rem', borderRadius: '4px', background: '#946f40', color: '#07080a', fontWeight: 900 }}>
                           8 AULAS
                         </span>
                       </button>
@@ -650,7 +712,7 @@ export const Header: React.FC<HeaderProps> = ({
                           padding: '0.5rem 0.65rem',
                           borderRadius: '8px',
                           background: 'rgba(255, 255, 255, 0.04)',
-                          border: '1px solid rgba(212, 175, 55, 0.35)',
+                          border: '1px solid rgba(201, 162, 107, 0.35)',
                           color: '#f4f4f5',
                           fontSize: '0.82rem',
                           fontWeight: 800,
@@ -659,10 +721,10 @@ export const Header: React.FC<HeaderProps> = ({
                         }}
                       >
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                          <Zap size={15} color="#d4af37" />
+                          <Zap size={15} color="#c9a26b" />
                           <span>Flashcards Táticos</span>
                         </div>
-                        <span style={{ fontSize: '0.62rem', padding: '0.1rem 0.35rem', borderRadius: '4px', background: '#b8860b', color: '#07080a', fontWeight: 900 }}>
+                        <span style={{ fontSize: '0.62rem', padding: '0.1rem 0.35rem', borderRadius: '4px', background: '#946f40', color: '#07080a', fontWeight: 900 }}>
                           MNEMÔNICOS
                         </span>
                       </button>
@@ -680,8 +742,8 @@ export const Header: React.FC<HeaderProps> = ({
                           justifyContent: 'space-between',
                           padding: '0.5rem 0.65rem',
                           borderRadius: '8px',
-                          background: 'rgba(245, 158, 11, 0.08)',
-                          border: '1px solid rgba(245, 158, 11, 0.25)',
+                          background: 'rgba(201, 162, 107, 0.08)',
+                          border: '1px solid rgba(201, 162, 107, 0.25)',
                           color: '#ffffff',
                           fontSize: '0.82rem',
                           fontWeight: 700,
@@ -690,10 +752,10 @@ export const Header: React.FC<HeaderProps> = ({
                         }}
                       >
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                          <BookOpen size={15} color="#fbbf24" />
+                          <BookOpen size={15} color="#e2c396" />
                           <span>Caderno de Leis Secas</span>
                         </div>
-                        <span style={{ fontSize: '0.62rem', padding: '0.1rem 0.35rem', borderRadius: '4px', background: 'rgba(245, 158, 11, 0.25)', color: '#fbbf24', fontWeight: 800 }}>
+                        <span style={{ fontSize: '0.62rem', padding: '0.1rem 0.35rem', borderRadius: '4px', background: 'rgba(201, 162, 107, 0.25)', color: '#e2c396', fontWeight: 800 }}>
                           VADE MECUM
                         </span>
                       </button>
@@ -712,8 +774,8 @@ export const Header: React.FC<HeaderProps> = ({
                           justifyContent: 'space-between',
                           padding: '0.5rem 0.65rem',
                           borderRadius: '8px',
-                          background: 'rgba(245, 158, 11, 0.08)',
-                          border: '1px solid rgba(245, 158, 11, 0.25)',
+                          background: 'rgba(201, 162, 107, 0.08)',
+                          border: '1px solid rgba(201, 162, 107, 0.25)',
                           color: '#ffffff',
                           fontSize: '0.82rem',
                           fontWeight: 700,
@@ -722,7 +784,7 @@ export const Header: React.FC<HeaderProps> = ({
                         }}
                       >
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                          <BookOpen size={15} color="#f59e0b" />
+                          <BookOpen size={15} color="#c9a26b" />
                           <span>Guia Raciocínio Lógico (RLM)</span>
                         </div>
                         <span style={{ fontSize: '0.62rem', padding: '0.1rem 0.35rem', borderRadius: '4px', background: '#d97706', color: '#000000', fontWeight: 900 }}>
@@ -776,8 +838,8 @@ export const Header: React.FC<HeaderProps> = ({
                           justifyContent: 'space-between',
                           padding: '0.5rem 0.65rem',
                           borderRadius: '8px',
-                          background: 'rgba(245, 158, 11, 0.08)',
-                          border: '1px solid rgba(245, 158, 11, 0.25)',
+                          background: 'rgba(201, 162, 107, 0.08)',
+                          border: '1px solid rgba(201, 162, 107, 0.25)',
                           color: '#ffffff',
                           fontSize: '0.82rem',
                           fontWeight: 700,
@@ -786,10 +848,10 @@ export const Header: React.FC<HeaderProps> = ({
                         }}
                       >
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                          <Calendar size={15} color="#fbbf24" />
+                          <Calendar size={15} color="#e2c396" />
                           <span>Cronograma de Estudos</span>
                         </div>
-                        <span style={{ fontSize: '0.62rem', padding: '0.1rem 0.35rem', borderRadius: '4px', background: 'rgba(245, 158, 11, 0.25)', color: '#fbbf24', fontWeight: 800 }}>
+                        <span style={{ fontSize: '0.62rem', padding: '0.1rem 0.35rem', borderRadius: '4px', background: 'rgba(201, 162, 107, 0.25)', color: '#e2c396', fontWeight: 800 }}>
                           VIP
                         </span>
                       </button>
@@ -839,8 +901,8 @@ export const Header: React.FC<HeaderProps> = ({
                         gap: '0.5rem',
                         padding: '0.5rem 0.65rem',
                         borderRadius: '8px',
-                        background: 'rgba(245, 158, 11, 0.08)',
-                        border: '1px solid rgba(245, 158, 11, 0.25)',
+                        background: 'rgba(201, 162, 107, 0.08)',
+                        border: '1px solid rgba(201, 162, 107, 0.25)',
                         color: '#ffffff',
                         fontSize: '0.82rem',
                         fontWeight: 700,
@@ -848,13 +910,13 @@ export const Header: React.FC<HeaderProps> = ({
                         textAlign: 'left'
                       }}
                     >
-                      <PlusCircle size={15} color="#fbbf24" />
+                      <PlusCircle size={15} color="#e2c396" />
                       <span>Criar / Importar Decks</span>
                     </button>
                   </div>
                 </div>
 
-                <div style={{ height: '1px', background: 'rgba(245, 158, 11, 0.2)' }} />
+                <div style={{ height: '1px', background: 'rgba(201, 162, 107, 0.2)' }} />
 
                 {/* GRUPO 2: OPERAÇÕES & SIMULADOS */}
                 <div>
@@ -910,8 +972,8 @@ export const Header: React.FC<HeaderProps> = ({
                           justifyContent: 'space-between',
                           padding: '0.5rem 0.65rem',
                           borderRadius: '8px',
-                          background: 'rgba(212, 175, 55, 0.08)',
-                          border: '1px solid rgba(212, 175, 55, 0.35)',
+                          background: 'rgba(201, 162, 107, 0.08)',
+                          border: '1px solid rgba(201, 162, 107, 0.35)',
                           color: '#f4f4f5',
                           fontSize: '0.82rem',
                           fontWeight: 800,
@@ -920,10 +982,10 @@ export const Header: React.FC<HeaderProps> = ({
                         }}
                       >
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                          <Activity size={15} color="#d4af37" />
+                          <Activity size={15} color="#c9a26b" />
                           <span>Simulador TAF PMPE</span>
                         </div>
-                        <span style={{ fontSize: '0.62rem', padding: '0.1rem 0.35rem', borderRadius: '4px', background: '#b8860b', color: '#07080a', fontWeight: 900 }}>
+                        <span style={{ fontSize: '0.62rem', padding: '0.1rem 0.35rem', borderRadius: '4px', background: '#946f40', color: '#07080a', fontWeight: 900 }}>
                           OFICIAL
                         </span>
                       </button>
@@ -942,8 +1004,8 @@ export const Header: React.FC<HeaderProps> = ({
                           justifyContent: 'space-between',
                           padding: '0.5rem 0.65rem',
                           borderRadius: '8px',
-                          background: 'rgba(212, 175, 55, 0.08)',
-                          border: '1px solid rgba(212, 175, 55, 0.35)',
+                          background: 'rgba(201, 162, 107, 0.08)',
+                          border: '1px solid rgba(201, 162, 107, 0.35)',
                           color: '#f4f4f5',
                           fontSize: '0.82rem',
                           fontWeight: 800,
@@ -952,7 +1014,7 @@ export const Header: React.FC<HeaderProps> = ({
                         }}
                       >
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                          <ShieldCheck size={15} color="#fbbf24" />
+                          <ShieldCheck size={15} color="#e2c396" />
                           <span>Certificado Militar</span>
                         </div>
                         <span style={{ fontSize: '0.62rem', padding: '0.1rem 0.35rem', borderRadius: '4px', background: '#d97706', color: '#000000', fontWeight: 900 }}>
@@ -992,21 +1054,21 @@ export const Header: React.FC<HeaderProps> = ({
                       </button>
                     )}
 
-                    {onOpenAnalytics && (
+                    {onOpenDuel && (
                       <button
                         onClick={() => {
                           sound.playGunshot38();
                           setIsMenuOpen(false);
-                          onOpenAnalytics();
+                          onOpenDuel();
                         }}
                         style={{
                           display: 'flex',
                           alignItems: 'center',
-                          gap: '0.5rem',
+                          justifyContent: 'space-between',
                           padding: '0.5rem 0.65rem',
                           borderRadius: '8px',
-                          background: 'rgba(245, 158, 11, 0.08)',
-                          border: '1px solid rgba(245, 158, 11, 0.25)',
+                          background: 'rgba(201, 162, 107, 0.1)',
+                          border: '1px solid rgba(201, 162, 107, 0.35)',
                           color: '#ffffff',
                           fontSize: '0.82rem',
                           fontWeight: 700,
@@ -1014,12 +1076,81 @@ export const Header: React.FC<HeaderProps> = ({
                           textAlign: 'left'
                         }}
                       >
-                        <Swords size={15} color="#fbbf24" />
-                        <span>Duelo 1v1 & Quadro do Pelotão</span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                          <Swords size={15} color="#c9a26b" />
+                          <span>Duelo 1 vs 1 do Pelotão</span>
+                        </div>
+                        <span style={{ fontSize: '0.62rem', padding: '0.1rem 0.35rem', borderRadius: '4px', background: '#946f40', color: '#080809', fontWeight: 900 }}>
+                          5 TIROS
+                        </span>
                       </button>
                     )}
 
-                    {onOpenInvestorPitch && (
+                    {onOpenStudyReport && (
+                      <button
+                        onClick={() => {
+                          sound.playClick();
+                          setIsMenuOpen(false);
+                          onOpenStudyReport();
+                        }}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          padding: '0.5rem 0.65rem',
+                          borderRadius: '8px',
+                          background: 'rgba(34, 197, 94, 0.12)',
+                          border: '1px solid rgba(34, 197, 94, 0.4)',
+                          color: '#ffffff',
+                          fontSize: '0.82rem',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                          textAlign: 'left'
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                          <Clock size={15} color="#4ade80" />
+                          <span>Meu Relatório de Tempo & Sessões</span>
+                        </div>
+                        <span style={{ fontSize: '0.62rem', padding: '0.1rem 0.35rem', borderRadius: '4px', background: '#15803d', color: '#dcfce7', fontWeight: 900 }}>
+                          HISTÓRICO
+                        </span>
+                      </button>
+                    )}
+
+                    {onOpenAnalytics && (
+                      <button
+                        onClick={() => {
+                          sound.playClick();
+                          setIsMenuOpen(false);
+                          onOpenAnalytics();
+                        }}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          padding: '0.5rem 0.65rem',
+                          borderRadius: '8px',
+                          background: 'rgba(201, 162, 107, 0.08)',
+                          border: '1px solid rgba(201, 162, 107, 0.28)',
+                          color: '#ffffff',
+                          fontSize: '0.82rem',
+                          fontWeight: 700,
+                          cursor: 'pointer',
+                          textAlign: 'left'
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                          <Activity size={15} color="#e2c396" />
+                          <span>Estatísticas do Pelotão (Ao Vivo)</span>
+                        </div>
+                        <span style={{ fontSize: '0.62rem', padding: '0.1rem 0.35rem', borderRadius: '4px', background: 'rgba(34, 197, 94, 0.22)', color: '#86efac', fontWeight: 900 }}>
+                          AO VIVO
+                        </span>
+                      </button>
+                    )}
+
+                    {isMasterUser(userName || '') && onOpenInvestorPitch && (
                       <button
                         onClick={() => {
                           sound.playClick();
@@ -1032,9 +1163,9 @@ export const Header: React.FC<HeaderProps> = ({
                           justifyContent: 'space-between',
                           padding: '0.5rem 0.65rem',
                           borderRadius: '8px',
-                          background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.2) 0%, rgba(220, 38, 38, 0.2) 100%)',
-                          border: '1px solid rgba(245, 158, 11, 0.5)',
-                          color: '#fbbf24',
+                          background: 'linear-gradient(135deg, rgba(201, 162, 107, 0.2) 0%, rgba(220, 38, 38, 0.2) 100%)',
+                          border: '1px solid rgba(201, 162, 107, 0.5)',
+                          color: '#e2c396',
                           fontSize: '0.82rem',
                           fontWeight: 800,
                           cursor: 'pointer',
@@ -1042,18 +1173,18 @@ export const Header: React.FC<HeaderProps> = ({
                         }}
                       >
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                          <Award size={15} color="#fbbf24" />
-                          <span>Pitch do Investidor 2026</span>
+                          <Award size={15} color="#e2c396" />
+                          <span>Pitch do Investidor (Restrito)</span>
                         </div>
-                        <span style={{ fontSize: '0.62rem', padding: '0.1rem 0.35rem', borderRadius: '4px', background: '#f59e0b', color: '#000000', fontWeight: 900 }}>
-                          SLIDES & MRR
+                        <span style={{ fontSize: '0.62rem', padding: '0.1rem 0.35rem', borderRadius: '4px', background: '#c9a26b', color: '#000000', fontWeight: 900 }}>
+                          COMANDO
                         </span>
                       </button>
                     )}
                   </div>
                 </div>
 
-                <div style={{ height: '1px', background: 'rgba(245, 158, 11, 0.2)' }} />
+                <div style={{ height: '1px', background: 'rgba(201, 162, 107, 0.2)' }} />
 
                 {/* GRUPO 3: DESCOMPRESSÃO */}
                 <div>
@@ -1095,6 +1226,77 @@ export const Header: React.FC<HeaderProps> = ({
                       </button>
                     )}
 
+                    {onOpenVoiceStudio && (
+                      <button
+                        onClick={() => {
+                          setIsMenuOpen(false);
+                          if (!hasBase35Update) {
+                            sound.playError();
+                            onRequestUpgrade?.('Estúdio de Voz Real + Voz Masculina de Quartel (45 Falas)');
+                            return;
+                          }
+                          sound.playClick();
+                          onOpenVoiceStudio();
+                        }}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          padding: '0.5rem 0.65rem',
+                          borderRadius: '8px',
+                          background: 'linear-gradient(135deg, rgba(201, 162, 107, 0.2), rgba(220, 38, 38, 0.16))',
+                          border: '1px solid rgba(201, 162, 107, 0.5)',
+                          color: '#ffffff',
+                          fontSize: '0.82rem',
+                          fontWeight: 800,
+                          cursor: 'pointer',
+                          textAlign: 'left'
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                          {hasBase35Update ? <Mic size={15} color="#e2c396" /> : <Lock size={14} color="#e2c396" />}
+                          <span>Gravar / Enviar Voz Real</span>
+                        </div>
+                        <span style={{ fontSize: '0.6rem', padding: '0.1rem 0.35rem', borderRadius: '4px', background: '#c9a26b', color: '#07080a', fontWeight: 900 }}>
+                          {hasBase35Update ? 'ESTÚDIO' : '🔒 BASE 35'}
+                        </span>
+                      </button>
+                    )}
+
+                    <button
+                      onClick={() => {
+                        setIsMenuOpen(false);
+                        if (!hasBase35Update) {
+                          sound.playError();
+                          onRequestUpgrade?.('Voz Forte de Quartel (45 Cobranças Masculinas PT-BR)');
+                          return;
+                        }
+                        testIronicVoice(userName, voiceStyle);
+                      }}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        padding: '0.5rem 0.65rem',
+                        borderRadius: '8px',
+                        background: 'rgba(220, 38, 38, 0.14)',
+                        border: '1px solid rgba(239, 68, 68, 0.45)',
+                        color: '#fecaca',
+                        fontSize: '0.82rem',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                        textAlign: 'left'
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                        {hasBase35Update ? <Mic size={15} color="#f87171" /> : <Lock size={14} color="#f87171" />}
+                        <span>Testar Cobrança de Quartel</span>
+                      </div>
+                      <span style={{ fontSize: '0.62rem', padding: '0.1rem 0.35rem', borderRadius: '4px', background: !hasBase35Update ? '#c9a26b' : isIronicVoiceOn ? '#dc2626' : 'rgba(255,255,255,0.12)', color: !hasBase35Update ? '#07080a' : '#ffffff', fontWeight: 900 }}>
+                        {!hasBase35Update ? '🔒 BASE 35' : isIronicVoiceOn ? 'ATIVA' : 'OFF'}
+                      </span>
+                    </button>
+
                     {onOpenMotivation && (
                       <button
                         onClick={() => {
@@ -1108,8 +1310,8 @@ export const Header: React.FC<HeaderProps> = ({
                           gap: '0.5rem',
                           padding: '0.5rem 0.65rem',
                           borderRadius: '8px',
-                          background: 'rgba(245, 158, 11, 0.08)',
-                          border: '1px solid rgba(245, 158, 11, 0.25)',
+                          background: 'rgba(201, 162, 107, 0.08)',
+                          border: '1px solid rgba(201, 162, 107, 0.25)',
                           color: '#ffffff',
                           fontSize: '0.82rem',
                           fontWeight: 700,
@@ -1117,7 +1319,7 @@ export const Header: React.FC<HeaderProps> = ({
                           textAlign: 'left'
                         }}
                       >
-                        <Flame size={15} color="#fbbf24" />
+                        <Flame size={15} color="#e2c396" />
                         <span>Ordem do Dia (Motivação)</span>
                       </button>
                     )}

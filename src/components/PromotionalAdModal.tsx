@@ -45,9 +45,9 @@ export const PromotionalAdModal: React.FC<PromotionalAdModalProps> = ({
           width: '100%',
           maxWidth: '540px',
           background: 'linear-gradient(150deg, #152219 0%, #0d1611 100%)',
-          border: '1.5px solid rgba(234, 179, 8, 0.5)',
+          border: '1.5px solid rgba(201, 162, 107, 0.5)',
           borderRadius: '24px',
-          boxShadow: '0 30px 70px rgba(0, 0, 0, 0.85), 0 0 40px rgba(234, 179, 8, 0.25)',
+          boxShadow: '0 30px 70px rgba(0, 0, 0, 0.85), 0 0 40px rgba(201, 162, 107, 0.25)',
           padding: '2rem 1.75rem',
           position: 'relative',
           overflow: 'hidden',
@@ -62,7 +62,7 @@ export const PromotionalAdModal: React.FC<PromotionalAdModalProps> = ({
             right: '-10%',
             width: '260px',
             height: '260px',
-            background: 'radial-gradient(circle, rgba(234, 179, 8, 0.2) 0%, transparent 70%)',
+            background: 'radial-gradient(circle, rgba(201, 162, 107, 0.2) 0%, transparent 70%)',
             borderRadius: '50%',
             filter: 'blur(40px)',
             pointerEvents: 'none',
@@ -104,16 +104,16 @@ export const PromotionalAdModal: React.FC<PromotionalAdModalProps> = ({
               gap: '0.45rem',
               padding: '0.35rem 0.85rem',
               borderRadius: '20px',
-              background: 'rgba(234, 179, 8, 0.15)',
-              border: '1px solid rgba(234, 179, 8, 0.45)',
-              color: '#fbbf24',
+              background: 'rgba(201, 162, 107, 0.15)',
+              border: '1px solid rgba(201, 162, 107, 0.45)',
+              color: '#e2c396',
               fontSize: '0.78rem',
               fontWeight: 900,
               textTransform: 'uppercase',
               letterSpacing: '0.05em',
             }}
           >
-            <Sparkles size={14} color="#fbbf24" />
+            <Sparkles size={14} color="#e2c396" />
             <span>Comunicado Oficial • Comandante Gean</span>
           </div>
 

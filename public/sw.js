@@ -1,7 +1,7 @@
-const CACHE_NAME = 'missao-pmpe-cache-v11-caca-palavras';
+const CACHE_NAME = 'base35-pmpe-cache-v26-ouro-portao-pomodoro-pix';
 const ASSETS_TO_CACHE = [
   './manifest.json',
-  './brasao-pmpe.png'
+  './logo-base35.jpg'
 ];
 
 self.addEventListener('install', (event) => {

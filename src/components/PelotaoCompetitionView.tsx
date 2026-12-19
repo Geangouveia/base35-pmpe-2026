@@ -34,7 +34,12 @@ import {
   type MilitaryWeekInfo,
   type PastWeekChampion
 } from '../utils/competitionManager';
-import { fetchRegistryFromCloud, isMasterUser, type UserAccessRecord } from '../utils/authManager';
+import { fetchRegistryFromCloud, isMasterUser, normalizeUserName, type UserAccessRecord } from '../utils/authManager';
+import {
+  fetchAllLiveTelemetry,
+  formatStudyDuration,
+  type LiveStudentTelemetryWithPresence
+} from '../utils/platformTracker';
 import { sound } from '../utils/sound';
 import confetti from 'canvas-confetti';
 
@@ -53,6 +58,7 @@ export const PelotaoCompetitionView: React.FC<PelotaoCompetitionViewProps> = ({
   const [config, setConfig] = useState<CompetitionConfig | null>(null);
   const [weekInfo, setWeekInfo] = useState<MilitaryWeekInfo>(() => getMilitaryWeekInfo());
   const [registeredUsers, setRegisteredUsers] = useState<Record<string, UserAccessRecord>>({});
+  const [liveTelemetryMap, setLiveTelemetryMap] = useState<Record<string, LiveStudentTelemetryWithPresence>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [actionSuccessMsg, setActionSuccessMsg] = useState<string | null>(null);
@@ -72,10 +78,11 @@ export const PelotaoCompetitionView: React.FC<PelotaoCompetitionViewProps> = ({
     else setIsRefreshing(true);
 
     try {
-      const [boardData, registry, hall] = await Promise.all([
+      const [boardData, registry, hall, liveMap] = await Promise.all([
         fetchWeeklyLeaderboard(),
         fetchRegistryFromCloud(),
-        fetchHallOfFame()
+        fetchHallOfFame(),
+        fetchAllLiveTelemetry()
       ]);
 
       setLeaderboard(boardData.entries);
@@ -83,8 +90,10 @@ export const PelotaoCompetitionView: React.FC<PelotaoCompetitionViewProps> = ({
       setWeekInfo(boardData.weekInfo);
       setRegisteredUsers(registry);
       setHallOfFame(hall);
+      setLiveTelemetryMap(liveMap);
 
-      if (boardData.config) {
+      // Só preenche os inputs de edição na carga inicial (não sobrescreve o que o Comandante está digitando!)
+      if (!silent && boardData.config) {
         setPrizeText(boardData.config.prizeText || 'R$ 20,00');
         setPrizeDesc(boardData.config.prizeDescription || '');
       }
@@ -100,9 +109,11 @@ export const PelotaoCompetitionView: React.FC<PelotaoCompetitionViewProps> = ({
     loadData();
     window.scrollTo({ top: 0, behavior: 'smooth' });
 
-    // Atualização em tempo real a cada 10 segundos
+    // Atualização em tempo real a cada 10 segundos (apenas com a aba visível)
     const timer = setInterval(() => {
-      loadData(true);
+      if (document.visibilityState === 'visible') {
+        loadData(true);
+      }
     }, 10000);
 
     return () => clearInterval(timer);
@@ -133,7 +144,7 @@ export const PelotaoCompetitionView: React.FC<PelotaoCompetitionViewProps> = ({
         particleCount: 100,
         spread: 70,
         origin: { y: 0.35 },
-        colors: ['#fbbf24', '#f59e0b', '#10b981', '#3b82f6']
+        colors: ['#e2c396', '#c9a26b', '#10b981', '#3b82f6']
       });
       showToast(`🏆 Premiação atualizada com sucesso para ${prizeText.trim()}!`);
       loadData(true);
@@ -209,7 +220,7 @@ export const PelotaoCompetitionView: React.FC<PelotaoCompetitionViewProps> = ({
     <div
       style={{
         minHeight: '100vh',
-        background: 'radial-gradient(ellipse at top, #0d1b2a 0%, #060b17 60%, #030712 100%)',
+        background: 'radial-gradient(ellipse at top, #14151a 0%, #0a0b0e 60%, #070709 100%)',
         color: '#f8fafc',
         paddingBottom: '5rem',
         animation: 'fadeIn 0.25s ease'
@@ -218,8 +229,8 @@ export const PelotaoCompetitionView: React.FC<PelotaoCompetitionViewProps> = ({
       {/* ================= BARRA SUPERIOR DE COMANDO FIXA ================= */}
       <header
         style={{
-          background: 'linear-gradient(180deg, rgba(10, 17, 32, 0.98) 0%, rgba(6, 11, 23, 0.98) 100%)',
-          borderBottom: '1px solid rgba(212, 175, 55, 0.4)',
+          background: 'linear-gradient(180deg, rgba(12, 13, 16, 0.98) 0%, rgba(9, 10, 13, 0.99) 100%)',
+          borderBottom: '1px solid rgba(201, 162, 107, 0.4)',
           position: 'sticky',
           top: 0,
           zIndex: 50,
@@ -273,11 +284,11 @@ export const PelotaoCompetitionView: React.FC<PelotaoCompetitionViewProps> = ({
                   width: '42px',
                   height: '42px',
                   borderRadius: '12px',
-                  background: 'linear-gradient(135deg, #f59e0b, #d97706)',
+                  background: 'linear-gradient(135deg, #c9a26b, #d97706)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  boxShadow: '0 0 16px rgba(245, 158, 11, 0.45)',
+                  boxShadow: '0 0 16px rgba(201, 162, 107, 0.45)',
                   color: '#ffffff'
                 }}
               >
@@ -300,9 +311,9 @@ export const PelotaoCompetitionView: React.FC<PelotaoCompetitionViewProps> = ({
                   {isCommander && (
                     <span
                       style={{
-                        background: 'rgba(245, 158, 11, 0.2)',
-                        border: '1px solid #f59e0b',
-                        color: '#fbbf24',
+                        background: 'rgba(201, 162, 107, 0.2)',
+                        border: '1px solid #c9a26b',
+                        color: '#e2c396',
                         padding: '0.15rem 0.55rem',
                         borderRadius: '6px',
                         fontSize: '0.72rem',
@@ -330,7 +341,7 @@ export const PelotaoCompetitionView: React.FC<PelotaoCompetitionViewProps> = ({
                   <span style={{ color: 'rgba(255, 255, 255, 0.3)' }}>•</span>
                   <span
                     style={{
-                      color: weekInfo.isSunday ? '#fbbf24' : '#4ade80',
+                      color: weekInfo.isSunday ? '#e2c396' : '#4ade80',
                       fontWeight: 800,
                       display: 'flex',
                       alignItems: 'center',
@@ -418,9 +429,9 @@ export const PelotaoCompetitionView: React.FC<PelotaoCompetitionViewProps> = ({
           style={{
             padding: '1.25rem 1.6rem',
             borderRadius: '20px',
-            background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.18) 0%, rgba(30, 58, 138, 0.25) 50%, rgba(10, 17, 32, 0.95) 100%)',
-            border: '2px solid rgba(245, 158, 11, 0.55)',
-            boxShadow: '0 0 35px rgba(245, 158, 11, 0.18)',
+            background: 'linear-gradient(135deg, rgba(201, 162, 107, 0.18) 0%, rgba(30, 58, 138, 0.25) 50%, rgba(12, 13, 16, 0.97) 100%)',
+            border: '2px solid rgba(201, 162, 107, 0.55)',
+            boxShadow: '0 0 35px rgba(201, 162, 107, 0.18)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -435,12 +446,12 @@ export const PelotaoCompetitionView: React.FC<PelotaoCompetitionViewProps> = ({
                 width: '62px',
                 height: '62px',
                 borderRadius: '18px',
-                background: 'linear-gradient(135deg, #d97706, #fbbf24)',
+                background: 'linear-gradient(135deg, #d97706, #e2c396)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                boxShadow: '0 0 25px rgba(251, 191, 36, 0.6)',
-                color: '#060b17',
+                boxShadow: '0 0 25px rgba(226, 195, 150, 0.6)',
+                color: '#0a0b0e',
                 flexShrink: 0
               }}
             >
@@ -452,7 +463,7 @@ export const PelotaoCompetitionView: React.FC<PelotaoCompetitionViewProps> = ({
                 style={{
                   fontSize: '0.78rem',
                   fontWeight: 900,
-                  color: '#fbbf24',
+                  color: '#e2c396',
                   letterSpacing: '0.08em',
                   textTransform: 'uppercase'
                 }}
@@ -482,18 +493,18 @@ export const PelotaoCompetitionView: React.FC<PelotaoCompetitionViewProps> = ({
               <div
                 style={{
                   background: 'rgba(6, 11, 23, 0.85)',
-                  border: '1px solid rgba(251, 191, 36, 0.45)',
+                  border: '1px solid rgba(226, 195, 150, 0.45)',
                   padding: '0.85rem 1.35rem',
                   borderRadius: '16px',
                   display: 'flex',
                   alignItems: 'center',
                   gap: '0.85rem',
-                  boxShadow: '0 0 20px rgba(251, 191, 36, 0.2)'
+                  boxShadow: '0 0 20px rgba(226, 195, 150, 0.2)'
                 }}
               >
                 <div style={{ fontSize: '2.2rem' }}>🥇</div>
                 <div>
-                  <div style={{ fontSize: '0.72rem', color: '#fbbf24', fontWeight: 800, letterSpacing: '0.05em' }}>
+                  <div style={{ fontSize: '0.72rem', color: '#e2c396', fontWeight: 800, letterSpacing: '0.05em' }}>
                     ATUAL 1º LUGAR
                   </div>
                   <div style={{ fontSize: '1.15rem', fontWeight: 900, color: '#f8fafc' }}>
@@ -526,9 +537,9 @@ export const PelotaoCompetitionView: React.FC<PelotaoCompetitionViewProps> = ({
                   setActiveTab(activeTab === 'gestao' ? 'ranking' : 'gestao');
                 }}
                 style={{
-                  background: activeTab === 'gestao' ? 'rgba(245, 158, 11, 0.25)' : 'rgba(255, 255, 255, 0.08)',
-                  border: '1px solid #f59e0b',
-                  color: '#fbbf24',
+                  background: activeTab === 'gestao' ? 'rgba(201, 162, 107, 0.25)' : 'rgba(255, 255, 255, 0.08)',
+                  border: '1px solid #c9a26b',
+                  color: '#e2c396',
                   padding: '0.75rem 1.25rem',
                   borderRadius: '14px',
                   fontSize: '0.84rem',
@@ -553,17 +564,17 @@ export const PelotaoCompetitionView: React.FC<PelotaoCompetitionViewProps> = ({
             style={{
               padding: '1rem 1.4rem',
               borderRadius: '16px',
-              background: 'linear-gradient(135deg, rgba(234, 179, 8, 0.16) 0%, rgba(180, 83, 9, 0.12) 100%)',
-              border: '1px solid rgba(234, 179, 8, 0.5)',
+              background: 'linear-gradient(135deg, rgba(201, 162, 107, 0.16) 0%, rgba(180, 83, 9, 0.12) 100%)',
+              border: '1px solid rgba(201, 162, 107, 0.5)',
               color: '#fef08a',
               display: 'flex',
               alignItems: 'center',
               gap: '1rem',
               fontSize: '0.88rem',
-              boxShadow: '0 0 20px rgba(234, 179, 8, 0.15)'
+              boxShadow: '0 0 20px rgba(201, 162, 107, 0.15)'
             }}
           >
-            <AlertTriangle size={26} color="#fbbf24" style={{ flexShrink: 0 }} />
+            <AlertTriangle size={26} color="#e2c396" style={{ flexShrink: 0 }} />
             <div>
               <strong style={{ fontSize: '0.98rem' }}>🏖️ DOMINGO: DIA DE DESCANSO & REUNIÃO DO PELOTÃO</strong>
               <div style={{ fontSize: '0.82rem', color: '#cbd5e1', marginTop: '0.25rem', lineHeight: 1.45 }}>
@@ -678,10 +689,10 @@ export const PelotaoCompetitionView: React.FC<PelotaoCompetitionViewProps> = ({
               padding: '0.75rem 1.4rem',
               fontSize: '0.92rem',
               fontWeight: 900,
-              color: activeTab === 'ranking' ? '#fbbf24' : '#94a3b8',
-              background: activeTab === 'ranking' ? 'rgba(245, 158, 11, 0.15)' : 'transparent',
+              color: activeTab === 'ranking' ? '#e2c396' : '#94a3b8',
+              background: activeTab === 'ranking' ? 'rgba(201, 162, 107, 0.15)' : 'transparent',
               border: 'none',
-              borderBottom: activeTab === 'ranking' ? '3px solid #f59e0b' : '3px solid transparent',
+              borderBottom: activeTab === 'ranking' ? '3px solid #c9a26b' : '3px solid transparent',
               borderRadius: '10px 10px 0 0',
               cursor: 'pointer',
               display: 'flex',
@@ -704,10 +715,10 @@ export const PelotaoCompetitionView: React.FC<PelotaoCompetitionViewProps> = ({
               padding: '0.75rem 1.4rem',
               fontSize: '0.92rem',
               fontWeight: 900,
-              color: activeTab === 'halldafama' ? '#fbbf24' : '#94a3b8',
-              background: activeTab === 'halldafama' ? 'rgba(245, 158, 11, 0.15)' : 'transparent',
+              color: activeTab === 'halldafama' ? '#e2c396' : '#94a3b8',
+              background: activeTab === 'halldafama' ? 'rgba(201, 162, 107, 0.15)' : 'transparent',
               border: 'none',
-              borderBottom: activeTab === 'halldafama' ? '3px solid #f59e0b' : '3px solid transparent',
+              borderBottom: activeTab === 'halldafama' ? '3px solid #c9a26b' : '3px solid transparent',
               borderRadius: '10px 10px 0 0',
               cursor: 'pointer',
               display: 'flex',
@@ -731,10 +742,10 @@ export const PelotaoCompetitionView: React.FC<PelotaoCompetitionViewProps> = ({
                 padding: '0.75rem 1.4rem',
                 fontSize: '0.92rem',
                 fontWeight: 900,
-                color: activeTab === 'gestao' ? '#fbbf24' : '#94a3b8',
-                background: activeTab === 'gestao' ? 'rgba(245, 158, 11, 0.15)' : 'transparent',
+                color: activeTab === 'gestao' ? '#e2c396' : '#94a3b8',
+                background: activeTab === 'gestao' ? 'rgba(201, 162, 107, 0.15)' : 'transparent',
                 border: 'none',
-                borderBottom: activeTab === 'gestao' ? '3px solid #f59e0b' : '3px solid transparent',
+                borderBottom: activeTab === 'gestao' ? '3px solid #c9a26b' : '3px solid transparent',
                 borderRadius: '10px 10px 0 0',
                 cursor: 'pointer',
                 display: 'flex',
@@ -755,7 +766,7 @@ export const PelotaoCompetitionView: React.FC<PelotaoCompetitionViewProps> = ({
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
             {isLoading ? (
               <div style={{ textAlign: 'center', padding: '4rem', color: '#94a3b8' }}>
-                <RefreshCw size={36} className="animate-spin" style={{ margin: '0 auto 1.25rem', color: '#fbbf24' }} />
+                <RefreshCw size={36} className="animate-spin" style={{ margin: '0 auto 1.25rem', color: '#e2c396' }} />
                 <div style={{ fontSize: '1.05rem', fontWeight: 800 }}>Sincronizando telemetria em tempo real do pelotão...</div>
               </div>
             ) : leaderboard.length === 0 ? (
@@ -800,7 +811,7 @@ export const PelotaoCompetitionView: React.FC<PelotaoCompetitionViewProps> = ({
                   const is3rd = soldier.rank === 3;
 
                   const borderStyle = is1st
-                    ? '2px solid rgba(251, 191, 36, 0.75)'
+                    ? '2px solid rgba(226, 195, 150, 0.75)'
                     : is2nd
                     ? '1.5px solid rgba(203, 213, 225, 0.5)'
                     : is3rd
@@ -808,12 +819,12 @@ export const PelotaoCompetitionView: React.FC<PelotaoCompetitionViewProps> = ({
                     : '1px solid rgba(255, 255, 255, 0.1)';
 
                   const bgStyle = is1st
-                    ? 'linear-gradient(135deg, rgba(245, 158, 11, 0.18) 0%, rgba(10, 17, 32, 0.98) 100%)'
+                    ? 'linear-gradient(135deg, rgba(201, 162, 107, 0.18) 0%, rgba(12, 13, 16, 0.98) 100%)'
                     : is2nd
-                    ? 'linear-gradient(135deg, rgba(148, 163, 184, 0.12) 0%, rgba(10, 17, 32, 0.98) 100%)'
+                    ? 'linear-gradient(135deg, rgba(148, 163, 184, 0.12) 0%, rgba(12, 13, 16, 0.98) 100%)'
                     : is3rd
-                    ? 'linear-gradient(135deg, rgba(180, 83, 9, 0.12) 0%, rgba(10, 17, 32, 0.98) 100%)'
-                    : 'rgba(10, 17, 32, 0.9)';
+                    ? 'linear-gradient(135deg, rgba(180, 83, 9, 0.12) 0%, rgba(12, 13, 16, 0.98) 100%)'
+                    : 'rgba(13, 14, 18, 0.95)';
 
                   return (
                     <div
@@ -828,7 +839,7 @@ export const PelotaoCompetitionView: React.FC<PelotaoCompetitionViewProps> = ({
                         justifyContent: 'space-between',
                         gap: '1.5rem',
                         flexWrap: 'wrap',
-                        boxShadow: is1st ? '0 0 30px rgba(245, 158, 11, 0.2)' : '0 4px 15px rgba(0,0,0,0.3)',
+                        boxShadow: is1st ? '0 0 30px rgba(201, 162, 107, 0.2)' : '0 4px 15px rgba(0,0,0,0.3)',
                         transition: 'all 0.2s'
                       }}
                     >
@@ -840,7 +851,7 @@ export const PelotaoCompetitionView: React.FC<PelotaoCompetitionViewProps> = ({
                             height: '52px',
                             borderRadius: '16px',
                             background: is1st
-                              ? 'linear-gradient(135deg, #f59e0b, #d97706)'
+                              ? 'linear-gradient(135deg, #c9a26b, #d97706)'
                               : is2nd
                               ? 'linear-gradient(135deg, #94a3b8, #64748b)'
                               : is3rd
@@ -852,7 +863,7 @@ export const PelotaoCompetitionView: React.FC<PelotaoCompetitionViewProps> = ({
                             justifyContent: 'center',
                             fontSize: is1st || is2nd || is3rd ? '1.5rem' : '1.15rem',
                             fontWeight: 900,
-                            boxShadow: is1st ? '0 0 20px rgba(245, 158, 11, 0.5)' : 'none',
+                            boxShadow: is1st ? '0 0 20px rgba(201, 162, 107, 0.5)' : 'none',
                             flexShrink: 0
                           }}
                         >
@@ -873,9 +884,9 @@ export const PelotaoCompetitionView: React.FC<PelotaoCompetitionViewProps> = ({
                             {is1st && (
                               <span
                                 style={{
-                                  background: 'rgba(245, 158, 11, 0.25)',
-                                  color: '#fbbf24',
-                                  border: '1px solid #f59e0b',
+                                  background: 'rgba(201, 162, 107, 0.25)',
+                                  color: '#e2c396',
+                                  border: '1px solid #c9a26b',
                                   padding: '0.15rem 0.55rem',
                                   borderRadius: '6px',
                                   fontSize: '0.72rem',
@@ -887,78 +898,91 @@ export const PelotaoCompetitionView: React.FC<PelotaoCompetitionViewProps> = ({
                             )}
                           </div>
 
-                          {/* STATUS DE ACESSO HOJE & DIAS ATIVOS */}
-                          <div
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '0.65rem',
-                              marginTop: '0.35rem',
-                              flexWrap: 'wrap'
-                            }}
-                          >
-                            {soldier.hasAccessedToday ? (
-                              <span
+                          {/* STATUS AO VIVO, ACESSO HOJE, DIAS ATIVOS & TEMPO REAL NA PLATAFORMA */}
+                          {(() => {
+                            const live = liveTelemetryMap[normalizeUserName(soldier.displayName)] || liveTelemetryMap[soldier.soldierKey];
+                            const isOnline = Boolean(live?.isOnline);
+                            const realSecondsToday = live?.timeTodaySeconds || 0;
+                            const realSecondsTotal = Math.max(realSecondsToday, live?.totalTimeSeconds || Math.round((soldier.weekMinutesOnline || 0) * 60));
+                            return (
+                              <div
                                 style={{
-                                  display: 'inline-flex',
+                                  display: 'flex',
                                   alignItems: 'center',
-                                  gap: '0.35rem',
-                                  background: 'rgba(34, 197, 94, 0.25)',
-                                  border: '1px solid rgba(34, 197, 94, 0.55)',
-                                  color: '#4ade80',
-                                  padding: '0.18rem 0.65rem',
-                                  borderRadius: '8px',
-                                  fontSize: '0.76rem',
-                                  fontWeight: 900,
-                                  boxShadow: '0 0 10px rgba(34, 197, 94, 0.3)'
+                                  gap: '0.65rem',
+                                  marginTop: '0.35rem',
+                                  flexWrap: 'wrap'
                                 }}
                               >
-                                <span
-                                  style={{
-                                    width: '7px',
-                                    height: '7px',
-                                    borderRadius: '50%',
-                                    background: '#22c55e',
-                                    boxShadow: '0 0 8px #22c55e'
-                                  }}
-                                />
-                                ACESSOU HOJE!
-                              </span>
-                            ) : (
-                              <span
-                                style={{
-                                  background: 'rgba(148, 163, 184, 0.12)',
-                                  color: '#94a3b8',
-                                  padding: '0.18rem 0.65rem',
-                                  borderRadius: '8px',
-                                  fontSize: '0.76rem',
-                                  fontWeight: 700
-                                }}
-                              >
-                                Sem acesso hoje
-                              </span>
-                            )}
+                                {isOnline ? (
+                                  <span
+                                    style={{
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: '0.35rem',
+                                      background: 'rgba(34, 197, 94, 0.24)',
+                                      border: '1px solid rgba(34, 197, 94, 0.65)',
+                                      color: '#4ade80',
+                                      padding: '0.18rem 0.65rem',
+                                      borderRadius: '8px',
+                                      fontSize: '0.75rem',
+                                      fontWeight: 900,
+                                      boxShadow: '0 0 10px rgba(34, 197, 94, 0.3)'
+                                    }}
+                                  >
+                                    <span className="live-pulse-dot" style={{ width: '7px', height: '7px' }} />
+                                    ONLINE • {live?.currentActivity || 'Estudando'}
+                                  </span>
+                                ) : soldier.hasAccessedToday || realSecondsToday > 0 ? (
+                                  <span
+                                    style={{
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: '0.35rem',
+                                      background: 'rgba(34, 197, 94, 0.18)',
+                                      border: '1px solid rgba(34, 197, 94, 0.45)',
+                                      color: '#86efac',
+                                      padding: '0.18rem 0.65rem',
+                                      borderRadius: '8px',
+                                      fontSize: '0.75rem',
+                                      fontWeight: 800
+                                    }}
+                                  >
+                                    🟢 ACESSOU HOJE
+                                  </span>
+                                ) : (
+                                  <span
+                                    style={{
+                                      background: 'rgba(148, 163, 184, 0.12)',
+                                      color: '#9ca3af',
+                                      padding: '0.18rem 0.65rem',
+                                      borderRadius: '8px',
+                                      fontSize: '0.75rem',
+                                      fontWeight: 700
+                                    }}
+                                  >
+                                    Sem acesso hoje
+                                  </span>
+                                )}
 
-                            <span style={{ fontSize: '0.76rem', color: '#64748b' }}>•</span>
-                            <span style={{ fontSize: '0.78rem', color: '#93c5fd', fontWeight: 700 }}>
-                              📅 {soldier.daysActiveCount} {soldier.daysActiveCount === 1 ? 'dia ativo' : 'dias ativos'} na semana
-                            </span>
-                            {soldier.weekMinutesOnline > 0 && (
-                              <>
-                                <span style={{ fontSize: '0.76rem', color: '#64748b' }}>•</span>
-                                <span style={{ fontSize: '0.78rem', color: '#cbd5e1' }}>
-                                  ⏱️ {Math.floor(soldier.weekMinutesOnline / 60)}h {Math.round(soldier.weekMinutesOnline % 60)}min
+                                <span style={{ fontSize: '0.76rem', color: '#6b7280' }}>•</span>
+                                <span style={{ fontSize: '0.78rem', color: '#c5cad2', fontWeight: 700 }}>
+                                  📅 {soldier.daysActiveCount} {soldier.daysActiveCount === 1 ? 'dia ativo' : 'dias ativos'}
                                 </span>
-                              </>
-                            )}
-                          </div>
+                                <span style={{ fontSize: '0.76rem', color: '#6b7280' }}>•</span>
+                                <span style={{ fontSize: '0.78rem', color: '#e2c396', fontWeight: 800 }}>
+                                  ⏱️ {formatStudyDuration(realSecondsToday)} hoje ({formatStudyDuration(realSecondsTotal)} total)
+                                </span>
+                              </div>
+                            );
+                          })()}
                         </div>
                       </div>
 
                       {/* MEIO: QUESTÕES FEITAS HOJE (DESTAQUE PEDIDO PELO COMANDANTE) */}
                       <div
                         style={{
-                          background: 'linear-gradient(135deg, rgba(6, 182, 212, 0.2) 0%, rgba(30, 58, 138, 0.3) 100%)',
+                          background: 'linear-gradient(135deg, rgba(6, 182, 212, 0.2) 0%, rgba(201, 162, 107, 0.14) 100%)',
                           border: '1.5px solid rgba(6, 182, 212, 0.55)',
                           padding: '0.65rem 1.4rem',
                           borderRadius: '16px',
@@ -993,7 +1017,7 @@ export const PelotaoCompetitionView: React.FC<PelotaoCompetitionViewProps> = ({
                         }}
                       >
                         <div>
-                          <div style={{ fontSize: '0.74rem', color: '#fbbf24', fontWeight: 900, letterSpacing: '0.04em' }}>
+                          <div style={{ fontSize: '0.74rem', color: '#e2c396', fontWeight: 900, letterSpacing: '0.04em' }}>
                             PONTOS DA SEMANA
                           </div>
                           <div
@@ -1005,7 +1029,7 @@ export const PelotaoCompetitionView: React.FC<PelotaoCompetitionViewProps> = ({
                             }}
                           >
                             {soldier.weekScore}{' '}
-                            <span style={{ fontSize: '1rem', color: '#fbbf24', fontWeight: 800 }}>pts</span>
+                            <span style={{ fontSize: '1rem', color: '#e2c396', fontWeight: 800 }}>pts</span>
                           </div>
                           <div style={{ fontSize: '0.78rem', color: '#4ade80', fontWeight: 900 }}>
                             {soldier.weekAccuracy}% de acerto
@@ -1046,18 +1070,18 @@ export const PelotaoCompetitionView: React.FC<PelotaoCompetitionViewProps> = ({
             {/* CONFIGURADOR DE PREMIAÇÃO */}
             <div
               style={{
-                background: 'rgba(245, 158, 11, 0.08)',
-                border: '1.5px solid rgba(245, 158, 11, 0.45)',
+                background: 'rgba(201, 162, 107, 0.08)',
+                border: '1.5px solid rgba(201, 162, 107, 0.45)',
                 borderRadius: '20px',
                 padding: '1.5rem',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: '1.25rem',
-                boxShadow: '0 0 25px rgba(245, 158, 11, 0.1)'
+                boxShadow: '0 0 25px rgba(201, 162, 107, 0.1)'
               }}
             >
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                <DollarSign size={26} color="#fbbf24" />
+                <DollarSign size={26} color="#e2c396" />
                 <div>
                   <h3 style={{ margin: 0, color: '#ffffff', fontSize: '1.2rem', fontWeight: 900 }}>
                     Configurar Premiação da Semana
@@ -1070,7 +1094,7 @@ export const PelotaoCompetitionView: React.FC<PelotaoCompetitionViewProps> = ({
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '1.25rem' }}>
                 <div>
-                  <label style={{ display: 'block', fontSize: '0.78rem', color: '#fbbf24', fontWeight: 900, marginBottom: '0.45rem' }}>
+                  <label style={{ display: 'block', fontSize: '0.78rem', color: '#e2c396', fontWeight: 900, marginBottom: '0.45rem' }}>
                     VALOR DO PRÊMIO (EXIBIDO EM DESTAQUE)
                   </label>
                   <input
@@ -1083,7 +1107,7 @@ export const PelotaoCompetitionView: React.FC<PelotaoCompetitionViewProps> = ({
                       padding: '0.75rem 1rem',
                       borderRadius: '12px',
                       background: 'rgba(6, 11, 23, 0.95)',
-                      border: '1.5px solid rgba(245, 158, 11, 0.6)',
+                      border: '1.5px solid rgba(201, 162, 107, 0.6)',
                       color: '#fef08a',
                       fontSize: '1.25rem',
                       fontWeight: 900
@@ -1138,8 +1162,8 @@ export const PelotaoCompetitionView: React.FC<PelotaoCompetitionViewProps> = ({
                       onClick={handleSavePrize}
                       disabled={isSavingPrize}
                       style={{
-                        background: 'linear-gradient(135deg, #f59e0b, #d97706)',
-                        color: '#060b17',
+                        background: 'linear-gradient(135deg, #c9a26b, #d97706)',
+                        color: '#0a0b0e',
                         border: 'none',
                         padding: '0.75rem 1.6rem',
                         borderRadius: '12px',
@@ -1149,7 +1173,7 @@ export const PelotaoCompetitionView: React.FC<PelotaoCompetitionViewProps> = ({
                         display: 'flex',
                         alignItems: 'center',
                         gap: '0.5rem',
-                        boxShadow: '0 0 20px rgba(245, 158, 11, 0.45)'
+                        boxShadow: '0 0 20px rgba(201, 162, 107, 0.45)'
                       }}
                     >
                       <Sparkles size={18} />
@@ -1163,7 +1187,7 @@ export const PelotaoCompetitionView: React.FC<PelotaoCompetitionViewProps> = ({
             {/* GESTÃO DE SOLDADOS PARTICIPANTES */}
             <div
               style={{
-                background: 'rgba(10, 17, 32, 0.95)',
+                background: 'rgba(12, 13, 16, 0.97)',
                 border: '1px solid rgba(255, 255, 255, 0.12)',
                 borderRadius: '20px',
                 padding: '1.5rem'
@@ -1291,8 +1315,8 @@ export const PelotaoCompetitionView: React.FC<PelotaoCompetitionViewProps> = ({
               style={{
                 padding: '1.5rem',
                 borderRadius: '20px',
-                background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.15) 0%, rgba(30, 58, 138, 0.25) 100%)',
-                border: '1px solid rgba(245, 158, 11, 0.4)',
+                background: 'linear-gradient(135deg, rgba(201, 162, 107, 0.15) 0%, rgba(30, 58, 138, 0.25) 100%)',
+                border: '1px solid rgba(201, 162, 107, 0.4)',
                 display: 'flex',
                 alignItems: 'center',
                 gap: '1.25rem',
@@ -1304,12 +1328,12 @@ export const PelotaoCompetitionView: React.FC<PelotaoCompetitionViewProps> = ({
                   width: '60px',
                   height: '60px',
                   borderRadius: '16px',
-                  background: 'linear-gradient(135deg, #d97706, #fbbf24)',
+                  background: 'linear-gradient(135deg, #d97706, #e2c396)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  color: '#060b17',
-                  boxShadow: '0 0 20px rgba(251, 191, 36, 0.5)',
+                  color: '#0a0b0e',
+                  boxShadow: '0 0 20px rgba(226, 195, 150, 0.5)',
                   flexShrink: 0
                 }}
               >
@@ -1347,7 +1371,7 @@ export const PelotaoCompetitionView: React.FC<PelotaoCompetitionViewProps> = ({
                   </div>
                   <div style={{ fontSize: '1.05rem', fontWeight: 800, color: '#ffffff', marginTop: '0.2rem' }}>
                     Líder Atual:{' '}
-                    <strong style={{ color: '#fbbf24' }}>{currentLeader.displayName}</strong> ({currentLeader.weekScore} pts • {currentLeader.weekAccuracy}%)
+                    <strong style={{ color: '#e2c396' }}>{currentLeader.displayName}</strong> ({currentLeader.weekScore} pts • {currentLeader.weekAccuracy}%)
                   </div>
                   <div style={{ fontSize: '0.82rem', color: '#94a3b8', marginTop: '0.15rem' }}>
                     Premiação configurada: {config?.prizeText || 'R$ 20,00'}
@@ -1357,8 +1381,8 @@ export const PelotaoCompetitionView: React.FC<PelotaoCompetitionViewProps> = ({
                 <button
                   onClick={handleArchiveChampion}
                   style={{
-                    background: 'linear-gradient(135deg, #d97706, #f59e0b)',
-                    color: '#060b17',
+                    background: 'linear-gradient(135deg, #d97706, #c9a26b)',
+                    color: '#0a0b0e',
                     border: 'none',
                     padding: '0.75rem 1.4rem',
                     borderRadius: '12px',
@@ -1368,7 +1392,7 @@ export const PelotaoCompetitionView: React.FC<PelotaoCompetitionViewProps> = ({
                     display: 'flex',
                     alignItems: 'center',
                     gap: '0.5rem',
-                    boxShadow: '0 4px 15px rgba(245, 158, 11, 0.4)',
+                    boxShadow: '0 4px 15px rgba(201, 162, 107, 0.4)',
                     transition: 'all 0.2s'
                   }}
                 >
@@ -1389,7 +1413,7 @@ export const PelotaoCompetitionView: React.FC<PelotaoCompetitionViewProps> = ({
                   border: '1px dashed rgba(255, 255, 255, 0.15)'
                 }}
               >
-                <Award size={48} style={{ color: '#f59e0b', margin: '0 auto 1.25rem', opacity: 0.8 }} />
+                <Award size={48} style={{ color: '#c9a26b', margin: '0 auto 1.25rem', opacity: 0.8 }} />
                 <h3 style={{ color: '#ffffff', margin: 0, fontSize: '1.25rem' }}>
                   A Galeria de Honra aguarda o primeiro campeão
                 </h3>
@@ -1413,7 +1437,7 @@ export const PelotaoCompetitionView: React.FC<PelotaoCompetitionViewProps> = ({
                       padding: '1.4rem',
                       borderRadius: '18px',
                       background: 'linear-gradient(135deg, rgba(15, 23, 42, 0.9) 0%, rgba(30, 41, 59, 0.8) 100%)',
-                      border: '1px solid rgba(245, 158, 11, 0.4)',
+                      border: '1px solid rgba(201, 162, 107, 0.4)',
                       boxShadow: '0 4px 20px rgba(0, 0, 0, 0.5)',
                       display: 'flex',
                       flexDirection: 'column',
@@ -1429,7 +1453,7 @@ export const PelotaoCompetitionView: React.FC<PelotaoCompetitionViewProps> = ({
                         right: '-15px',
                         width: '70px',
                         height: '70px',
-                        background: 'radial-gradient(circle, rgba(245, 158, 11, 0.25) 0%, transparent 70%)',
+                        background: 'radial-gradient(circle, rgba(201, 162, 107, 0.25) 0%, transparent 70%)',
                         pointerEvents: 'none'
                       }}
                     />
@@ -1441,9 +1465,9 @@ export const PelotaoCompetitionView: React.FC<PelotaoCompetitionViewProps> = ({
                           fontWeight: 900,
                           padding: '0.2rem 0.6rem',
                           borderRadius: '6px',
-                          background: 'rgba(245, 158, 11, 0.2)',
-                          color: '#fbbf24',
-                          border: '1px solid rgba(245, 158, 11, 0.4)',
+                          background: 'rgba(201, 162, 107, 0.2)',
+                          color: '#e2c396',
+                          border: '1px solid rgba(201, 162, 107, 0.4)',
                           letterSpacing: '0.04em'
                         }}
                       >
@@ -1460,12 +1484,12 @@ export const PelotaoCompetitionView: React.FC<PelotaoCompetitionViewProps> = ({
                           width: '46px',
                           height: '46px',
                           borderRadius: '14px',
-                          background: 'linear-gradient(135deg, #f59e0b, #d97706)',
+                          background: 'linear-gradient(135deg, #c9a26b, #d97706)',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
                           fontSize: '1.5rem',
-                          color: '#060b17',
+                          color: '#0a0b0e',
                           fontWeight: 900
                         }}
                       >
@@ -1532,7 +1556,7 @@ export const PelotaoCompetitionView: React.FC<PelotaoCompetitionViewProps> = ({
             </span>
           </div>
 
-          <div style={{ color: '#fbbf24', fontWeight: 900 }}>
+          <div style={{ color: '#e2c396', fontWeight: 900 }}>
             MISSÃO PMPE 2026 • COMANDO CENTRAL
           </div>
         </div>

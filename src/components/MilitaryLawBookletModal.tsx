@@ -283,11 +283,11 @@ export const MilitaryLawBookletModal: React.FC<MilitaryLawBookletModalProps> = (
                 <span style={{
                   fontSize: '0.72rem',
                   fontWeight: 800,
-                  color: '#fbbf24',
-                  background: 'rgba(245, 158, 11, 0.15)',
+                  color: '#e2c396',
+                  background: 'rgba(201, 162, 107, 0.15)',
                   padding: '0.15rem 0.5rem',
                   borderRadius: '4px',
-                  border: '1px solid rgba(245, 158, 11, 0.3)'
+                  border: '1px solid rgba(201, 162, 107, 0.3)'
                 }}>
                   VADE MECUM DO RECRUTA
                 </span>
@@ -487,11 +487,11 @@ export const MilitaryLawBookletModal: React.FC<MilitaryLawBookletModalProps> = (
                   <span style={{
                     fontSize: '0.82rem',
                     fontWeight: 900,
-                    color: '#fbbf24',
-                    background: 'rgba(245, 158, 11, 0.15)',
+                    color: '#e2c396',
+                    background: 'rgba(201, 162, 107, 0.15)',
                     padding: '0.2rem 0.55rem',
                     borderRadius: '4px',
-                    border: '1px solid rgba(245, 158, 11, 0.35)',
+                    border: '1px solid rgba(201, 162, 107, 0.35)',
                     fontFamily: 'monospace'
                   }}>
                     {art.number}

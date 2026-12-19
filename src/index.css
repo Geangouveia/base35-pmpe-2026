@@ -1,8 +1,10 @@
 /* ==========================================================================
-   MISSÃO PMPE 2026: SISTEMA TÁTICO MILITAR DE ELITE (PADRÃO BOPE)
-   Paleta Oficial: Preto Fosco Tático (#07080a), Dourado Militar / Caveira (#fbbf24 / #f59e0b),
-   Vermelho Operacional (#dc2626 / #ef4444) e Branco Puro (#ffffff / #f8fafc).
-   Design Sóbrio, Operacional, Sem Efeitos Clichês de IA.
+   BASE 35 • P. SANTOS — TEMA ESPARTANO FORJADO (AÇO ESCOVADO, BRONZE & OBSIDIANA)
+   Paleta Oficial extraída do Brasão BASE 35:
+   - Obsidiana / Ferro Fosco: #070709 / #0d0e11 / #14151a
+   - Aço Escovado / Prata Espartana: #f1f3f5 / #c5cad2 / #8e95a1
+   - Bronze Antigo / Ouro Champagne: #e2c396 / #c9a26b / #946f40 / #6e502a
+   - Carmesim Tático (Erros / Alerta): #b91c1c / #dc2626
    ========================================================================== */
 
 :root {
@@ -10,59 +12,71 @@
   --font-body: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: 'JetBrains Mono', monospace;
 
-  /* Cores Base Militares Operacionais BOPE RJ (Faca na Caveira) */
-  --bg-space: #07080a; /* Preto Tático Profundo */
-  --bg-deep: #0c0e12;  /* Preto Carbono Tático */
-  --bg-card: rgba(15, 17, 23, 0.96); /* Painel Kevlar / Carbono Fosco */
-  --bg-card-hover: rgba(22, 25, 34, 0.98);
-  --bg-glass: rgba(212, 175, 55, 0.03);
-  --bg-glass-active: rgba(212, 175, 55, 0.12);
+  /* Cores Base Espartanas (Obsidiana & Ferro Forjado) */
+  --bg-space: #070709;
+  --bg-deep: #0c0d10;
+  --bg-card: rgba(16, 17, 21, 0.96);
+  --bg-card-hover: rgba(24, 26, 32, 0.98);
+  --bg-glass: rgba(201, 162, 107, 0.04);
+  --bg-glass-active: rgba(201, 162, 107, 0.14);
 
-  /* Bordas e Contornos Táticos BOPE (Dourado de Insígnia e Aço Escuro) */
-  --border-subtle: rgba(212, 175, 55, 0.22);
-  --border-glow: rgba(212, 175, 55, 0.45);
-  --border-cyan: rgba(212, 175, 55, 0.35);
+  /* Metais Espartanos BASE 35 */
+  --spartan-steel-bright: #f1f3f5;
+  --spartan-steel: #c5cad2;
+  --spartan-steel-mid: #8e95a1;
+  --spartan-steel-dark: #4b505a;
+  --spartan-bronze-light: #e2c396;
+  --spartan-bronze: #c9a26b;
+  --spartan-bronze-dark: #946f40;
+  --spartan-bronze-shadow: #5e4425;
+  --spartan-crimson: #b91c1c;
+  --spartan-crimson-bright: #dc2626;
 
-  /* Paleta Tática Militar de Elite (BOPE RJ) */
-  --pmpe-blue: #c59b27;
-  --pmpe-blue-bright: #d4af37;
-  --pmpe-blue-light: #e5c158;
-  --military-green-dark: #0a0c10;
-  --military-green: #b8860b;
-  --military-green-bright: #d4af37;
-  --military-gold: #d4af37; /* Dourado da Faca na Caveira e Insígnias */
-  --military-gold-bright: #e5c158;
-  --military-khaki: #cbd5e1;
-  --military-red: #dc2626; /* Vermelho Operacional / Alerta de Combate */
-  --military-red-bright: #ef4444;
-  --military-blue: #967117;
+  /* Bordas e Contornos Metálicos */
+  --border-subtle: rgba(197, 202, 210, 0.16);
+  --border-glow: rgba(201, 162, 107, 0.46);
+  --border-cyan: rgba(201, 162, 107, 0.38);
 
-  /* Acentos Operacionais Táticos (Sem Cores Carnavalescas) */
-  --neon-cyan: #d4af37;
-  --neon-purple: #dc2626;
-  --neon-violet: #b91c1c;
-  --neon-pink: #ef4444;
-  --neon-emerald: #d4af37;
-  --neon-amber: #c59b27;
+  /* Tokens de Compatibilidade Mapeados para Aço & Bronze BASE 35 */
+  --pmpe-blue: #b08652;
+  --pmpe-blue-bright: #c9a26b;
+  --pmpe-blue-light: #e2c396;
+  --military-green-dark: #090a0d;
+  --military-green: #946f40;
+  --military-green-bright: #c9a26b;
+  --military-gold: #c9a26b;
+  --military-gold-bright: #e2c396;
+  --military-khaki: #c5cad2;
+  --military-red: #b91c1c;
+  --military-red-bright: #dc2626;
+  --military-blue: #8a6539;
+
+  /* Acentos Operacionais Coesos */
+  --neon-cyan: #c9a26b;
+  --neon-purple: #b08652;
+  --neon-violet: #8a6539;
+  --neon-pink: #dc2626;
+  --neon-emerald: #10b981;
+  --neon-amber: #c9a26b;
   --neon-red: #dc2626;
 
   /* Texto */
-  --text-main: #ffffff;
-  --text-muted: #cbd5e1;
-  --text-dim: #94a3b8;
-  --text-glow: #fef3c7;
+  --text-main: #f5f6f8;
+  --text-muted: #c5cad2;
+  --text-dim: #8e95a1;
+  --text-glow: #efe1cb;
 
-  /* Sombras e Brilho Tático Militar */
-  --glow-cyan: 0 0 20px rgba(212, 175, 55, 0.22);
-  --glow-purple: 0 0 20px rgba(220, 38, 38, 0.22);
-  --glow-gold: 0 0 22px rgba(212, 175, 55, 0.35);
-  --shadow-card: 0 16px 45px -10px rgba(0, 0, 0, 0.95), 0 0 0 1px var(--border-subtle);
-  --shadow-popup: 0 25px 65px -15px rgba(0, 0, 0, 0.98), 0 0 0 1.5px rgba(212, 175, 55, 0.45);
+  /* Sombras e Brilho Metálico */
+  --glow-cyan: 0 0 22px rgba(201, 162, 107, 0.22);
+  --glow-purple: 0 0 22px rgba(197, 202, 210, 0.16);
+  --glow-gold: 0 0 26px rgba(201, 162, 107, 0.34);
+  --shadow-card: 0 18px 46px -12px rgba(0, 0, 0, 0.96), 0 0 0 1px var(--border-subtle);
+  --shadow-popup: 0 28px 70px -15px rgba(0, 0, 0, 0.98), 0 0 0 1.5px rgba(201, 162, 107, 0.45);
 
   /* Transições Suaves */
   --transition-fast: 0.18s cubic-bezier(0.16, 1, 0.3, 1);
   --transition-smooth: 0.32s cubic-bezier(0.16, 1, 0.3, 1);
-  --transition-bounce: 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+  --transition-bounce: 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
 /* Reset Global */
@@ -85,18 +99,19 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Fundo Tático BOPE: Preto Fosco com Textura de Carbono & Vinheta Militar Sutil */
+/* Fundo Espartano BASE 35: Obsidiana Forjada, Reflexo de Aço e Halo Bronze */
 body::before {
   content: '';
   position: fixed;
   inset: 0;
-  background-image: 
-    radial-gradient(circle at 50% 12%, rgba(245, 158, 11, 0.05) 0%, transparent 60%),
-    radial-gradient(circle at 85% 85%, rgba(220, 38, 38, 0.04) 0%, transparent 50%),
-    linear-gradient(rgba(245, 158, 11, 0.02) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(245, 158, 11, 0.02) 1px, transparent 1px);
-  background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
-  background-position: 0 0, 0 0, center center, center center;
+  background-image:
+    radial-gradient(circle at 50% 8%, rgba(201, 162, 107, 0.085) 0%, transparent 56%),
+    radial-gradient(circle at 18% 75%, rgba(197, 202, 210, 0.045) 0%, transparent 48%),
+    radial-gradient(circle at 86% 82%, rgba(148, 111, 64, 0.055) 0%, transparent 50%),
+    linear-gradient(rgba(201, 162, 107, 0.022) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(197, 202, 210, 0.018) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 100% 100%, 40px 40px, 40px 40px;
+  background-position: 0 0, 0 0, 0 0, center center, center center;
   pointer-events: none;
   z-index: 0;
 }
@@ -131,7 +146,7 @@ button:focus-visible {
   outline-offset: 2px;
 }
 
-/* Scrollbar Militar Tática */
+/* Scrollbar Espartana Aço & Bronze */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
@@ -142,12 +157,12 @@ button:focus-visible {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(59, 130, 246, 0.45);
+  background: linear-gradient(180deg, rgba(201, 162, 107, 0.5), rgba(148, 111, 64, 0.45));
   border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(59, 130, 246, 0.75);
+  background: linear-gradient(180deg, rgba(226, 195, 150, 0.78), rgba(201, 162, 107, 0.72));
 }
 
 /* Utilitários de Layout */
@@ -158,16 +173,16 @@ button:focus-visible {
   width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 2rem;
+  gap: 1.75rem;
 }
 
-/* Glass Card Padrão */
+/* Glass Card Padrão BASE 35 */
 .glass-panel {
-  background: var(--bg-card);
+  background: linear-gradient(155deg, rgba(18, 19, 24, 0.96) 0%, rgba(11, 12, 15, 0.98) 100%);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   border: 1px solid var(--border-subtle);
-  border-radius: 12px;
+  border-radius: 14px;
   box-shadow: var(--shadow-card);
   transition: transform var(--transition-fast), border-color var(--transition-fast), box-shadow var(--transition-fast);
   overflow: hidden;
@@ -175,7 +190,7 @@ button:focus-visible {
 }
 
 .glass-panel:hover {
-  border-color: rgba(59, 130, 246, 0.55);
+  border-color: rgba(201, 162, 107, 0.45);
 }
 
 /* Utilitários de Botões Globais */
@@ -259,19 +274,19 @@ button:focus-visible {
   transform: translateY(-1px);
 }
 
-/* Header & Barra Superior */
+/* Header & Barra Superior BASE 35 (Obsidiana, Aço & Bronze) */
 .main-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
   flex-wrap: wrap;
-  gap: 1.25rem;
-  padding: 1rem 1.5rem;
-  border-radius: 14px;
-  background: linear-gradient(135deg, rgba(14, 24, 18, 0.95), rgba(7, 13, 9, 0.98));
+  gap: 1.15rem;
+  padding: 1rem 1.45rem;
+  border-radius: 16px;
+  background: linear-gradient(145deg, rgba(17, 18, 22, 0.97) 0%, rgba(10, 11, 14, 0.99) 100%);
   backdrop-filter: blur(24px);
-  border: 1px solid rgba(45, 82, 56, 0.6);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.7), inset 0 0 15px rgba(34, 197, 94, 0.04);
+  border: 1px solid rgba(201, 162, 107, 0.32);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.82), inset 0 1px 0 rgba(226, 195, 150, 0.14);
 }
 
 .brand-section {
@@ -286,41 +301,44 @@ button:focus-visible {
   width: 46px;
   height: 46px;
   border-radius: 14px;
-  background: linear-gradient(135deg, #15803d, #22c55e);
+  background: linear-gradient(135deg, #272930, #121318);
+  border: 1px solid rgba(201, 162, 107, 0.45);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: white;
-  box-shadow: 0 0 20px rgba(34, 197, 94, 0.45);
+  color: #e2c396;
+  box-shadow: 0 0 18px rgba(201, 162, 107, 0.25);
 }
 
 .brand-title {
-  font-size: 1.45rem;
-  font-weight: 800;
-  background: linear-gradient(135deg, #ffffff 35%, #fde047 70%, #f59e0b 100%);
+  font-size: 1.48rem;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  background: linear-gradient(135deg, #ffffff 0%, #cfd4dc 48%, #c9a26b 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   display: flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.45rem;
 }
 
 .brand-badge {
-  font-size: 0.65rem;
+  font-size: 0.66rem;
   font-weight: 800;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
-  padding: 0.2rem 0.5rem;
-  background: rgba(245, 158, 11, 0.18);
-  border: 1px solid rgba(245, 158, 11, 0.45);
-  color: #fbbf24;
+  letter-spacing: 0.09em;
+  padding: 0.2rem 0.55rem;
+  background: rgba(201, 162, 107, 0.14);
+  border: 1px solid rgba(201, 162, 107, 0.45);
+  color: #e2c396;
+  -webkit-text-fill-color: #e2c396;
   border-radius: 20px;
 }
 
 .player-hud {
   display: flex;
   align-items: center;
-  gap: 1.25rem;
+  gap: 0.85rem;
   flex-wrap: wrap;
 }
 
@@ -329,8 +347,8 @@ button:focus-visible {
   align-items: center;
   gap: 0.6rem;
   padding: 0.5rem 0.9rem;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid var(--border-subtle);
+  background: rgba(197, 202, 210, 0.04);
+  border: 1px solid rgba(201, 162, 107, 0.28);
   border-radius: 30px;
   font-size: 0.9rem;
   font-weight: 600;
@@ -346,18 +364,11 @@ button:focus-visible {
 .xp-bar-track {
   width: 100%;
   height: 8px;
-  background: rgba(0, 0, 0, 0.4);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(0, 0, 0, 0.55);
+  border: 1px solid rgba(197, 202, 210, 0.12);
   border-radius: 10px;
   overflow: hidden;
   position: relative;
-}
-
-.player-hud {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.75rem;
 }
 
 .hud-actions {
@@ -370,7 +381,7 @@ button:focus-visible {
   padding: 0.35rem 0.15rem;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
-  scrollbar-color: rgba(34, 197, 94, 0.45) transparent;
+  scrollbar-color: rgba(201, 162, 107, 0.45) transparent;
 }
 
 .hud-actions::-webkit-scrollbar {
@@ -383,7 +394,7 @@ button:focus-visible {
 }
 
 .hud-actions::-webkit-scrollbar-thumb {
-  background: rgba(34, 197, 94, 0.55);
+  background: rgba(201, 162, 107, 0.55);
   border-radius: 4px;
 }
 
@@ -422,19 +433,19 @@ button:focus-visible {
   width: 42px;
   height: 42px;
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid var(--border-subtle);
+  background: rgba(197, 202, 210, 0.05);
+  border: 1px solid rgba(201, 162, 107, 0.28);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--text-muted);
+  color: var(--spartan-steel);
   position: relative;
 }
 
 .icon-btn:hover {
-  background: rgba(34, 197, 94, 0.15);
-  color: #86efac;
-  border-color: rgba(34, 197, 94, 0.4);
+  background: rgba(201, 162, 107, 0.16);
+  color: var(--spartan-bronze-light);
+  border-color: rgba(201, 162, 107, 0.58);
   transform: translateY(-2px);
 }
 
@@ -442,8 +453,8 @@ button:focus-visible {
   position: absolute;
   top: -4px;
   right: -4px;
-  background: #f59e0b;
-  color: #000000;
+  background: #c9a26b;
+  color: #080809;
   font-size: 0.65rem;
   font-weight: 800;
   width: 18px;
@@ -472,9 +483,9 @@ button:focus-visible {
   border-radius: 16px;
   cursor: pointer;
   position: relative;
-  background: linear-gradient(145deg, rgba(16, 18, 24, 0.98), rgba(9, 10, 14, 0.98));
-  border: 1px solid rgba(212, 175, 55, 0.25);
-  box-shadow: 0 12px 35px rgba(0, 0, 0, 0.85);
+  background: linear-gradient(148deg, rgba(20, 21, 26, 0.98), rgba(10, 11, 14, 0.99));
+  border: 1px solid rgba(197, 202, 210, 0.18);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.88), inset 0 1px 0 rgba(226, 195, 150, 0.08);
   transition: all var(--transition-bounce);
 }
 
@@ -483,16 +494,16 @@ button:focus-visible {
   position: absolute;
   inset: 0;
   border-radius: 16px;
-  background: radial-gradient(circle at 100% 0%, var(--card-glow, rgba(212, 175, 55, 0.12)) 0%, transparent 60%);
-  opacity: 0.6;
+  background: radial-gradient(circle at 100% 0%, var(--card-glow, rgba(201, 162, 107, 0.14)) 0%, transparent 60%);
+  opacity: 0.65;
   pointer-events: none;
   transition: opacity 0.3s ease;
 }
 
 .mode-card:hover {
   transform: translateY(-5px) scale(1.01);
-  border-color: var(--card-border, #d4af37);
-  box-shadow: 0 16px 40px -10px var(--card-shadow, rgba(0, 0, 0, 0.9)), inset 0 0 20px rgba(212, 175, 55, 0.05);
+  border-color: var(--card-border, #c9a26b);
+  box-shadow: 0 18px 42px -10px var(--card-shadow, rgba(0, 0, 0, 0.92)), 0 0 24px rgba(201, 162, 107, 0.16), inset 0 0 20px rgba(201, 162, 107, 0.06);
 }
 
 .mode-card:hover::before {
@@ -537,10 +548,25 @@ button:focus-visible {
 /* Categorias Selector */
 .categories-wrap {
   display: flex;
-  gap: 0.75rem;
-  overflow-x: auto;
-  padding-bottom: 0.5rem;
-  scrollbar-width: thin;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+  padding-bottom: 0.25rem;
+}
+
+/* Scrollbar tática escura (zero barra branca padrão do Windows) */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #0a0b0e;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(201, 162, 107, 0.38);
+  border-radius: 6px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(201, 162, 107, 0.65);
 }
 
 .category-chip {
@@ -565,10 +591,10 @@ button:focus-visible {
 }
 
 .category-chip.active {
-  background: var(--active-bg, linear-gradient(135deg, rgba(245, 158, 11, 0.22) 0%, rgba(220, 38, 38, 0.22) 100%));
-  border-color: var(--active-color, #fbbf24);
+  background: var(--active-bg, linear-gradient(135deg, rgba(201, 162, 107, 0.22) 0%, rgba(148, 111, 64, 0.18) 100%));
+  border-color: var(--active-color, #c9a26b);
   color: #ffffff;
-  box-shadow: 0 0 16px -2px var(--active-color, rgba(245, 158, 11, 0.5));
+  box-shadow: 0 0 16px -2px var(--active-color, rgba(201, 162, 107, 0.45));
 }
 
 /* QUIZ GAME STYLES */
@@ -603,15 +629,15 @@ button:focus-visible {
 .combo-pill {
   padding: 0.4rem 1rem;
   border-radius: 20px;
-  background: linear-gradient(90deg, #f59e0b, #ef4444);
-  color: white;
-  font-weight: 800;
+  background: linear-gradient(90deg, #b08652, #c9a26b);
+  color: #080809;
+  font-weight: 900;
   font-size: 0.95rem;
   display: flex;
   align-items: center;
   gap: 0.35rem;
   animation: pulseGlow 1.2s infinite alternate;
-  box-shadow: 0 0 20px rgba(245, 158, 11, 0.6);
+  box-shadow: 0 0 20px rgba(201, 162, 107, 0.5);
 }
 
 @keyframes pulseGlow {
@@ -710,9 +736,9 @@ button:focus-visible {
 }
 
 .powerup-btn:hover:not(:disabled) {
-  background: rgba(139, 92, 246, 0.2);
-  border-color: var(--neon-purple);
-  color: #c084fc;
+  background: rgba(201, 162, 107, 0.2);
+  border-color: var(--spartan-bronze);
+  color: var(--spartan-bronze-light);
 }
 
 .powerup-btn:disabled {
@@ -723,8 +749,8 @@ button:focus-visible {
 .explanation-box {
   padding: 1.25rem 1.5rem;
   border-radius: 16px;
-  background: rgba(15, 23, 42, 0.9);
-  border: 1px solid rgba(139, 92, 246, 0.3);
+  background: rgba(16, 17, 21, 0.94);
+  border: 1px solid rgba(201, 162, 107, 0.35);
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
@@ -776,9 +802,9 @@ button:focus-visible {
 }
 
 .match-card-btn.selected {
-  border-color: var(--neon-cyan) !important;
-  background: rgba(6, 182, 212, 0.18) !important;
-  box-shadow: 0 0 25px rgba(6, 182, 212, 0.4) !important;
+  border-color: var(--spartan-bronze) !important;
+  background: rgba(201, 162, 107, 0.18) !important;
+  box-shadow: 0 0 25px rgba(201, 162, 107, 0.35) !important;
   transform: scale(1.02);
 }
 
@@ -815,9 +841,9 @@ button:focus-visible {
   gap: 2rem;
   padding: 1.75rem;
   border-radius: 20px;
-  background: linear-gradient(135deg, rgba(30, 27, 75, 0.8), rgba(15, 23, 42, 0.8));
-  border: 1px solid rgba(236, 72, 153, 0.3);
-  box-shadow: 0 0 35px rgba(236, 72, 153, 0.2);
+  background: linear-gradient(135deg, rgba(24, 22, 20, 0.95), rgba(11, 12, 15, 0.98));
+  border: 1px solid rgba(201, 162, 107, 0.38);
+  box-shadow: 0 0 35px rgba(201, 162, 107, 0.15);
   flex-wrap: wrap;
 }
 
@@ -826,12 +852,12 @@ button:focus-visible {
   width: 110px;
   height: 110px;
   border-radius: 24px;
-  background: rgba(0, 0, 0, 0.4);
-  border: 2px solid rgba(236, 72, 153, 0.5);
+  background: rgba(0, 0, 0, 0.55);
+  border: 2px solid rgba(201, 162, 107, 0.5);
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: 0 0 30px rgba(236, 72, 153, 0.4);
+  box-shadow: 0 0 26px rgba(201, 162, 107, 0.3);
   animation: floatAvatar 3s ease-in-out infinite;
 }
 
@@ -905,8 +931,8 @@ button:focus-visible {
 
 .flashcard-back {
   transform: rotateY(180deg);
-  border-color: var(--border-cyan);
-  background: linear-gradient(135deg, rgba(15, 23, 42, 0.95), rgba(8, 47, 73, 0.85));
+  border-color: var(--spartan-bronze);
+  background: linear-gradient(145deg, rgba(22, 20, 18, 0.97), rgba(12, 13, 16, 0.98));
 }
 
 .flashcard-controls {
@@ -956,35 +982,35 @@ button:focus-visible {
   to { opacity: 1; transform: scale(1); }
 }
 
-/* Botões de Ação Principais */
+/* Botões de Ação Principais BASE 35 (Bronze Forjado & Aço) */
 .btn-primary {
   padding: 0.85rem 1.6rem;
-  border-radius: 14px;
-  background: linear-gradient(135deg, var(--neon-purple), #6366f1);
-  color: white;
-  font-weight: 700;
-  font-size: 1rem;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #d7b27c 0%, #b08652 55%, #8a6539 100%);
+  color: #080809;
+  font-weight: 900;
+  font-size: 0.98rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
-  box-shadow: 0 6px 20px rgba(99, 102, 241, 0.4);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55), 0 0 18px rgba(201, 162, 107, 0.25);
 }
 
 .btn-primary:hover {
-  filter: brightness(1.15);
+  filter: brightness(1.1);
   transform: translateY(-2px);
-  box-shadow: 0 10px 25px rgba(99, 102, 241, 0.55);
+  box-shadow: 0 12px 26px rgba(0, 0, 0, 0.65), 0 0 24px rgba(201, 162, 107, 0.42);
 }
 
 .btn-secondary {
-  padding: 0.85rem 1.6rem;
-  border-radius: 14px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid var(--border-subtle);
+  padding: 0.65rem 1.25rem;
+  border-radius: 12px;
+  background: rgba(197, 202, 210, 0.06);
+  border: 1px solid rgba(197, 202, 210, 0.22);
   color: var(--text-main);
-  font-weight: 600;
-  font-size: 1rem;
+  font-weight: 700;
+  font-size: 0.9rem;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -992,8 +1018,8 @@ button:focus-visible {
 }
 
 .btn-secondary:hover {
-  background: rgba(255, 255, 255, 0.12);
-  border-color: rgba(255, 255, 255, 0.25);
+  background: rgba(201, 162, 107, 0.14);
+  border-color: rgba(201, 162, 107, 0.48);
   transform: translateY(-2px);
 }
 
@@ -1343,12 +1369,12 @@ button:focus-visible {
   }
 
   /* Modais no Mobile: Preenchimento de Tela Adaptativo */
-  .modal-overlay, [style*="position: fixed"][style*="z-index: 9999"], [style*="zIndex: 9999"] {
+  .modal-overlay, [style*="position: fixed"][style*="z-index: 9999"] {
     padding: 0.5rem !important;
   }
 
   /* Garantir que containers internos dos modais caibam em telas estreitas */
-  [style*="maxWidth: '780px'"], [style*="maxWidth: '850px'"], [style*="maxWidth: '900px'"] {
+  [style*="max-width: 780px"], [style*="max-width: 850px"], [style*="max-width: 900px"] {
     max-width: 100% !important;
     width: 100% !important;
     max-height: 94vh !important;
@@ -1589,6 +1615,49 @@ button:focus-visible {
 .speech-bubble-pop {
   animation: speechBubbleAnim 2.8s ease-out forwards;
 }
+
+/* ==========================================================================
+   BASE 35 • TELEMETRIA AO VIVO & TOAST DA VOZ IRÔNICA DO INSTRUTOR
+   ========================================================================== */
+
+@keyframes livePulseDot {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+    box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.65);
+  }
+  50% {
+    transform: scale(1.15);
+    opacity: 0.85;
+    box-shadow: 0 0 0 7px rgba(34, 197, 94, 0);
+  }
+}
+
+.live-pulse-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #22c55e;
+  display: inline-block;
+  flex-shrink: 0;
+  animation: livePulseDot 1.6s ease-in-out infinite;
+}
+
+@keyframes spartanToastSlideIn {
+  0% {
+    opacity: 0;
+    transform: translateY(20px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.spartan-voice-toast {
+  animation: spartanToastSlideIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 
 
 

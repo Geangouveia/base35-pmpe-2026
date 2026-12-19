@@ -80,8 +80,8 @@ export const MilitaryLawBookletView: React.FC<MilitaryLawBookletViewProps> = ({ 
   // Cores por tema
   const themeStyles = {
     dark: {
-      bg: 'radial-gradient(ellipse at top, #0d1b2a 0%, #060b17 60%, #030712 100%)',
-      headerBg: 'linear-gradient(180deg, rgba(10, 17, 32, 0.98) 0%, rgba(6, 11, 23, 0.98) 100%)',
+      bg: 'radial-gradient(ellipse at top, #14151a 0%, #0a0b0e 60%, #070709 100%)',
+      headerBg: 'linear-gradient(180deg, rgba(12, 13, 16, 0.98) 0%, rgba(9, 10, 13, 0.99) 100%)',
       cardBg: 'rgba(15, 23, 42, 0.9)',
       cardBorder: 'rgba(59, 130, 246, 0.22)',
       textPrimary: '#f8fafc',
@@ -101,7 +101,7 @@ export const MilitaryLawBookletView: React.FC<MilitaryLawBookletViewProps> = ({ 
       bg: '#1c1917',
       headerBg: 'rgba(28, 25, 23, 0.98)',
       cardBg: '#292524',
-      cardBorder: 'rgba(245, 158, 11, 0.25)',
+      cardBorder: 'rgba(201, 162, 107, 0.25)',
       textPrimary: '#fef3c7',
       textSecondary: '#e7e5e4',
       textMuted: '#a8a29e'
@@ -343,7 +343,7 @@ export const MilitaryLawBookletView: React.FC<MilitaryLawBookletViewProps> = ({ 
                   borderRadius: '6px',
                   background: themeMode === 'sepia' ? 'rgba(180, 83, 9, 0.5)' : 'transparent',
                   border: 'none',
-                  color: '#fbbf24',
+                  color: '#e2c396',
                   fontWeight: 800,
                   fontSize: '0.74rem',
                   cursor: 'pointer'
@@ -680,7 +680,7 @@ export const MilitaryLawBookletView: React.FC<MilitaryLawBookletViewProps> = ({ 
                         margin: 0,
                         fontSize: '1.08rem',
                         fontWeight: 900,
-                        color: '#fbbf24',
+                        color: '#e2c396',
                         letterSpacing: '0.01em',
                         lineHeight: 1.25
                       }}
@@ -759,14 +759,14 @@ export const MilitaryLawBookletView: React.FC<MilitaryLawBookletViewProps> = ({ 
                     style={{
                       padding: '0.85rem 1rem',
                       borderRadius: '12px',
-                      background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.12) 0%, rgba(180, 83, 9, 0.15) 100%)',
-                      border: '1px solid rgba(245, 158, 11, 0.45)',
+                      background: 'linear-gradient(135deg, rgba(201, 162, 107, 0.12) 0%, rgba(180, 83, 9, 0.15) 100%)',
+                      border: '1px solid rgba(201, 162, 107, 0.45)',
                       display: 'flex',
                       alignItems: 'flex-start',
                       gap: '0.75rem'
                     }}
                   >
-                    <Lightbulb size={18} color="#fbbf24" style={{ flexShrink: 0, marginTop: '0.15rem' }} />
+                    <Lightbulb size={18} color="#e2c396" style={{ flexShrink: 0, marginTop: '0.15rem' }} />
                     <div style={{ minWidth: 0 }}>
                       <strong style={{ fontSize: '0.82rem', color: '#fef08a', textTransform: 'uppercase' }}>
                         💡 Dica Tática & Macete AOCP:

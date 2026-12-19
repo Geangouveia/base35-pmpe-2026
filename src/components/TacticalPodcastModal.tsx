@@ -199,9 +199,9 @@ export const TacticalPodcastModal: React.FC<TacticalPodcastModalProps> = ({
           maxWidth: '1080px',
           maxHeight: '92vh',
           background: 'linear-gradient(180deg, #0e1320 0%, #07090f 100%)',
-          border: '1.5px solid rgba(245, 158, 11, 0.45)',
+          border: '1.5px solid rgba(201, 162, 107, 0.45)',
           borderRadius: '20px',
-          boxShadow: '0 25px 60px rgba(0, 0, 0, 0.9), 0 0 35px rgba(245, 158, 11, 0.2)',
+          boxShadow: '0 25px 60px rgba(0, 0, 0, 0.9), 0 0 35px rgba(201, 162, 107, 0.2)',
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden'
@@ -211,8 +211,8 @@ export const TacticalPodcastModal: React.FC<TacticalPodcastModalProps> = ({
         <div
           style={{
             padding: '1.1rem 1.4rem',
-            background: 'linear-gradient(90deg, rgba(245, 158, 11, 0.15) 0%, rgba(220, 38, 38, 0.15) 100%)',
-            borderBottom: '1.5px solid rgba(245, 158, 11, 0.3)',
+            background: 'linear-gradient(90deg, rgba(201, 162, 107, 0.15) 0%, rgba(220, 38, 38, 0.15) 100%)',
+            borderBottom: '1.5px solid rgba(201, 162, 107, 0.3)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -226,14 +226,14 @@ export const TacticalPodcastModal: React.FC<TacticalPodcastModalProps> = ({
                 width: '44px',
                 height: '44px',
                 borderRadius: '12px',
-                background: 'linear-gradient(135deg, #f59e0b, #d97706)',
+                background: 'linear-gradient(135deg, #c9a26b, #d97706)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                boxShadow: '0 0 18px rgba(245, 158, 11, 0.45)'
+                boxShadow: '0 0 18px rgba(201, 162, 107, 0.45)'
               }}
             >
-              <Headphones size={24} color="#05070c" />
+              <Headphones size={24} color="#08080a" />
             </div>
             <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
@@ -331,8 +331,8 @@ export const TacticalPodcastModal: React.FC<TacticalPodcastModalProps> = ({
                 onChange={e => setSelectedCategory(e.target.value)}
                 style={{
                   background: 'rgba(15, 23, 42, 0.9)',
-                  border: '1px solid rgba(245, 158, 11, 0.3)',
-                  color: '#fbbf24',
+                  border: '1px solid rgba(201, 162, 107, 0.3)',
+                  color: '#e2c396',
                   fontSize: '0.8rem',
                   fontWeight: 700,
                   borderRadius: '10px',
@@ -374,14 +374,14 @@ export const TacticalPodcastModal: React.FC<TacticalPodcastModalProps> = ({
                       padding: '0.85rem',
                       borderRadius: '12px',
                       background: isSelected
-                        ? 'linear-gradient(135deg, rgba(245, 158, 11, 0.22) 0%, rgba(217, 119, 6, 0.15) 100%)'
+                        ? 'linear-gradient(135deg, rgba(201, 162, 107, 0.22) 0%, rgba(217, 119, 6, 0.15) 100%)'
                         : 'rgba(15, 23, 42, 0.65)',
                       border: isSelected
-                        ? '1.5px solid #f59e0b'
+                        ? '1.5px solid #c9a26b'
                         : '1px solid rgba(255, 255, 255, 0.1)',
                       cursor: 'pointer',
                       transition: 'all 0.2s ease',
-                      boxShadow: isSelected ? '0 0 15px rgba(245, 158, 11, 0.25)' : 'none'
+                      boxShadow: isSelected ? '0 0 15px rgba(201, 162, 107, 0.25)' : 'none'
                     }}
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
@@ -389,7 +389,7 @@ export const TacticalPodcastModal: React.FC<TacticalPodcastModalProps> = ({
                         style={{
                           fontSize: '0.68rem',
                           fontWeight: 900,
-                          color: isSelected ? '#fbbf24' : '#94a3b8',
+                          color: isSelected ? '#e2c396' : '#94a3b8',
                           letterSpacing: '0.06em',
                           textTransform: 'uppercase'
                         }}
@@ -430,7 +430,7 @@ export const TacticalPodcastModal: React.FC<TacticalPodcastModalProps> = ({
               flexDirection: 'column',
               gap: '1rem',
               background: 'rgba(10, 14, 23, 0.85)',
-              border: '1.5px solid rgba(245, 158, 11, 0.3)',
+              border: '1.5px solid rgba(201, 162, 107, 0.3)',
               borderRadius: '16px',
               padding: '1.2rem',
               boxShadow: '0 10px 30px rgba(0,0,0,0.5)'
@@ -439,8 +439,8 @@ export const TacticalPodcastModal: React.FC<TacticalPodcastModalProps> = ({
             {/* CABEÇALHO DO EPISÓDIO ATUAL NO PLAYER */}
             <div style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.1)', paddingBottom: '0.85rem' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', marginBottom: '0.35rem' }}>
-                <Radio size={16} color={isPlaying ? '#22c55e' : '#f59e0b'} style={{ animation: isPlaying ? 'pulse 1.2s infinite' : 'none' }} />
-                <span style={{ fontSize: '0.72rem', fontWeight: 900, color: '#fbbf24', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                <Radio size={16} color={isPlaying ? '#22c55e' : '#c9a26b'} style={{ animation: isPlaying ? 'pulse 1.2s infinite' : 'none' }} />
+                <span style={{ fontSize: '0.72rem', fontWeight: 900, color: '#e2c396', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                   {isPlaying ? 'TRANSMISSÃO TÁTICA EM CURSO...' : 'AGUARDANDO REPRODUÇÃO'}
                 </span>
               </div>
@@ -461,14 +461,14 @@ export const TacticalPodcastModal: React.FC<TacticalPodcastModalProps> = ({
                 background: 'rgba(15, 23, 42, 0.8)',
                 padding: '1rem',
                 borderRadius: '14px',
-                border: '1px solid rgba(245, 158, 11, 0.25)'
+                border: '1px solid rgba(201, 162, 107, 0.25)'
               }}
             >
               {/* BARRA DE PROGRESSO VISUAL */}
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.72rem', color: '#94a3b8', marginBottom: '0.35rem', fontWeight: 700 }}>
                   <span>{isPlaying ? 'Em execução' : 'Início'}</span>
-                  <span style={{ color: '#fbbf24' }}>{progressPercent}% concluído</span>
+                  <span style={{ color: '#e2c396' }}>{progressPercent}% concluído</span>
                   <span>~{activeEpisode.durationMinutes} min</span>
                 </div>
                 <div
@@ -484,7 +484,7 @@ export const TacticalPodcastModal: React.FC<TacticalPodcastModalProps> = ({
                     style={{
                       height: '100%',
                       width: `${progressPercent}%`,
-                      background: 'linear-gradient(90deg, #16a34a, #22c55e, #f59e0b)',
+                      background: 'linear-gradient(90deg, #16a34a, #22c55e, #c9a26b)',
                       transition: 'width 0.3s ease'
                     }}
                   />
@@ -503,7 +503,7 @@ export const TacticalPodcastModal: React.FC<TacticalPodcastModalProps> = ({
                       style={{
                         padding: '0.25rem 0.5rem',
                         borderRadius: '6px',
-                        background: playbackSpeed === spd ? '#f59e0b' : 'rgba(255, 255, 255, 0.08)',
+                        background: playbackSpeed === spd ? '#c9a26b' : 'rgba(255, 255, 255, 0.08)',
                         color: playbackSpeed === spd ? '#07090e' : '#ffffff',
                         border: 'none',
                         fontSize: '0.74rem',
@@ -590,8 +590,8 @@ export const TacticalPodcastModal: React.FC<TacticalPodcastModalProps> = ({
             {/* PONTOS QUENTES & MNEMÔNICOS (CHEAT SHEET) */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: '0.78rem', fontWeight: 900, color: '#fbbf24', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                  <Zap size={14} color="#f59e0b" />
+                <span style={{ fontSize: '0.78rem', fontWeight: 900, color: '#e2c396', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                  <Zap size={14} color="#c9a26b" />
                   <span>Pontos Quentes Cobrados pela AOCP</span>
                 </span>
                 <button
@@ -628,10 +628,10 @@ export const TacticalPodcastModal: React.FC<TacticalPodcastModalProps> = ({
                       background: 'rgba(255, 255, 255, 0.03)',
                       padding: '0.45rem 0.65rem',
                       borderRadius: '8px',
-                      borderLeft: '3px solid #f59e0b'
+                      borderLeft: '3px solid #c9a26b'
                     }}
                   >
-                    <span style={{ color: '#fbbf24', fontWeight: 900 }}>✓</span>
+                    <span style={{ color: '#e2c396', fontWeight: 900 }}>✓</span>
                     <span>{pt}</span>
                   </div>
                 ))}
@@ -640,8 +640,8 @@ export const TacticalPodcastModal: React.FC<TacticalPodcastModalProps> = ({
               {/* CARD DE MNEMÔNICO INFALÍVEL */}
               <div
                 style={{
-                  background: 'linear-gradient(135deg, rgba(220, 38, 38, 0.15) 0%, rgba(245, 158, 11, 0.15) 100%)',
-                  border: '1px solid rgba(245, 158, 11, 0.4)',
+                  background: 'linear-gradient(135deg, rgba(220, 38, 38, 0.15) 0%, rgba(201, 162, 107, 0.15) 100%)',
+                  border: '1px solid rgba(201, 162, 107, 0.4)',
                   borderRadius: '10px',
                   padding: '0.75rem'
                 }}
@@ -690,7 +690,7 @@ export const TacticalPodcastModal: React.FC<TacticalPodcastModalProps> = ({
           }}
         >
           <span>Operação Concurso PMPE 2026 • Soldado Combatente</span>
-          <span style={{ color: '#fbbf24', fontWeight: 700 }}>Pílulas em conformidade com o Edital e Jurisprudência STF/STJ</span>
+          <span style={{ color: '#e2c396', fontWeight: 700 }}>Pílulas em conformidade com o Edital e Jurisprudência STF/STJ</span>
         </div>
       </div>
     </div>

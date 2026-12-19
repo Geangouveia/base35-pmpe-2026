@@ -68,7 +68,7 @@ const SECTORS: MazeSectorConfig[] = [
     code: 'SETOR CHARLIE-03 • MEIO MÉDIO',
     theme: 'Pátio Central',
     banditName: 'Vigia Noturno',
-    ambientColor: '#c59b27',
+    ambientColor: '#b88e58',
     description: 'Área aberta com visibilidade restrita. Avance com cuidado e mantenha cobertura.'
   },
   {
@@ -77,7 +77,7 @@ const SECTORS: MazeSectorConfig[] = [
     code: 'SETOR DELTA-04 • MÉDIO',
     theme: 'Subsolo Tático',
     banditName: 'Tirador do Tráfico',
-    ambientColor: '#d4af37',
+    ambientColor: '#c9a26b',
     description: 'Visibilidade reduzida e eco de disparos. Avance com lanterna e escudo tático em prontidão.'
   },
   {
@@ -86,7 +86,7 @@ const SECTORS: MazeSectorConfig[] = [
     code: 'SETOR ECHO-05 • MEIO DIFÍCIL',
     theme: 'Sala de Máquinas',
     banditName: 'Especialista em Armas Pesadas',
-    ambientColor: '#e5c158',
+    ambientColor: '#e2c396',
     description: 'Tubulações de vapor e barulho de geradores. O inimigo atira com precisão.'
   },
   {
@@ -95,7 +95,7 @@ const SECTORS: MazeSectorConfig[] = [
     code: 'SETOR FOXTROT-06 • DIFÍCIL',
     theme: 'Ala de Segurança Máxima',
     banditName: 'Guarda-Costas do Chefe',
-    ambientColor: '#f59e0b',
+    ambientColor: '#c9a26b',
     description: 'Portas reforçadas e câmeras. Alta resistência e respostas rápidas exigidas.'
   },
   {
@@ -536,16 +536,16 @@ export const TacticalMazeGame: React.FC<TacticalMazeGameProps> = ({
               display: 'flex',
               alignItems: 'center',
               gap: '0.85rem',
-              background: 'rgba(245, 158, 11, 0.12)',
-              border: '1px solid rgba(245, 158, 11, 0.35)',
+              background: 'rgba(201, 162, 107, 0.12)',
+              border: '1px solid rgba(201, 162, 107, 0.35)',
               padding: '0.45rem 0.95rem',
               borderRadius: '10px'
             }}>
               <div>
-                <div style={{ fontSize: '0.62rem', color: '#f59e0b', fontWeight: 800, textTransform: 'uppercase' }}>Pontuação</div>
-                <div style={{ fontSize: '1.15rem', fontWeight: 900, color: '#fbbf24' }}>{score}</div>
+                <div style={{ fontSize: '0.62rem', color: '#c9a26b', fontWeight: 800, textTransform: 'uppercase' }}>Pontuação</div>
+                <div style={{ fontSize: '1.15rem', fontWeight: 900, color: '#e2c396' }}>{score}</div>
               </div>
-              <div style={{ width: '1px', height: '24px', background: 'rgba(245, 158, 11, 0.25)' }} />
+              <div style={{ width: '1px', height: '24px', background: 'rgba(201, 162, 107, 0.25)' }} />
               <div>
                 <div style={{ fontSize: '0.62rem', color: '#22c55e', fontWeight: 800, textTransform: 'uppercase' }}>XP Ganho</div>
                 <div style={{ fontSize: '1.15rem', fontWeight: 900, color: '#4ade80' }}>+{xp}</div>
@@ -638,7 +638,7 @@ export const TacticalMazeGame: React.FC<TacticalMazeGameProps> = ({
           left: 0,
           right: 0,
           height: '4px',
-          background: 'repeating-linear-gradient(90deg, #f59e0b 0, #f59e0b 16px, #1e293b 16px, #1e293b 32px)',
+          background: 'repeating-linear-gradient(90deg, #c9a26b 0, #c9a26b 16px, #1e293b 16px, #1e293b 32px)',
           opacity: 0.75,
           zIndex: 1
         }} />
@@ -674,7 +674,7 @@ export const TacticalMazeGame: React.FC<TacticalMazeGameProps> = ({
             alignItems: 'center',
             gap: '0.2rem'
           }}>
-            <span style={{ fontSize: '0.68rem', color: '#f59e0b', fontWeight: 900, letterSpacing: '0.08em' }}>
+            <span style={{ fontSize: '0.68rem', color: '#c9a26b', fontWeight: 900, letterSpacing: '0.08em' }}>
               DISTÂNCIA DE ENGAGEMENT: {(GOAL_SHOTS_PER_SECTOR - copProgress) * 6}M
             </span>
             {damagePopup && (
@@ -746,7 +746,7 @@ export const TacticalMazeGame: React.FC<TacticalMazeGameProps> = ({
                 <svg width="42" height="75" viewBox="0 0 40 70" fill="none">
                   <rect x="2" y="2" width="36" height="66" rx="8" fill="#1e293b" stroke="#22c55e" strokeWidth="2.5" />
                   <rect x="8" y="10" width="24" height="14" rx="3" fill="rgba(56, 189, 248, 0.4)" stroke="#38bdf8" strokeWidth="1.5" />
-                  <text x="20" y="44" fill="#fbbf24" fontSize="7" fontWeight="900" textAnchor="middle">PMPE</text>
+                  <text x="20" y="44" fill="#e2c396" fontSize="7" fontWeight="900" textAnchor="middle">PMPE</text>
                   <text x="20" y="54" fill="#ffffff" fontSize="5.5" fontWeight="800" textAnchor="middle">ESCUDO</text>
                 </svg>
               </div>
@@ -778,7 +778,7 @@ export const TacticalMazeGame: React.FC<TacticalMazeGameProps> = ({
               <circle cx="40" cy="24" r="10" fill="#fbcfe8" /> {/* Rosto */}
               {/* Boina Militar Preta / Verde Escura com Brasão Dourado */}
               <path d="M26 21 C26 12, 54 12, 55 21 Z" fill="#0f172a" />
-              <circle cx="34" cy="18" r="2.5" fill="#f59e0b" /> {/* Brasão da Boina */}
+              <circle cx="34" cy="18" r="2.5" fill="#c9a26b" /> {/* Brasão da Boina */}
               {/* Óculos Escuros Táticos */}
               <rect x="34" y="22" width="14" height="4" rx="1.5" fill="#0f172a" />
 
@@ -796,7 +796,7 @@ export const TacticalMazeGame: React.FC<TacticalMazeGameProps> = ({
               {/* Muzzle Flash do Disparo do Policial */}
               {copBulletActive && (
                 <g className="muzzle-flash-active" transform="translate(77, 36)">
-                  <polygon points="0,4 12,0 8,4 18,3 9,6 14,9 0,5" fill="#f59e0b" />
+                  <polygon points="0,4 12,0 8,4 18,3 9,6 14,9 0,5" fill="#c9a26b" />
                   <polygon points="0,4 8,2 5,4 12,3 6,5 9,7 0,5" fill="#fef08a" />
                 </g>
               )}
@@ -1055,7 +1055,7 @@ export const TacticalMazeGame: React.FC<TacticalMazeGameProps> = ({
               <span style={{ fontSize: '0.72rem', color: '#cbd5e1', fontWeight: 800 }}>Munição:</span>
               <div style={{ display: 'flex', gap: '3px' }}>
                 {Array.from({ length: Math.min(6, tacticalAmmo) }).map((_, bIdx) => (
-                  <span key={bIdx} style={{ fontSize: '0.85rem', filter: 'drop-shadow(0 0 4px #fbbf24)' }}>🟡</span>
+                  <span key={bIdx} style={{ fontSize: '0.85rem', filter: 'drop-shadow(0 0 4px #e2c396)' }}>🟡</span>
                 ))}
               </div>
               <span style={{
@@ -1183,7 +1183,7 @@ export const TacticalMazeGame: React.FC<TacticalMazeGameProps> = ({
                 padding: '0.7rem 1.6rem',
                 borderRadius: '12px',
                 background: tacticalAmmo > 0 
-                  ? 'linear-gradient(135deg, #f59e0b 0%, #d97706 50%, #b45309 100%)' 
+                  ? 'linear-gradient(135deg, #c9a26b 0%, #d97706 50%, #b45309 100%)' 
                   : 'rgba(255, 255, 255, 0.08)',
                 border: tacticalAmmo > 0 ? '2px solid #fef08a' : '1px solid rgba(255, 255, 255, 0.15)',
                 color: tacticalAmmo > 0 ? '#0f172a' : '#64748b',
@@ -1191,7 +1191,7 @@ export const TacticalMazeGame: React.FC<TacticalMazeGameProps> = ({
                 fontSize: '0.98rem',
                 letterSpacing: '0.04em',
                 cursor: tacticalAmmo > 0 ? 'pointer' : 'not-allowed',
-                boxShadow: tacticalAmmo > 0 ? '0 0 20px rgba(245, 158, 11, 0.7)' : 'none',
+                boxShadow: tacticalAmmo > 0 ? '0 0 20px rgba(201, 162, 107, 0.7)' : 'none',
                 transform: isCopFiring ? 'scale(0.97)' : 'scale(1)',
                 transition: 'all 0.15s ease'
               }}
@@ -1201,7 +1201,7 @@ export const TacticalMazeGame: React.FC<TacticalMazeGameProps> = ({
               <span>PUXAR GATILHO (POW!) [Espaço]</span>
               <span style={{
                 background: '#0f172a',
-                color: '#fbbf24',
+                color: '#e2c396',
                 padding: '0.15rem 0.5rem',
                 borderRadius: '6px',
                 fontSize: '0.75rem',
@@ -1260,7 +1260,7 @@ export const TacticalMazeGame: React.FC<TacticalMazeGameProps> = ({
             })}
           </div>
 
-          <div style={{ fontSize: '0.74rem', color: '#fbbf24', fontWeight: 800 }}>
+          <div style={{ fontSize: '0.74rem', color: '#e2c396', fontWeight: 800 }}>
             🔥 Combo: {streak}x Tiros Certeiros
           </div>
         </div>
@@ -1279,13 +1279,13 @@ export const TacticalMazeGame: React.FC<TacticalMazeGameProps> = ({
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.85rem', flexWrap: 'wrap', gap: '0.5rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
               <span style={{
-                background: 'rgba(245, 158, 11, 0.2)',
-                color: '#fbbf24',
+                background: 'rgba(201, 162, 107, 0.2)',
+                color: '#e2c396',
                 fontSize: '0.72rem',
                 fontWeight: 900,
                 padding: '0.2rem 0.6rem',
                 borderRadius: '6px',
-                border: '1px solid rgba(245, 158, 11, 0.35)'
+                border: '1px solid rgba(201, 162, 107, 0.35)'
               }}>
                 BANCA INSTITUTO AOCP
               </span>
@@ -1486,13 +1486,13 @@ export const TacticalMazeGame: React.FC<TacticalMazeGameProps> = ({
               gap: '0.6rem',
               padding: '0.95rem 2rem',
               borderRadius: '12px',
-              background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+              background: 'linear-gradient(135deg, #c9a26b 0%, #d97706 100%)',
               color: '#0f172a',
               fontWeight: 900,
               fontSize: '1rem',
               border: 'none',
               cursor: 'pointer',
-              boxShadow: '0 8px 25px rgba(245, 158, 11, 0.4)'
+              boxShadow: '0 8px 25px rgba(201, 162, 107, 0.4)'
             }}
           >
             <span>Invadir Próximo Setor</span>
@@ -1579,18 +1579,18 @@ export const TacticalMazeGame: React.FC<TacticalMazeGameProps> = ({
           padding: '2.8rem 1.5rem',
           borderRadius: '20px',
           background: 'linear-gradient(135deg, rgba(20, 83, 45, 0.98), rgba(10, 40, 22, 0.98))',
-          border: '2px solid #f59e0b',
-          boxShadow: '0 0 45px rgba(245, 158, 11, 0.5)'
+          border: '2px solid #c9a26b',
+          boxShadow: '0 0 45px rgba(201, 162, 107, 0.5)'
         }}>
           <div style={{ fontSize: '3.5rem', marginBottom: '0.5rem' }}>🏆👮‍♂️</div>
           <span style={{
-            background: 'rgba(245, 158, 11, 0.25)',
-            color: '#fbbf24',
+            background: 'rgba(201, 162, 107, 0.25)',
+            color: '#e2c396',
             fontWeight: 900,
             fontSize: '0.82rem',
             padding: '0.25rem 0.85rem',
             borderRadius: '20px',
-            border: '1px solid #f59e0b',
+            border: '1px solid #c9a26b',
             textTransform: 'uppercase'
           }}>
             MISSÃO CUMPRIDA • LABIRINTO DOMINADO!
@@ -1620,13 +1620,13 @@ export const TacticalMazeGame: React.FC<TacticalMazeGameProps> = ({
             style={{
               padding: '0.95rem 2.2rem',
               borderRadius: '12px',
-              background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+              background: 'linear-gradient(135deg, #c9a26b 0%, #d97706 100%)',
               color: '#0f172a',
               fontWeight: 900,
               fontSize: '1rem',
               border: 'none',
               cursor: 'pointer',
-              boxShadow: '0 8px 25px rgba(245, 158, 11, 0.4)'
+              boxShadow: '0 8px 25px rgba(201, 162, 107, 0.4)'
             }}
           >
             Registrar Conquista e Voltar ao Quartel

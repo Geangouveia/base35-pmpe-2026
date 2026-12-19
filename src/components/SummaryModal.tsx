@@ -29,16 +29,16 @@ export const SummaryModal: React.FC<SummaryModalProps> = ({
             width: '80px',
             height: '80px',
             borderRadius: '24px',
-            background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.25), rgba(239, 68, 68, 0.25))',
-            border: '2px solid rgba(245, 158, 11, 0.5)',
+            background: 'linear-gradient(135deg, rgba(201, 162, 107, 0.25), rgba(239, 68, 68, 0.25))',
+            border: '2px solid rgba(201, 162, 107, 0.5)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
             margin: '0 auto 1.25rem',
-            boxShadow: '0 0 35px rgba(245, 158, 11, 0.3)',
+            boxShadow: '0 0 35px rgba(201, 162, 107, 0.3)',
           }}
         >
-          <Trophy size={42} color="#f59e0b" />
+          <Trophy size={42} color="#c9a26b" />
         </div>
 
         <h3 style={{ fontSize: '1.75rem', fontWeight: 800, color: 'white', marginBottom: '0.25rem' }}>

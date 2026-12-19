@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef, lazy, Suspense } from 'react';
 import type { GameMode, CategoryId, QuizQuestion, MatchPair, Flashcard, PlayerStats, Achievement } from './types/game';
 import {
   CATEGORIES,
@@ -12,47 +12,130 @@ import { sound } from './utils/sound';
 import { Header } from './components/Header';
 import { CategorySelector } from './components/CategorySelector';
 import { ModeSelector } from './components/ModeSelector';
-import { SurvivalGame } from './components/SurvivalGame';
-import { MatchGame } from './components/MatchGame';
-import { BossBattleGame } from './components/BossBattleGame';
-import { FlashcardGame } from './components/FlashcardGame';
-import { TacticalMazeGame } from './components/TacticalMazeGame';
-import { WordSearchGame } from './components/WordSearchGame';
+import { LoginScreen } from './components/LoginScreen';
+import { TacticalCommandDashboard } from './components/TacticalCommandDashboard';
+import { IronicVoiceToast } from './components/IronicVoiceToast';
+import { Base35UpgradeModal } from './components/Base35UpgradeModal';
+import { TrialGateModal } from './components/TrialGateModal';
+import { DailyMissionsPanel } from './components/DailyMissionsPanel';
+import { InstallPwaBanner } from './components/InstallPwaBanner';
 import { AchievementsModal } from './components/AchievementsModal';
 import { DeckCreatorModal } from './components/DeckCreatorModal';
 import { SummaryModal } from './components/SummaryModal';
-import { LoginScreen } from './components/LoginScreen';
 import { DailyMotivationModal } from './components/DailyMotivationModal';
-import { StudentAnalyticsModal } from './components/StudentAnalyticsModal';
 import { CommanderAccessModal } from './components/CommanderAccessModal';
-import { CommanderDashboardView } from './components/CommanderDashboardView';
-import { StudyScheduleModal } from './components/StudyScheduleModal';
-import { QuestionPdfModal } from './components/QuestionPdfModal';
 import { OrderRequestsModal } from './components/OrderRequestsModal';
-import { MilitaryLawBookletModal } from './components/MilitaryLawBookletModal';
-import { MilitaryLawBookletView } from './components/MilitaryLawBookletView';
-import { SnesPoliceActionGame } from './components/SnesPoliceActionGame';
-import { PelotaoCompetitionView } from './components/PelotaoCompetitionView';
-import { MistakeNotebookModal } from './components/MistakeNotebookModal';
-import { SundaySimuladoModal } from './components/SundaySimuladoModal';
-import { PlatoonDuelModal } from './components/PlatoonDuelModal';
-import { InvestorPitchView } from './components/InvestorPitchView';
-import { LogicalReasoningGuideView } from './components/LogicalReasoningGuideView';
-import { RedacaoPmpeModal } from './components/RedacaoPmpeModal';
-import { ProficiencyRadarModal } from './components/ProficiencyRadarModal';
-import { TafSimulatorModal } from './components/TafSimulatorModal';
-import { AocpPegadinhasModal } from './components/AocpPegadinhasModal';
-import { MilitaryCertificateModal } from './components/MilitaryCertificateModal';
-import { RetaFinalModal } from './components/RetaFinalModal';
-import { TacticalPodcastModal } from './components/TacticalPodcastModal';
-import { TacticalCommandDashboard } from './components/TacticalCommandDashboard';
+
+// Code Splitting 4G (React.lazy): módulos pesados baixam SOB DEMANDA no celular!
+const QuizGame = lazy(() => import('./components/QuizGame').then((m) => ({ default: m.QuizGame })));
+const SurvivalGame = lazy(() => import('./components/SurvivalGame').then((m) => ({ default: m.SurvivalGame })));
+const MatchGame = lazy(() => import('./components/MatchGame').then((m) => ({ default: m.MatchGame })));
+const BossBattleGame = lazy(() => import('./components/BossBattleGame').then((m) => ({ default: m.BossBattleGame })));
+const FlashcardGame = lazy(() => import('./components/FlashcardGame').then((m) => ({ default: m.FlashcardGame })));
+const TacticalMazeGame = lazy(() => import('./components/TacticalMazeGame').then((m) => ({ default: m.TacticalMazeGame })));
+const WordSearchGame = lazy(() => import('./components/WordSearchGame').then((m) => ({ default: m.WordSearchGame })));
+const StudentAnalyticsModal = lazy(() => import('./components/StudentAnalyticsModal').then((m) => ({ default: m.StudentAnalyticsModal })));
+const CommanderDashboardView = lazy(() => import('./components/CommanderDashboardView').then((m) => ({ default: m.CommanderDashboardView })));
+const StudyScheduleModal = lazy(() => import('./components/StudyScheduleModal').then((m) => ({ default: m.StudyScheduleModal })));
+const QuestionPdfModal = lazy(() => import('./components/QuestionPdfModal').then((m) => ({ default: m.QuestionPdfModal })));
+const MilitaryLawBookletView = lazy(() => import('./components/MilitaryLawBookletView').then((m) => ({ default: m.MilitaryLawBookletView })));
+const SnesPoliceActionGame = lazy(() => import('./components/SnesPoliceActionGame').then((m) => ({ default: m.SnesPoliceActionGame })));
+const PelotaoCompetitionView = lazy(() => import('./components/PelotaoCompetitionView').then((m) => ({ default: m.PelotaoCompetitionView })));
+const MistakeNotebookModal = lazy(() => import('./components/MistakeNotebookModal').then((m) => ({ default: m.MistakeNotebookModal })));
+const SundaySimuladoModal = lazy(() => import('./components/SundaySimuladoModal').then((m) => ({ default: m.SundaySimuladoModal })));
+const PlatoonDuelModal = lazy(() => import('./components/PlatoonDuelModal').then((m) => ({ default: m.PlatoonDuelModal })));
+const InvestorPitchView = lazy(() => import('./components/InvestorPitchView').then((m) => ({ default: m.InvestorPitchView })));
+const LogicalReasoningGuideView = lazy(() => import('./components/LogicalReasoningGuideView').then((m) => ({ default: m.LogicalReasoningGuideView })));
+const RedacaoPmpeModal = lazy(() => import('./components/RedacaoPmpeModal').then((m) => ({ default: m.RedacaoPmpeModal })));
+const ProficiencyRadarModal = lazy(() => import('./components/ProficiencyRadarModal').then((m) => ({ default: m.ProficiencyRadarModal })));
+const TafSimulatorModal = lazy(() => import('./components/TafSimulatorModal').then((m) => ({ default: m.TafSimulatorModal })));
+const AocpPegadinhasModal = lazy(() => import('./components/AocpPegadinhasModal').then((m) => ({ default: m.AocpPegadinhasModal })));
+const MilitaryCertificateModal = lazy(() => import('./components/MilitaryCertificateModal').then((m) => ({ default: m.MilitaryCertificateModal })));
+const RetaFinalModal = lazy(() => import('./components/RetaFinalModal').then((m) => ({ default: m.RetaFinalModal })));
+const TacticalPodcastModal = lazy(() => import('./components/TacticalPodcastModal').then((m) => ({ default: m.TacticalPodcastModal })));
+const VoiceStudioModal = lazy(() => import('./components/VoiceStudioModal').then((m) => ({ default: m.VoiceStudioModal })));
+const StudentStudyReportModal = lazy(() => import('./components/StudentStudyReportModal').then((m) => ({ default: m.StudentStudyReportModal })));
+const CutoffThermometerModal = lazy(() => import('./components/CutoffThermometerModal').then((m) => ({ default: m.CutoffThermometerModal })));
+const StoryCardModal = lazy(() => import('./components/StoryCardModal').then((m) => ({ default: m.StoryCardModal })));
+const ReferralModal = lazy(() => import('./components/ReferralModal').then((m) => ({ default: m.ReferralModal })));
+const RedeemKeyModal = lazy(() => import('./components/RedeemKeyModal').then((m) => ({ default: m.RedeemKeyModal })));
+const EditalVerticalizadoModal = lazy(() => import('./components/EditalVerticalizadoModal').then((m) => ({ default: m.EditalVerticalizadoModal })));
+const StudyMaterialsModal = lazy(() => import('./components/StudyMaterialsModal').then((m) => ({ default: m.StudyMaterialsModal })));
+const GoldenNotebookModal = lazy(() => import('./components/GoldenNotebookModal').then((m) => ({ default: m.GoldenNotebookModal })));
+const PortaoProvaModal = lazy(() => import('./components/PortaoProvaModal').then((m) => ({ default: m.PortaoProvaModal })));
+const PixCheckoutModal = lazy(() => import('./components/PixCheckoutModal').then((m) => ({ default: m.PixCheckoutModal })));
+import { MilitaryPomodoroWidget } from './components/MilitaryPomodoroWidget';
+
+const LazyLoadingFallback = () => (
+  <div style={{
+    position: 'fixed',
+    inset: 0,
+    zIndex: 99990,
+    background: 'rgba(7, 8, 11, 0.86)',
+    backdropFilter: 'blur(8px)',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    color: '#e2c396',
+    fontWeight: 900,
+    fontSize: '0.95rem',
+    letterSpacing: '0.06em'
+  }}>
+    ⚔️ CARREGANDO MÓDULO BASE 35...
+  </div>
+);
 import { getDailyMotivationalQuote, type MotivationalQuote } from './utils/motivationalQuotes';
-import { recordStudentLogin, recordQuizCompletion } from './utils/studentAnalytics';
-import { fetchRegistryFromCloud, isMasterUser, checkActiveSessionValidity } from './utils/authManager';
+import { recordStudentLogin, recordQuizCompletion, recordLiveAnswerToStudentProfile } from './utils/studentAnalytics';
+import {
+  fetchRegistryFromCloud,
+  isMasterUser,
+  checkActiveSessionValidity,
+  hasUserBase35UpdateLocal,
+  checkUserBase35UpdateFromCloud,
+  getLocalBase35UpdateConfig,
+  getUserTrialStatusLocal,
+  computeTrialStatus,
+  type Base35UpdateConfig,
+  type TrialStatusInfo
+} from './utils/authManager';
 import { updateAndCalculateStreak } from './utils/studentStreak';
 import { recordLiveQuestionAnswer, isRondaNoturnaActive } from './utils/competitionManager';
-import { recordMistake, getPendingMistakesCount } from './utils/errorNotebookManager';
-import { Swords, ArrowRight, ShieldCheck, Shield, Calendar, FileText, Smartphone, AlertTriangle, BookOpen, Bell, Trophy, Target, Award, Flame, Gamepad2, BrainCircuit } from 'lucide-react';
+import { recordMistake, getPendingMistakesCount, getDueTodayMistakesCount } from './utils/errorNotebookManager';
+import {
+  getLocalLiveTelemetry,
+  hydrateUserLiveTelemetry,
+  startPlatformSession,
+  endPlatformSession,
+  recordPlatformActivityEvent,
+  recordActivePlatformSeconds,
+  recordLiveQuestionTelemetry,
+  type LiveStudentTelemetry
+} from './utils/platformTracker';
+import { isIronicVoiceEnabled, toggleIronicVoice, speakIronicMotivation, speakStreakPraise } from './utils/ironicVoice';
+import {
+  getUserQuestionHistory,
+  recordQuestionHistoryAnswer,
+  buildWeakPointsBlitz,
+  getWeakestSubjectsForUser
+} from './utils/questionHistoryManager';
+import {
+  getDailyMissions,
+  recordDailyMissionProgress
+} from './utils/dailyMissionsManager';
+import {
+  fetchCommanderOrderFromCloud,
+  getLocalCommanderOrder,
+  isCommanderOrderDismissed,
+  dismissCommanderOrder,
+  savePendingReferralCode,
+  type CommanderOrderBanner
+} from './utils/growthManager';
+import {
+  getCurrentSundayEditionInfo,
+  getAttemptForSundayEdition,
+  syncSundaySimuladoHistoryFromCloud
+} from './utils/sundaySimuladoManager';
+import { Swords, ArrowRight, ShieldCheck, Shield, Calendar, FileText, Smartphone, AlertTriangle, BookOpen, Bell, Trophy, Target, Award, Flame, Gamepad2, BrainCircuit, PenTool, Activity, Headphones, Lock, Sparkles, CheckCircle2, Gift, Gauge, Camera, Users, KeyRound, Megaphone, ExternalLink, X, Zap, CheckSquare, Video, Star, Clock, QrCode } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
 export function App() {
@@ -140,8 +223,64 @@ export function App() {
   // Estado do Jogador carregado EXCLUSIVAMENTE para o usuário logado
   const [stats, setStats] = useState<PlayerStats>(() => loadUserStats(currentUser));
 
-  // Som mudo/desmudo
+  // Som mudo/desmudo e Voz Irônica Motivacional BASE 35
   const [isMuted, setIsMuted] = useState(() => sound.getIsMuted());
+  const [isIronicVoiceOn, setIsIronicVoiceOn] = useState(() => isIronicVoiceEnabled());
+  const [liveTelemetry, setLiveTelemetry] = useState<LiveStudentTelemetry | null>(() =>
+    currentUser ? getLocalLiveTelemetry(currentUser) : null
+  );
+  const consecutiveErrorRef = useRef<number>(0);
+  const consecutiveHitRef = useRef<number>(0);
+
+  // Filtros Inteligentes (#10), Missões Diárias (#11), Ordens do Dia (#5), Desafios por Link (#13) e Novos Modais
+  const [smartFilter, setSmartFilter] = useState<'all' | 'unseen' | 'wrong'>('all');
+  const [historyTick, setHistoryTick] = useState<number>(0);
+  const [blitzQuestionsOverride, setBlitzQuestionsOverride] = useState<QuizQuestion[] | null>(null);
+  const [dailyMissionsTick, setDailyMissionsTick] = useState<number>(0);
+  const [isCutoffModalOpen, setIsCutoffModalOpen] = useState<boolean>(false);
+  const [isStoryCardModalOpen, setIsStoryCardModalOpen] = useState<boolean>(false);
+  const [storyCardCustom, setStoryCardCustom] = useState<{
+    headline?: string;
+    value?: string;
+    label?: string;
+  } | null>(null);
+  const [isReferralModalOpen, setIsReferralModalOpen] = useState<boolean>(false);
+  const [isRedeemKeyModalOpen, setIsRedeemKeyModalOpen] = useState<boolean>(false);
+  const [isEditalModalOpen, setIsEditalModalOpen] = useState<boolean>(false);
+  const [isMaterialsModalOpen, setIsMaterialsModalOpen] = useState<boolean>(false);
+  const [goldenNotebookTab, setGoldenNotebookTab] = useState<'bookmarks' | 'timing' | null>(null);
+  const [isPortaoProvaOpen, setIsPortaoProvaOpen] = useState<boolean>(false);
+  const [pixCheckoutPlan, setPixCheckoutPlan] = useState<'matricula_completa' | 'atualizacao_base35' | 'cronograma_vip' | null>(null);
+  const [commanderOrder, setCommanderOrder] = useState<CommanderOrderBanner>(() => getLocalCommanderOrder());
+  const [orderDismissed, setOrderDismissed] = useState<boolean>(false);
+  const [incomingChallengeCode, setIncomingChallengeCode] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const params = new URLSearchParams(window.location.search);
+    const refParam = params.get('ref');
+    if (refParam) savePendingReferralCode(refParam);
+    const desafio = params.get('desafio');
+    return desafio ? desafio.trim().toUpperCase() : null;
+  });
+
+  // Busca Mural "Ordens do Dia" do Comandante na nuvem e auto-abre Desafio 1x1 se veio de link ?desafio=
+  useEffect(() => {
+    fetchCommanderOrderFromCloud()
+      .then((o) => {
+        setCommanderOrder(o);
+        setOrderDismissed(isCommanderOrderDismissed(o.updatedAt));
+      })
+      .catch(() => {});
+  }, [currentUser]);
+
+  useEffect(() => {
+    if (currentUser && incomingChallengeCode) {
+      setIsPlatoonDuelOpen(true);
+      try {
+        const cleanUrl = `${window.location.origin}${window.location.pathname}`;
+        window.history.replaceState({}, '', cleanUrl);
+      } catch {}
+    }
+  }, [currentUser, incomingChallengeCode]);
 
   // Perguntas, Matches e Flashcards (incluindo Decks customizados do localStorage)
   const [questions, setQuestions] = useState<QuizQuestion[]>(() => {
@@ -195,14 +334,121 @@ export function App() {
   const [isRedacaoOpen, setIsRedacaoOpen] = useState(false);
   const [isRadarOpen, setIsRadarOpen] = useState(false);
   const [isTafOpen, setIsTafOpen] = useState(false);
+  const [isVoiceStudioOpen, setIsVoiceStudioOpen] = useState(false);
   const [isPegadinhasOpen, setIsPegadinhasOpen] = useState(false);
   const [isCertificateOpen, setIsCertificateOpen] = useState(false);
   const [isRetaFinalOpen, setIsRetaFinalOpen] = useState(false);
   const [isPodcastOpen, setIsPodcastOpen] = useState(false);
+  const [isStudyReportOpen, setIsStudyReportOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [pendingMistakesCount, setPendingMistakesCount] = useState<number>(0);
   const [isRondaNoturna, setIsRondaNoturna] = useState<boolean>(() => isRondaNoturnaActive());
   const [sessionKickedReason, setSessionKickedReason] = useState<{ title: string; message: string } | null>(null);
+
+  // Controle de Atualização Paga BASE 35 + Teste Grátis 2 Dias (48h)
+  const [hasBase35Update, setHasBase35Update] = useState<boolean>(() => hasUserBase35UpdateLocal(currentUser));
+  const [base35Config, setBase35Config] = useState<Base35UpdateConfig>(() => getLocalBase35UpdateConfig());
+  const [upgradeModalFeature, setUpgradeModalFeature] = useState<string | null>(null);
+  const [trialStatus, setTrialStatus] = useState<TrialStatusInfo>(() => getUserTrialStatusLocal(currentUser));
+  const [userPhoneNumber, setUserPhoneNumber] = useState<string | undefined>(undefined);
+  const [trialModalFeature, setTrialModalFeature] = useState<string | null>(null);
+  const [sundayHistoryTick, setSundayHistoryTick] = useState<number>(0);
+
+  const isActiveTrial = trialStatus.isTrial && !trialStatus.isExpired;
+
+  // Monitora em tempo real na nuvem se o Comandante Gean liberou a Atualização BASE 35 ou efetivou a matrícula do Teste Grátis
+  useEffect(() => {
+    if (!currentUser) {
+      setHasBase35Update(false);
+      setTrialStatus({ isTrial: false, isExpired: false, remainingMs: 0, remainingLabel: '' });
+      setUserPhoneNumber(undefined);
+      return;
+    }
+    setHasBase35Update(hasUserBase35UpdateLocal(currentUser));
+    setTrialStatus(getUserTrialStatusLocal(currentUser));
+
+    const syncBase35Access = async () => {
+      try {
+        const res = await checkUserBase35UpdateFromCloud(currentUser);
+        setHasBase35Update(res.unlocked);
+        setBase35Config(res.config);
+        setTrialStatus(res.trial);
+        if (res.phoneNumber) setUserPhoneNumber(res.phoneNumber);
+      } catch {}
+    };
+
+    syncBase35Access();
+    syncSundaySimuladoHistoryFromCloud(currentUser)
+      .then(() => setSundayHistoryTick((t) => t + 1))
+      .catch(() => {});
+
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        syncBase35Access();
+      }
+    }, 15000);
+
+    // Atualiza o cronômetro regressivo de 48h a cada 30s para expirar exatamente no horário certo
+    const trialTick = setInterval(() => {
+      setTrialStatus((prev) =>
+        prev.isTrial ? computeTrialStatus({ isTrial: true, trialExpiresAt: prev.expiresAtIso }) : prev
+      );
+    }, 30000);
+
+    const onFocus = () => syncBase35Access();
+    window.addEventListener('focus', onFocus);
+
+    return () => {
+      clearInterval(interval);
+      clearInterval(trialTick);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [currentUser]);
+
+  const requestBase35Upgrade = useCallback((featureLabel: string) => {
+    sound.playError();
+    setUpgradeModalFeature(featureLabel);
+  }, []);
+
+  const requestTrialUpgrade = useCallback((featureLabel: string) => {
+    sound.playError();
+    setTrialModalFeature(featureLabel);
+  }, []);
+
+  const guardTrial = useCallback(
+    (featureLabel: string, action: () => void) => {
+      if (isActiveTrial) {
+        requestTrialUpgrade(featureLabel);
+        return;
+      }
+      action();
+    },
+    [isActiveTrial, requestTrialUpgrade]
+  );
+
+  const handleOpenSundaySimuladoGuarded = useCallback(() => {
+    if (isActiveTrial) {
+      requestTrialUpgrade('Simulado Novo Automático Todo Domingo (60Q + Evolução)');
+      return;
+    }
+    if (!hasBase35Update) {
+      requestBase35Upgrade('Simulado Novo Automático Todo Domingo (60Q + Evolução)');
+      return;
+    }
+    setIsSundaySimuladoOpen(true);
+  }, [isActiveTrial, hasBase35Update, requestTrialUpgrade, requestBase35Upgrade]);
+
+  const handleOpenVoiceStudioGuarded = useCallback(() => {
+    if (isActiveTrial) {
+      requestTrialUpgrade('Estúdio de Voz Real (Gravar / Enviar Áudios)');
+      return;
+    }
+    if (!hasBase35Update) {
+      requestBase35Upgrade('Voz Masculina de Quartel (45 Falas) + Estúdio de Voz Real');
+      return;
+    }
+    setIsVoiceStudioOpen(true);
+  }, [isActiveTrial, hasBase35Update, requestTrialUpgrade, requestBase35Upgrade]);
 
   // Monitora prontuário de erros e status da Ronda Noturna
   useEffect(() => {
@@ -323,11 +569,168 @@ export function App() {
     };
   }, [currentUser]);
 
-  // Registrar login inicial do aluno se já autenticado
+  // Determina a atividade atual do aluno na plataforma (exibida ao vivo no painel do Comandante e no Relatório do Aluno)
+  const currentActivityLabel = useMemo(() => {
+    if (isCommanderScreenOpen) return 'Sala de Comando';
+    if (isStudyReportOpen) return 'Relatório de Estudos & Tempo';
+    if (isCompetitionModalOpen) return 'Competição Semanal';
+    if (isLawBookletOpen) return 'Vade Mecum (Leis Secas)';
+    if (isActionGameOpen) return 'Operação Rua 16-Bit';
+    if (isSundaySimuladoOpen) return 'Simulado Oficial 60Q';
+    if (isMistakeNotebookOpen) return 'Caderno de Erros (SRS)';
+    if (isPlatoonDuelOpen) return 'Duelo 1 vs 1';
+    if (isRedacaoOpen) return 'QG da Redação';
+    if (isRlmGuideOpen) return 'Guia RLM';
+    if (isTafOpen) return 'Simulador TAF';
+    if (isPodcastOpen) return 'Podcast Tático';
+    if (isRadarOpen) return 'Radar de Proficiência';
+    if (isPegadinhasOpen) return 'Laboratório de Pegadinhas';
+    if (isScheduleModalOpen) return 'Cronograma de Estudos';
+    if (activeMode === 'survival') return 'Operação Sobrevivência';
+    if (activeMode === 'quiz') return 'Simulado Livre de Questões';
+    if (activeMode === 'wordsearch') return 'Caça-Palavras Tático';
+    if (activeMode === 'maze') return 'Labirinto Tático';
+    if (activeMode === 'match') return 'Conexão Tática';
+    if (activeMode === 'battle') return 'Desafio da Banca (Boss)';
+    if (activeMode === 'flashcards') return 'Cofre da Lei Seca';
+    return 'Menu Principal';
+  }, [
+    activeMode, isCommanderScreenOpen, isStudyReportOpen, isCompetitionModalOpen, isLawBookletOpen,
+    isActionGameOpen, isSundaySimuladoOpen, isMistakeNotebookOpen, isPlatoonDuelOpen,
+    isRedacaoOpen, isRlmGuideOpen, isTafOpen, isPodcastOpen, isRadarOpen,
+    isPegadinhasOpen, isScheduleModalOpen
+  ]);
+
+  const currentActivityRef = useRef(currentActivityLabel);
+  const telemetryHydratedRef = useRef(false);
+  const lastLoggedActivityRef = useRef<string>('');
+
   useEffect(() => {
-    if (currentUser) {
-      recordStudentLogin(currentUser);
+    currentActivityRef.current = currentActivityLabel;
+    // Registra na linha do tempo do aluno sempre que ele abrir um módulo novo
+    if (
+      currentUser &&
+      telemetryHydratedRef.current &&
+      currentActivityLabel !== 'Menu Principal' &&
+      currentActivityLabel !== lastLoggedActivityRef.current
+    ) {
+      lastLoggedActivityRef.current = currentActivityLabel;
+      const updated = recordPlatformActivityEvent(
+        currentUser,
+        'module_open',
+        `Acessou ${currentActivityLabel}`,
+        undefined,
+        currentActivityLabel
+      );
+      setLiveTelemetry(updated);
     }
+  }, [currentActivityLabel, currentUser]);
+
+  // RASTREADOR DE TEMPO PERMANENTE NA CONTA + LOG DE ENTRADAS/SAÍDAS (SEM RACE CONDITION!)
+  useEffect(() => {
+    if (!currentUser) {
+      telemetryHydratedRef.current = false;
+      setLiveTelemetry(null);
+      return;
+    }
+
+    let cancelled = false;
+    let unsavedSeconds = 0;
+    let secondsSinceCloudSync = 0;
+    telemetryHydratedRef.current = false;
+    lastLoggedActivityRef.current = '';
+
+    recordStudentLogin(currentUser);
+    setLiveTelemetry(getLocalLiveTelemetry(currentUser));
+
+    // 1. PRIMEIRO hidrata da nuvem (para NUNCA zerar ou sobrescrever o tempo acumulado da conta!)
+    //    SOMENTE DEPOIS abre a sessão de entrada e libera a sincronização periódica na nuvem.
+    hydrateUserLiveTelemetry(currentUser)
+      .then(() => {
+        if (cancelled) return;
+        const started = startPlatformSession(currentUser, currentActivityRef.current);
+        telemetryHydratedRef.current = true;
+        setLiveTelemetry(started);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        const started = startPlatformSession(currentUser, currentActivityRef.current);
+        telemetryHydratedRef.current = true;
+        setLiveTelemetry(started);
+      });
+
+    const interval = setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      unsavedSeconds += 1;
+      secondsSinceCloudSync += 1;
+
+      // Atualiza relógio na interface a cada segundo para feedback vivo
+      setLiveTelemetry((prev) => {
+        const base = prev || getLocalLiveTelemetry(currentUser);
+        const nextToday = (base.timeTodaySeconds || 0) + 1;
+        return {
+          ...base,
+          timeTodaySeconds: nextToday,
+          totalTimeSeconds: Math.max((base.totalTimeSeconds || 0) + 1, nextToday),
+          currentActivity: currentActivityRef.current,
+          lastHeartbeatIso: new Date().toISOString()
+        };
+      });
+
+      // Salva no localStorage a cada 5s e sincroniza na nuvem a cada 15s (APENAS após hidratar!)
+      if (unsavedSeconds >= 5) {
+        const canSyncCloud = telemetryHydratedRef.current && secondsSinceCloudSync >= 15;
+        const updated = recordActivePlatformSeconds(
+          currentUser,
+          unsavedSeconds,
+          currentActivityRef.current,
+          canSyncCloud
+        );
+        unsavedSeconds = 0;
+        if (canSyncCloud) secondsSinceCloudSync = 0;
+        setLiveTelemetry(updated);
+      }
+    }, 1000);
+
+    const flushProgress = (keepalive = false, closeSession = false) => {
+      if (!telemetryHydratedRef.current) return;
+      if (unsavedSeconds > 0 || keepalive) {
+        const updated = recordActivePlatformSeconds(
+          currentUser,
+          unsavedSeconds,
+          currentActivityRef.current,
+          true,
+          keepalive
+        );
+        unsavedSeconds = 0;
+        secondsSinceCloudSync = 0;
+        setLiveTelemetry(updated);
+      }
+      if (closeSession) {
+        endPlatformSession(currentUser, 'Fechou a plataforma', keepalive);
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        flushProgress(true, false);
+      } else if (telemetryHydratedRef.current) {
+        recordActivePlatformSeconds(currentUser, 0, currentActivityRef.current, true);
+      }
+    };
+
+    const handlePageHide = () => flushProgress(true, true);
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pagehide', handlePageHide);
+
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pagehide', handlePageHide);
+      flushProgress(false, false);
+    };
   }, [currentUser]);
 
   // Persistir stats EXCLUSIVAMENTE na chave do usuário atual logado
@@ -371,7 +774,7 @@ export function App() {
           particleCount: 120,
           spread: 90,
           origin: { y: 0.35 },
-          colors: ['#d4af37', '#e5c158', '#dc2626', '#ffffff', '#71717a']
+          colors: ['#c9a26b', '#e2c396', '#dc2626', '#ffffff', '#71717a']
         });
       }
 
@@ -383,11 +786,86 @@ export function App() {
     });
   }, []);
 
-  // Elevação de nível e registro em tempo real a cada resposta dada
-  const handleQuestionAnswered = useCallback((isCorrect: boolean, xpGained: number, questionId?: string) => {
-    // 1. TELEMETRIA EM TEMPO REAL: Registra a resposta imediatamente na nuvem KVdb e na competição semanal
+  // Elevação de nível, voz humana motivacional ao errar e registro em tempo real a cada resposta dada
+  const handleQuestionAnswered = useCallback((
+    isCorrect: boolean,
+    xpGained: number,
+    questionId?: string,
+    explicitCategoryId?: string,
+    isTimeout?: boolean
+  ) => {
+    const matchedQ = questionId ? questions.find((q) => q.id === questionId) : undefined;
+    const resolvedCategoryId = explicitCategoryId || matchedQ?.categoryId;
+    const resolvedBloco = matchedQ?.bloco;
+
+    // Controle de erros consecutivos (Voz de Quartel) E acertos consecutivos (Reconhecimento Seco 5x/10x/15x!)
+    if (isCorrect) {
+      consecutiveErrorRef.current = 0;
+      consecutiveHitRef.current += 1;
+      const hits = consecutiveHitRef.current;
+      if (
+        !isSundaySimuladoOpen &&
+        (hasBase35Update || isActiveTrial) &&
+        (hits === 5 || hits === 10 || hits === 15 || (hits >= 20 && hits % 10 === 0))
+      ) {
+        speakStreakPraise({ consecutiveHits: hits, userName: currentUser || undefined });
+      }
+    } else {
+      consecutiveHitRef.current = 0;
+      consecutiveErrorRef.current += 1;
+      // Só fala em modos interativos E se o aluno tiver Atualização BASE 35 OU estiver na degustação de 2 dias
+      if (!isSundaySimuladoOpen && (hasBase35Update || isActiveTrial)) {
+        speakIronicMotivation({
+          userName: currentUser || undefined,
+          consecutiveErrors: consecutiveErrorRef.current,
+          subjectName: matchedQ?.materiaNome,
+          isTimeout: Boolean(isTimeout)
+        });
+      }
+    }
+
+    // 1. TELEMETRIA EM TEMPO REAL + HISTÓRICO INTELIGENTE (#10) + MISSÕES DIÁRIAS (#11)
     if (currentUser) {
+      recordQuestionHistoryAnswer(currentUser, questionId, isCorrect);
+      setHistoryTick((t) => t + 1);
+
+      const missionRes = recordDailyMissionProgress(currentUser, {
+        kind: 'question',
+        isCorrect,
+        categoryId: resolvedCategoryId,
+        minutesToday: Math.floor((liveTelemetry?.timeTodaySeconds || 0) / 60)
+      });
+      setDailyMissionsTick((t) => t + 1);
+      if (missionRes.xpAwarded > 0) {
+        addXp(missionRes.xpAwarded);
+        if (missionRes.allThreeJustCompleted) {
+          confetti({
+            particleCount: 120,
+            spread: 85,
+            origin: { y: 0.4 },
+            colors: ['#22c55e', '#c9a26b', '#e2c396', '#ffffff']
+          });
+          if (hasBase35Update || isActiveTrial) {
+            speakStreakPraise({ consecutiveHits: 15, userName: currentUser });
+          }
+        }
+      }
+
       recordLiveQuestionAnswer(currentUser, isCorrect);
+      const updatedTel = recordLiveQuestionTelemetry(
+        currentUser,
+        isCorrect,
+        resolvedCategoryId,
+        currentActivityRef.current
+      );
+      setLiveTelemetry(updatedTel);
+
+      recordLiveAnswerToStudentProfile(currentUser, isCorrect, xpGained, resolvedCategoryId, {
+        timeTodaySeconds: updatedTel.timeTodaySeconds,
+        totalTimeSeconds: updatedTel.totalTimeSeconds,
+        currentActivity: currentActivityRef.current
+      });
+
       // Registra automaticamente no Caderno de Erros se errar a questão
       if (!isCorrect && questionId) {
         recordMistake(currentUser, questionId);
@@ -406,12 +884,23 @@ export function App() {
           particleCount: 130,
           spread: 90,
           origin: { y: 0.35 },
-          colors: ['#d4af37', '#e5c158', '#dc2626', '#ffffff', '#71717a']
+          colors: ['#c9a26b', '#e2c396', '#c5cad2', '#ffffff', '#946f40']
         });
       }
 
       const nextTotal = prev.totalAnswered + 1;
       const nextCorrect = prev.correctAnswers + (isCorrect ? 1 : 0);
+
+      // Atualiza estatísticas por bloco
+      const nextBloco1 = resolvedBloco === 'bloco_1'
+        ? { answered: (prev.bloco1Stats?.answered || 0) + 1, correct: (prev.bloco1Stats?.correct || 0) + (isCorrect ? 1 : 0) }
+        : prev.bloco1Stats;
+      const nextBloco2 = resolvedBloco === 'bloco_2'
+        ? { answered: (prev.bloco2Stats?.answered || 0) + 1, correct: (prev.bloco2Stats?.correct || 0) + (isCorrect ? 1 : 0) }
+        : prev.bloco2Stats;
+      const nextBloco3 = resolvedBloco === 'bloco_3'
+        ? { answered: (prev.bloco3Stats?.answered || 0) + 1, correct: (prev.bloco3Stats?.correct || 0) + (isCorrect ? 1 : 0) }
+        : prev.bloco3Stats;
 
       // Verificação automática de marcos militares (patentes por volume, XP e vigília)
       const toUnlock: string[] = ['recruit', 'first-win'];
@@ -453,10 +942,13 @@ export function App() {
         level: newLevel,
         totalAnswered: nextTotal,
         correctAnswers: nextCorrect,
+        bloco1Stats: nextBloco1,
+        bloco2Stats: nextBloco2,
+        bloco3Stats: nextBloco3,
         achievements: updatedAch,
       };
     });
-  }, [currentUser]);
+  }, [currentUser, questions, isSundaySimuladoOpen, hasBase35Update, isActiveTrial]);
 
   // Desbloquear Conquista
   const unlockAchievement = (id: string) => {
@@ -503,7 +995,20 @@ export function App() {
 
     // 2. Filtro por Origem do Simulado / Semana
     let matchSim = true;
-    if (selectedSimulado === 'caderno_direitos_humanos') matchSim = item.categoryId === 'humanos_leis' || (item.topicoEdital ? item.topicoEdital.includes('Direitos Humanos') || item.topicoEdital.includes('Pacto') : false);
+    if (selectedSimulado === 'caderno_extra_200_base35') matchSim = item.simuladoOrigem === 'caderno_extra_200_base35' || (item.id ? item.id.startsWith('base35_extra200_') : false);
+    else if (selectedSimulado === 'caderno_200_base35') matchSim = item.simuladoOrigem === 'caderno_200_base35' || (item.id ? item.id.startsWith('base35_200_') : false);
+    else if (selectedSimulado === 'caderno_elite_dificil') matchSim = item.simuladoOrigem === 'caderno_elite_dificil' || (item.id ? item.id.startsWith('elite_') : false);
+    else if (selectedSimulado === 'caderno_edital_aocp_300') matchSim = item.simuladoOrigem === 'caderno_edital_aocp_300';
+    else if (selectedSimulado === 'caderno_600_ineditas_edital') matchSim = item.simuladoOrigem === 'Caderno Oficial Edital AOCP 100 Inéditas';
+    else if (selectedSimulado === 'caderno_100_portugues_aocp') matchSim = item.categoryId === 'portugues' && (item.id ? item.id.startsWith('port_inedita_100') : false);
+    else if (selectedSimulado === 'caderno_100_historia_pe_aocp') matchSim = item.categoryId === 'historia_pe' && (item.id ? item.id.startsWith('hist_pe_inedita_100') : false);
+    else if (selectedSimulado === 'caderno_100_rlm_aocp') matchSim = item.categoryId === 'raciocinio' && (item.id ? item.id.startsWith('rlm_inedita_100') : false);
+    else if (selectedSimulado === 'caderno_100_informatica_aocp') matchSim = item.categoryId === 'informatica' && (item.id ? item.id.startsWith('info_inedita_100') : false);
+    else if (selectedSimulado === 'caderno_100_constitucional_aocp') matchSim = item.categoryId === 'constitucional' && (item.id ? item.id.startsWith('const_inedita_100') : false);
+    else if (selectedSimulado === 'caderno_100_humanos_leis_aocp') matchSim = item.categoryId === 'humanos_leis' && (item.id ? item.id.startsWith('humanos_leis_inedita_100') : false);
+    else if (selectedSimulado === 'caderno_100_leg_extravagante_aocp') matchSim = item.categoryId === 'legislacao_extravagante' && (item.id ? item.id.startsWith('leg_ext_inedita_100') : false);
+    else if (selectedSimulado === 'caderno_100_legislacao_pmpe_aocp') matchSim = item.categoryId === 'legislacao_pmpe' && (item.id ? item.id.startsWith('leg_pmpe_inedita_100') : false);
+    else if (selectedSimulado === 'caderno_direitos_humanos') matchSim = item.categoryId === 'humanos_leis' || (item.topicoEdital ? item.topicoEdital.includes('Direitos Humanos') || item.topicoEdital.includes('Pacto') : false);
     else if (selectedSimulado === 'caderno_leg_extravagante') matchSim = item.categoryId === 'legislacao_extravagante' || (item.simuladoOrigem ? item.simuladoOrigem.includes('Extravagante') : false);
     else if (selectedSimulado === 'caderno_rlm_probabilidade') matchSim = item.categoryId === 'raciocinio' || (item.simuladoOrigem ? item.simuladoOrigem.includes('Probabilidade') : false);
     else if (selectedSimulado === 'caderno_informatica') matchSim = item.categoryId === 'informatica';
@@ -527,14 +1032,106 @@ export function App() {
     return matchCat && matchSim;
   }, [selectedCategory, selectedSimulado, searchQuery]);
 
-  const filteredQuestions = useMemo(() => questions.filter(filterByBlockOrCat), [questions, filterByBlockOrCat]);
+  // Amostra curada de 40 questões (5 por matéria das 8 disciplinas) para o Teste Grátis de 2 Dias ("gostinho de quero mais")
+  const trialSampleQuestions = useMemo(() => {
+    const sample: QuizQuestion[] = [];
+    for (const cat of CATEGORIES) {
+      const catQs = questions.filter((q) => q.categoryId === cat.id).slice(0, 5);
+      sample.push(...catQs);
+    }
+    return sample;
+  }, [questions]);
+
+  // Controle de acesso ao banco:
+  // - Teste 2 Dias Grátis: apenas 40 questões de amostra (5 por matéria)
+  // - Aluno antigo sem atualização BASE 35: acervo anterior (sem os +400 lotes novos)
+  // - Aluno matriculado atualizado / Comandante: 100% do banco (2.926+ questões)
+  const accessibleQuestions = useMemo(() => {
+    if (isActiveTrial) return trialSampleQuestions;
+    if (hasBase35Update) return questions;
+    return questions.filter(
+      (q) =>
+        q.simuladoOrigem !== 'caderno_200_base35' &&
+        q.simuladoOrigem !== 'caderno_extra_200_base35' &&
+        !q.id.startsWith('base35_200_') &&
+        !q.id.startsWith('base35_extra200_')
+    );
+  }, [questions, hasBase35Update, isActiveTrial, trialSampleQuestions]);
+
+  const accessibleFlashcards = useMemo(() => {
+    return isActiveTrial ? flashcards.slice(0, 15) : flashcards;
+  }, [flashcards, isActiveTrial]);
+
+  const questionHistory = useMemo(() => {
+    void historyTick;
+    return getUserQuestionHistory(currentUser);
+  }, [currentUser, historyTick]);
+
+  const baseFilteredQuestions = useMemo(
+    () => accessibleQuestions.filter(filterByBlockOrCat),
+    [accessibleQuestions, filterByBlockOrCat]
+  );
+
+  const unseenQuestionsCount = useMemo(() => {
+    const seen = new Set(questionHistory.answeredIds);
+    return baseFilteredQuestions.filter((q) => !seen.has(q.id)).length;
+  }, [baseFilteredQuestions, questionHistory]);
+
+  const wrongQuestionsCount = useMemo(() => {
+    const wrong = new Set(questionHistory.wrongIds);
+    return baseFilteredQuestions.filter((q) => wrong.has(q.id)).length;
+  }, [baseFilteredQuestions, questionHistory]);
+
+  const filteredQuestions = useMemo(() => {
+    if (smartFilter === 'unseen') {
+      const seen = new Set(questionHistory.answeredIds);
+      return baseFilteredQuestions.filter((q) => !seen.has(q.id));
+    }
+    if (smartFilter === 'wrong') {
+      const wrong = new Set(questionHistory.wrongIds);
+      return baseFilteredQuestions.filter((q) => wrong.has(q.id));
+    }
+    return baseFilteredQuestions;
+  }, [baseFilteredQuestions, smartFilter, questionHistory]);
+
+  const weakSubjectsPreview = useMemo(() => {
+    void historyTick;
+    return getWeakestSubjectsForUser(currentUser)
+      .map((w) => w.label)
+      .join(', ');
+  }, [currentUser, historyTick]);
+
+  const dueTodaySrsCount = useMemo(() => {
+    void historyTick;
+    return currentUser ? getDueTodayMistakesCount(currentUser) : 0;
+  }, [currentUser, historyTick, pendingMistakesCount]);
+
+  const dailyMissionsState = useMemo(() => {
+    void dailyMissionsTick;
+    return getDailyMissions(currentUser, Math.floor((liveTelemetry?.timeTodaySeconds || 0) / 60));
+  }, [currentUser, dailyMissionsTick, liveTelemetry?.timeTodaySeconds]);
+
+  const handleStartWeakPointsBlitz = useCallback(() => {
+    const { questions: blitzQs } = buildWeakPointsBlitz(currentUser, accessibleQuestions, 10);
+    if (blitzQs.length === 0) return;
+    setBlitzQuestionsOverride(blitzQs);
+    setGameSessionNonce((prev) => prev + 1);
+    setActiveMode('quiz');
+  }, [currentUser, accessibleQuestions]);
+
   const filteredMatchPairs = useMemo(() => matchPairs.filter(filterByBlockOrCat), [matchPairs, filterByBlockOrCat]);
-  const filteredFlashcards = useMemo(() => flashcards.filter(filterByBlockOrCat), [flashcards, filterByBlockOrCat]);
+  const filteredFlashcards = useMemo(() => accessibleFlashcards.filter(filterByBlockOrCat), [accessibleFlashcards, filterByBlockOrCat]);
 
   const handleToggleMute = () => {
     const nextMuted = sound.toggleMute();
     setIsMuted(nextMuted);
     if (!nextMuted) sound.playClick();
+  };
+
+  const handleToggleIronicVoice = () => {
+    const nextEnabled = toggleIronicVoice();
+    setIsIronicVoiceOn(nextEnabled);
+    sound.playClick();
   };
 
   // Handlers para adicionar itens customizados
@@ -577,15 +1174,19 @@ export function App() {
     addXp(result.xpEarned);
 
     if (currentUser) {
-      const simLabel = selectedSimulado === 'edital_200'
-        ? 'Caderno Oficial Edital AOCP (100Q)'
-        : selectedSimulado === 'aocp_elite'
-          ? 'Caderno Elite AOCP'
-          : selectedSimulado === 'aocp_especial'
-            ? 'Simulado Especial AOCP'
-            : selectedSimulado !== 'all'
-              ? `Simulado ${selectedSimulado.replace('_', ' ').toUpperCase()}`
-              : 'Simulado Geral PMPE';
+      const simLabel = selectedSimulado === 'caderno_extra_200_base35'
+        ? 'Super Caderno BASE 35 — Lote 2 (+200 Inéditas)'
+        : selectedSimulado === 'caderno_200_base35'
+          ? 'Super Caderno BASE 35 — Lote 1 (200 Inéditas)'
+        : selectedSimulado === 'edital_200'
+          ? 'Caderno Oficial Edital AOCP (100Q)'
+          : selectedSimulado === 'aocp_elite'
+            ? 'Caderno Elite AOCP'
+            : selectedSimulado === 'aocp_especial'
+              ? 'Simulado Especial AOCP'
+              : selectedSimulado !== 'all'
+                ? `Simulado ${selectedSimulado.replace(/_/g, ' ').toUpperCase()}`
+                : 'Simulado Geral PMPE';
 
       recordQuizCompletion(currentUser, {
         simuladoName: simLabel,
@@ -597,6 +1198,15 @@ export function App() {
         timeSpentSeconds: result.timeSpentSeconds,
         averageTimePerQuestion: result.averageTimePerQuestion,
       });
+
+      const accPct = Math.round((result.correctCount / Math.max(1, result.totalCount)) * 100);
+      const updatedFeed = recordPlatformActivityEvent(
+        currentUser,
+        'quiz_finish',
+        `Concluiu ${simLabel}`,
+        `${result.correctCount}/${result.totalCount} acertos (${accPct}%) • +${result.xpEarned} XP`
+      );
+      setLiveTelemetry(updatedFeed);
     }
 
     unlockAchievement('first-win');
@@ -776,6 +1386,9 @@ export function App() {
   };
 
   const handleLogout = () => {
+    if (currentUser && telemetryHydratedRef.current) {
+      endPlatformSession(currentUser, 'Saiu da conta (Logout)', true);
+    }
     localStorage.removeItem('pmpe_auth_user');
     sessionStorage.removeItem('pmpe_auth_user');
     sessionStorage.removeItem('pmpe_promo_ad_shown');
@@ -849,99 +1462,354 @@ export function App() {
             </div>
           </div>
         )}
-        <LoginScreen onLoginSuccess={handleLoginSuccess} />
+        <LoginScreen onLoginSuccess={handleLoginSuccess} incomingChallengeCode={incomingChallengeCode} />
       </>
     );
   }
 
   const hasCustomDecks = questions.some((q) => q.categoryId === 'custom');
 
+  // Se o aluno está no Teste Grátis de 2 Dias e as 48 horas EXPIRARAM -> tela cheia de conversão via WhatsApp!
+  if (currentUser && !isMasterUser(currentUser) && trialStatus.isTrial && trialStatus.isExpired) {
+    const trialAcc = stats.totalAnswered > 0 ? Math.round((stats.correctAnswers / stats.totalAnswered) * 100) : 0;
+    return (
+      <>
+        <TrialGateModal
+          userName={currentUser}
+          phoneNumber={userPhoneNumber}
+          config={base35Config}
+          trial={trialStatus}
+          expired={true}
+          statsSummary={{
+            totalAnswered: stats.totalAnswered,
+            correctAnswers: stats.correctAnswers,
+            accuracy: trialAcc
+          }}
+          onLogout={handleLogout}
+          onOpenRedeemKey={() => setIsRedeemKeyModalOpen(true)}
+          onOpenPixCheckout={() => setPixCheckoutPlan('matricula_completa')}
+          onConvertedToFull={(nextCfg, unlocked) => {
+            setTrialStatus({ isTrial: false, isExpired: false, remainingMs: 0, remainingLabel: '' });
+            setHasBase35Update(unlocked);
+            setBase35Config(nextCfg);
+          }}
+        />
+        {pixCheckoutPlan && (
+          <Suspense fallback={<LazyLoadingFallback />}>
+            <PixCheckoutModal
+              userName={currentUser}
+              initialPlan={pixCheckoutPlan}
+              onClose={() => setPixCheckoutPlan(null)}
+              onPaymentConfirmed={() => {
+                setTrialStatus({ isTrial: false, isExpired: false, remainingMs: 0, remainingLabel: '' });
+                setHasBase35Update(true);
+                setTimeout(() => setPixCheckoutPlan(null), 1200);
+              }}
+            />
+          </Suspense>
+        )}
+        {isRedeemKeyModalOpen && (
+          <Suspense fallback={<LazyLoadingFallback />}>
+            <RedeemKeyModal
+              userName={currentUser}
+              onClose={() => setIsRedeemKeyModalOpen(false)}
+              onUnlocked={(plan) => {
+                setTrialStatus({ isTrial: false, isExpired: false, remainingMs: 0, remainingLabel: '' });
+                if (plan === 'matricula_completa' || plan === 'atualizacao_base35') setHasBase35Update(true);
+                setTimeout(() => setIsRedeemKeyModalOpen(false), 1200);
+              }}
+            />
+          </Suspense>
+        )}
+      </>
+    );
+  }
+
+  // Se o Comandante ativou o "Bloqueio Total da Versão Nova" e o aluno antigo ainda não pagou a atualização BASE 35:
+  if (currentUser && !isMasterUser(currentUser) && !trialStatus.isTrial && !hasBase35Update && base35Config.lockMode === 'full') {
+    return (
+      <>
+        <Base35UpgradeModal
+          userName={currentUser}
+          config={base35Config}
+          fullScreen={true}
+          onLogout={handleLogout}
+          onOpenRedeemKey={() => setIsRedeemKeyModalOpen(true)}
+          onOpenPixCheckout={() => setPixCheckoutPlan('atualizacao_base35')}
+          onUnlocked={(nextCfg) => {
+            setHasBase35Update(true);
+            setBase35Config(nextCfg);
+          }}
+        />
+        {pixCheckoutPlan && (
+          <Suspense fallback={<LazyLoadingFallback />}>
+            <PixCheckoutModal
+              userName={currentUser}
+              initialPlan={pixCheckoutPlan}
+              onClose={() => setPixCheckoutPlan(null)}
+              onPaymentConfirmed={() => {
+                setHasBase35Update(true);
+                setTimeout(() => setPixCheckoutPlan(null), 1200);
+              }}
+            />
+          </Suspense>
+        )}
+        {isRedeemKeyModalOpen && (
+          <Suspense fallback={<LazyLoadingFallback />}>
+            <RedeemKeyModal
+              userName={currentUser}
+              onClose={() => setIsRedeemKeyModalOpen(false)}
+              onUnlocked={() => {
+                setHasBase35Update(true);
+                setTimeout(() => setIsRedeemKeyModalOpen(false), 1200);
+              }}
+            />
+          </Suspense>
+        )}
+      </>
+    );
+  }
+
   // TELA DEDICADA E COMPLETA DE COMANDO GERAL DE ALUNOS (EXCLUSIVO COMANDANTE GEAN)
   if (isCommanderScreenOpen && currentUser && isMasterUser(currentUser)) {
     return (
-      <CommanderDashboardView
-        onBackToApp={() => setIsCommanderScreenOpen(false)}
-        onRefreshPendingCount={checkPendingUsers}
-        onOpenInvestorPitch={() => {
-          setIsCommanderScreenOpen(false);
-          setIsInvestorPitchOpen(true);
-        }}
-      />
+      <Suspense fallback={<LazyLoadingFallback />}>
+        <CommanderDashboardView
+          onBackToApp={() => setIsCommanderScreenOpen(false)}
+          onRefreshPendingCount={checkPendingUsers}
+          onOpenInvestorPitch={() => {
+            setIsCommanderScreenOpen(false);
+            setIsInvestorPitchOpen(true);
+          }}
+        />
+      </Suspense>
     );
   }
 
   // TELA DEDICADA E COMPLETA DE COMPETIÇÃO SEMANAL DO PELOTÃO (PÁGINA INTEIRA)
   if (isCompetitionModalOpen) {
     return (
-      <PelotaoCompetitionView
-        onBackToApp={() => setIsCompetitionModalOpen(false)}
-        currentUser={currentUser || ''}
-      />
+      <Suspense fallback={<LazyLoadingFallback />}>
+        <PelotaoCompetitionView
+          onBackToApp={() => setIsCompetitionModalOpen(false)}
+          currentUser={currentUser || ''}
+        />
+      </Suspense>
     );
   }
 
   // TELA DEDICADA E COMPLETA DO VADE MECUM & CADERNO DE LEIS SECAS (TELA CHEIA)
   if (isLawBookletOpen) {
     return (
-      <MilitaryLawBookletView
-        onBackToApp={() => setIsLawBookletOpen(false)}
-      />
+      <Suspense fallback={<LazyLoadingFallback />}>
+        <MilitaryLawBookletView
+          onBackToApp={() => setIsLawBookletOpen(false)}
+        />
+      </Suspense>
     );
   }
 
   // TELA DEDICADA E COMPLETA DO JOGO DE AÇÃO POLICIAL 16-BIT (ESTILO THE SHADOW SNES)
   if (isActionGameOpen) {
     return (
-      <SnesPoliceActionGame
-        onBackToApp={() => setIsActionGameOpen(false)}
-      />
+      <Suspense fallback={<LazyLoadingFallback />}>
+        <SnesPoliceActionGame
+          onBackToApp={() => setIsActionGameOpen(false)}
+        />
+      </Suspense>
     );
   }
 
   return (
+    <Suspense fallback={<LazyLoadingFallback />}>
     <div className="app-container">
       {/* Top HUD Header */}
       <Header
         stats={stats}
         isMuted={isMuted}
         onToggleMute={handleToggleMute}
+        isIronicVoiceOn={isIronicVoiceOn}
+        onToggleIronicVoice={handleToggleIronicVoice}
+        timeTodaySeconds={liveTelemetry?.timeTodaySeconds || 0}
+        totalTimeSeconds={Math.max(liveTelemetry?.totalTimeSeconds || 0, liveTelemetry?.timeTodaySeconds || 0)}
+        onOpenStudyReport={() => setIsStudyReportOpen(true)}
         onOpenAchievements={() => setIsAchievementsOpen(true)}
-        onOpenDeckCreator={() => setIsDeckCreatorOpen(true)}
+        onOpenDeckCreator={() => guardTrial('Estúdio de Criação de Questões', () => setIsDeckCreatorOpen(true))}
         onResetToHome={() => {
           setActiveMode(null);
           setSummaryData(null);
         }}
         userName={currentUser}
         onLogout={handleLogout}
-        onOpenAnalytics={() => setIsAnalyticsModalOpen(true)}
+        onOpenAnalytics={() => guardTrial('Estatísticas e Ranking do Pelotão', () => setIsAnalyticsModalOpen(true))}
+        onOpenDuel={() => guardTrial('Duelo 1 vs 1 do Pelotão', () => setIsPlatoonDuelOpen(true))}
         onOpenMotivation={() => setIsMotivationModalOpen(true)}
         onOpenCommanderAccess={() => setIsCommanderScreenOpen(true)}
         pendingUsersCount={pendingUsersCount}
-        onOpenSchedule={() => setIsScheduleModalOpen(true)}
-        onOpenPdfExport={() => setIsPdfModalOpen(true)}
-        onOpenLawBooklet={() => setIsLawBookletOpen(true)}
+        onOpenSchedule={() => guardTrial('Cronograma Inteligente de Estudos', () => setIsScheduleModalOpen(true))}
+        onOpenPdfExport={() => guardTrial('Baixar Caderno em PDF p/ Imprimir', () => setIsPdfModalOpen(true))}
+        onOpenLawBooklet={() => guardTrial('Caderno de Leis Secas (Vade Mecum)', () => setIsLawBookletOpen(true))}
         onOpenOrders={() => setIsOrderRequestsOpen(true)}
-        onOpenCompetition={() => setIsCompetitionModalOpen(true)}
-        onOpenMistakes={() => setIsMistakeNotebookOpen(true)}
+        onOpenMistakes={() => guardTrial('Caderno de Erros Inteligente', () => setIsMistakeNotebookOpen(true))}
         mistakesCount={pendingMistakesCount}
-        onOpenSundaySimulado={() => setIsSundaySimuladoOpen(true)}
-        isRondaNoturnaActive={isRondaNoturna}
-        onOpenActionGame={() => setIsActionGameOpen(true)}
-        onOpenInvestorPitch={() => setIsInvestorPitchOpen(true)}
+        onOpenSundaySimulado={handleOpenSundaySimuladoGuarded}
+        onOpenActionGame={() => guardTrial('Operação Rua 16-Bit', () => setIsActionGameOpen(true))}
+        onOpenInvestorPitch={isMasterUser(currentUser) ? () => setIsInvestorPitchOpen(true) : undefined}
         onOpenRlmGuide={() => setIsRlmGuideOpen(true)}
-        onOpenRedacao={() => setIsRedacaoOpen(true)}
-        onOpenRadar={() => setIsRadarOpen(true)}
+        onOpenRedacao={() => guardTrial('QG da Redação PMPE + Corretor por Foto', () => setIsRedacaoOpen(true))}
+        onOpenRadar={() => guardTrial('Raio-X Radar de Proficiência', () => setIsRadarOpen(true))}
         onOpenFlashcards={() => setActiveMode('flashcards')}
         onOpenTaf={() => setIsTafOpen(true)}
-        onOpenPegadinhas={() => setIsPegadinhasOpen(true)}
-        onOpenCertificate={() => setIsCertificateOpen(true)}
-        onOpenRetaFinal={() => setIsRetaFinalOpen(true)}
-        onOpenPodcast={() => setIsPodcastOpen(true)}
+        onOpenPegadinhas={() => guardTrial('Pegadinhas Mortais da AOCP', () => setIsPegadinhasOpen(true))}
+        onOpenCertificate={() => guardTrial('Certificado Militar Oficial', () => setIsCertificateOpen(true))}
+        onOpenRetaFinal={() => guardTrial('Operação Reta Final (15 Dias)', () => setIsRetaFinalOpen(true))}
+        onOpenPodcast={() => guardTrial('Podcast Tático PMPE (8 Aulas Áudio)', () => setIsPodcastOpen(true))}
+        onOpenVoiceStudio={handleOpenVoiceStudioGuarded}
+        hasBase35Update={hasBase35Update || isActiveTrial}
+        onRequestUpgrade={isActiveTrial ? requestTrialUpgrade : requestBase35Upgrade}
       />
 
       {/* Roteamento de Telas */}
       {activeMode === null && (
         <>
+          {/* #3 GUIA INTELIGENTE DE INSTALAÇÃO APP BASE 35 (ANDROID 1-TOQUE + IPHONE SAFARI) */}
+          <InstallPwaBanner />
+
+          {/* #5 MURAL GLOBAL: ORDENS DO DIA DO COMANDANTE (SINCRONIZADO EM TEMPO REAL) */}
+          {commanderOrder.enabled && commanderOrder.message.trim() && !orderDismissed && (() => {
+            const pColor = commanderOrder.priority === 'urgente' ? '#ef4444' : commanderOrder.priority === 'alerta' ? '#f59e0b' : '#c9a26b';
+            return (
+              <div
+                style={{
+                  padding: '0.9rem 1.15rem',
+                  borderRadius: '14px',
+                  background: `linear-gradient(135deg, ${pColor}20 0%, rgba(12, 13, 18, 0.98) 100%)`,
+                  border: `1.5px solid ${pColor}88`,
+                  boxShadow: `0 8px 26px rgba(0, 0, 0, 0.55)`,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: '0.75rem',
+                  marginBottom: '1rem'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '0.75rem', flex: 1, minWidth: '240px' }}>
+                  <div style={{
+                    width: '38px',
+                    height: '38px',
+                    borderRadius: '10px',
+                    background: `${pColor}28`,
+                    border: `1px solid ${pColor}`,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0
+                  }}>
+                    <Megaphone size={19} color={pColor} />
+                  </div>
+                  <div>
+                    <div style={{ fontSize: '0.76rem', fontWeight: 900, color: pColor, letterSpacing: '0.06em', textTransform: 'uppercase' }}>
+                      📢 {commanderOrder.title || 'ORDEM DO DIA • COMANDANTE GEAN'}
+                    </div>
+                    <div style={{ fontSize: '0.86rem', color: '#f8fafc', marginTop: '0.18rem', lineHeight: 1.45, fontWeight: 600 }}>
+                      {commanderOrder.message}
+                    </div>
+                  </div>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  {commanderOrder.linkUrl && (
+                    <a
+                      href={commanderOrder.linkUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={() => sound.playClick()}
+                      style={{
+                        padding: '0.48rem 0.9rem',
+                        borderRadius: '9px',
+                        background: pColor,
+                        color: '#090a0d',
+                        fontWeight: 900,
+                        fontSize: '0.78rem',
+                        textDecoration: 'none',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.3rem'
+                      }}
+                    >
+                      <span>{commanderOrder.linkLabel || 'Acessar Agora'}</span>
+                      <ExternalLink size={13} />
+                    </a>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      sound.playClick();
+                      dismissCommanderOrder(commanderOrder.updatedAt);
+                      setOrderDismissed(true);
+                    }}
+                    title="Dispensar Ordem do Dia"
+                    style={{
+                      padding: '0.4rem',
+                      borderRadius: '8px',
+                      background: 'rgba(255,255,255,0.06)',
+                      border: '1px solid rgba(255,255,255,0.14)',
+                      color: '#cbd5e1',
+                      cursor: 'pointer'
+                    }}
+                  >
+                    <X size={15} />
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* #6 REVISÃO ESPAÇADA AUTOMÁTICA (SRS 24h -> 7d -> 30d): FILA DE HOJE */}
+          {!isActiveTrial && dueTodaySrsCount > 0 && (
+            <div
+              onClick={() => {
+                sound.playClick();
+                setIsMistakeNotebookOpen(true);
+              }}
+              style={{
+                cursor: 'pointer',
+                padding: '0.82rem 1.15rem',
+                borderRadius: '14px',
+                background: 'linear-gradient(135deg, rgba(220, 38, 38, 0.18) 0%, rgba(14, 15, 22, 0.98) 100%)',
+                border: '1.5px solid rgba(239, 68, 68, 0.55)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: '0.65rem',
+                marginBottom: '1rem'
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem' }}>
+                <Zap size={20} color="#fbbf24" />
+                <div>
+                  <div style={{ fontSize: '0.88rem', fontWeight: 900, color: '#ffffff' }}>
+                    🧠 Revisão Espaçada de Hoje (24h → 7d → 30d): <span style={{ color: '#fca5a5' }}>{dueTodaySrsCount} {dueTodaySrsCount === 1 ? 'questão vencida' : 'questões vencidas'}</span>
+                  </div>
+                  <div style={{ fontSize: '0.74rem', color: '#d4d4d8' }}>
+                    Revisar exatamente hoje impede que seu cérebro esqueça os erros antes da prova da PMPE!
+                  </div>
+                </div>
+              </div>
+              <span style={{
+                padding: '0.45rem 0.9rem',
+                borderRadius: '9px',
+                background: '#dc2626',
+                color: '#ffffff',
+                fontWeight: 900,
+                fontSize: '0.76rem'
+              }}>
+                Revisar Fila de Hoje ➔
+              </span>
+            </div>
+          )}
+
           {/* BANNER DE ACESSO DIRETO À TELA DE COMANDO (EXCLUSIVO GEAN - PADRÃO BOPE) */}
           {isMasterUser(currentUser) && (
             <div 
@@ -953,8 +1821,8 @@ export function App() {
                 cursor: 'pointer',
                 padding: '0.95rem 1.35rem',
                 borderRadius: '14px',
-                background: 'linear-gradient(135deg, #101217 0%, #151720 100%)',
-                border: '1.5px solid rgba(212, 175, 55, 0.45)',
+                background: 'linear-gradient(135deg, #111216 0%, #18191f 100%)',
+                border: '1.5px solid rgba(201, 162, 107, 0.45)',
                 boxShadow: '0 8px 24px rgba(0, 0, 0, 0.6)',
                 display: 'flex',
                 alignItems: 'center',
@@ -966,7 +1834,7 @@ export function App() {
               }}
               onMouseEnter={(e) => {
                 e.currentTarget.style.transform = 'translateY(-2px)';
-                e.currentTarget.style.boxShadow = '0 8px 28px rgba(0, 0, 0, 0.8), 0 0 20px rgba(212, 175, 55, 0.2)';
+                e.currentTarget.style.boxShadow = '0 8px 28px rgba(0, 0, 0, 0.8), 0 0 20px rgba(201, 162, 107, 0.2)';
               }}
               onMouseLeave={(e) => {
                 e.currentTarget.style.transform = 'translateY(0)';
@@ -979,20 +1847,20 @@ export function App() {
                   height: '42px',
                   borderRadius: '12px',
                   background: 'linear-gradient(135deg, #1f232c, #13151b)',
-                  border: '1px solid rgba(212, 175, 55, 0.4)',
+                  border: '1px solid rgba(201, 162, 107, 0.4)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   boxShadow: '0 0 15px rgba(0, 0, 0, 0.5)'
                 }}>
-                  <Shield color="#d4af37" size={22} />
+                  <Shield color="#c9a26b" size={22} />
                 </div>
                 <div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                     <span style={{ fontSize: '1.05rem', fontWeight: 900, color: '#ffffff' }}>
                       Sala de Comando Geral & Gestão de Alunos
                     </span>
-                    <span style={{ fontSize: '0.68rem', padding: '0.15rem 0.5rem', borderRadius: '4px', background: 'rgba(212, 175, 55, 0.15)', color: '#d4af37', border: '1px solid rgba(212, 175, 55, 0.35)', fontWeight: 900 }}>
+                    <span style={{ fontSize: '0.68rem', padding: '0.15rem 0.5rem', borderRadius: '4px', background: 'rgba(201, 162, 107, 0.15)', color: '#c9a26b', border: '1px solid rgba(201, 162, 107, 0.35)', fontWeight: 900 }}>
                       COMANDANTE GEAN
                     </span>
                   </div>
@@ -1008,7 +1876,7 @@ export function App() {
                   padding: '0.5rem 1.15rem',
                   fontSize: '0.84rem',
                   borderRadius: '10px',
-                  background: 'linear-gradient(135deg, #c59b27, #967117)',
+                  background: 'linear-gradient(135deg, #b88e58, #7c5c34)',
                   border: 'none',
                   color: '#07080a',
                   fontWeight: 900,
@@ -1021,166 +1889,317 @@ export function App() {
             </div>
           )}
 
-          {/* BANNER OFICIAL: COMPETIÇÃO SEMANAL DO PELOTÃO (PADRÃO BOPE) */}
-          <div 
-            onClick={() => {
-              sound.playLevelUp();
-              setIsCompetitionModalOpen(true);
-            }}
-            style={{
-              cursor: 'pointer',
-              padding: '1rem 1.4rem',
-              borderRadius: '14px',
-              background: 'linear-gradient(135deg, #101217 0%, #151720 100%)',
-              border: '1.5px solid rgba(212, 175, 55, 0.45)',
-              boxShadow: '0 8px 24px rgba(0, 0, 0, 0.6)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              flexWrap: 'wrap',
-              gap: '1rem',
-              marginBottom: '1.25rem',
-              transition: 'transform 0.2s ease, box-shadow 0.2s ease'
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.transform = 'translateY(-2px)';
-              e.currentTarget.style.boxShadow = '0 8px 28px rgba(0, 0, 0, 0.8), 0 0 20px rgba(212, 175, 55, 0.2)';
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.transform = 'translateY(0)';
-              e.currentTarget.style.boxShadow = '0 8px 24px rgba(0, 0, 0, 0.6)';
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
-              <div style={{
-                width: '46px',
-                height: '46px',
-                borderRadius: '12px',
-                background: 'linear-gradient(135deg, #1f232c, #13151b)',
-                border: '1px solid rgba(212, 175, 55, 0.4)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                boxShadow: '0 0 15px rgba(0, 0, 0, 0.5)',
-                color: '#d4af37'
-              }}>
-                <Trophy size={24} />
-              </div>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: '1.08rem', fontWeight: 900, color: '#ffffff' }}>
-                    🏆 Competição Semanal do Pelotão PMPE 2026
-                  </span>
-                  <span style={{ fontSize: '0.68rem', padding: '0.15rem 0.55rem', borderRadius: '4px', background: 'rgba(212, 175, 55, 0.15)', border: '1px solid rgba(212, 175, 55, 0.35)', color: '#d4af37', fontWeight: 900 }}>
-                    DISPUTA OFICIAL
-                  </span>
-                </div>
-                <div style={{ fontSize: '0.82rem', color: '#a1a1aa', marginTop: '0.2rem' }}>
-                  Premiação Oficial estipulada pelo Comandante Gean para o 1º Colocado no fechamento de Sábado!
-                </div>
-              </div>
-            </div>
-
-            <button 
-              className="btn-primary" 
-              style={{
-                padding: '0.55rem 1.25rem',
-                fontSize: '0.86rem',
-                borderRadius: '10px',
-                background: 'linear-gradient(135deg, #c59b27, #967117)',
-                border: 'none',
-                color: '#07080a',
-                fontWeight: 900,
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.45rem',
-                boxShadow: '0 2px 10px rgba(0, 0, 0, 0.5)'
-              }}
-            >
-              <span>Ver Ranking & Premiação</span>
-              <ArrowRight size={16} />
-            </button>
-          </div>
-
-          {/* BANNER DINÂMICO: RONDA NOTURNA (PADRÃO TÁTICO BOPE) */}
-          {isRondaNoturna && (
+          {/* BANNER DE DEGUSTAÇÃO ATIVA: TESTE GRÁTIS DE 2 DIAS (CRONÔMETRO AO VIVO + CONVERSÃO WHATSAPP) */}
+          {isActiveTrial && (
             <div
-              onClick={() => {
-                sound.playClick();
-                setIsCompetitionModalOpen(true);
-              }}
+              onClick={() => requestTrialUpgrade('Desbloqueio Total da Plataforma BASE 35')}
               style={{
                 cursor: 'pointer',
-                padding: '0.95rem 1.35rem',
-                borderRadius: '14px',
-                background: 'linear-gradient(135deg, #150a0a 0%, #0d0808 100%)',
-                border: '1.5px solid rgba(220, 38, 38, 0.55)',
-                boxShadow: '0 8px 24px rgba(0, 0, 0, 0.6), 0 0 20px rgba(220, 38, 38, 0.2)',
+                padding: '1rem 1.3rem',
+                borderRadius: '15px',
+                background: 'linear-gradient(135deg, rgba(14, 34, 24, 0.98) 0%, rgba(12, 16, 20, 0.99) 100%)',
+                border: '1.5px solid rgba(34, 197, 94, 0.65)',
+                boxShadow: '0 10px 28px rgba(0, 0, 0, 0.55), 0 0 22px rgba(34, 197, 94, 0.16)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 flexWrap: 'wrap',
-                gap: '1rem',
-                marginBottom: '1rem',
-                animation: 'pulse 2s infinite'
+                gap: '0.9rem',
+                marginBottom: '1rem'
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', flex: 1, minWidth: '250px' }}>
                 <div
                   style={{
-                    width: '42px',
-                    height: '42px',
+                    width: '44px',
+                    height: '44px',
                     borderRadius: '12px',
-                    background: '#1f0d0d',
-                    border: '1px solid rgba(220, 38, 38, 0.5)',
+                    background: 'linear-gradient(135deg, #22c55e, #15803d)',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    fontSize: '1.4rem',
-                    flexShrink: 0
+                    flexShrink: 0,
+                    color: '#ffffff',
+                    boxShadow: '0 0 16px rgba(34, 197, 94, 0.4)'
                   }}
                 >
-                  🚨
+                  <Gift size={22} />
                 </div>
                 <div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                    <span style={{ fontSize: '1rem', fontWeight: 900, color: '#ffffff' }}>
-                      RONDA NOTURNA OPERACIONAL EM ANDAMENTO
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: '0.98rem', fontWeight: 900, color: '#ffffff' }}>
+                      🎁 TESTE GRÁTIS DE 2 DIAS ATIVO (MODO DEGUSTAÇÃO)
                     </span>
-                    <span style={{ fontSize: '0.7rem', padding: '0.15rem 0.55rem', borderRadius: '6px', background: '#dc2626', color: '#ffffff', fontWeight: 900 }}>
-                      2X PONTOS ATIVOS
+                    <span style={{ fontSize: '0.68rem', padding: '0.15rem 0.55rem', borderRadius: '999px', background: 'rgba(201, 162, 107, 0.22)', border: '1px solid rgba(201, 162, 107, 0.55)', color: '#e2c396', fontWeight: 900 }}>
+                      ⏳ RESTAM {trialStatus.remainingLabel.toUpperCase()}
                     </span>
                   </div>
-                  <div style={{ fontSize: '0.8rem', color: '#fca5a5', marginTop: '0.15rem' }}>
-                    De 21:00 às 23:59, todas as questões certas contam o DOBRO de pontos na competição semanal!
+                  <div style={{ fontSize: '0.78rem', color: '#dcfce7', marginTop: '0.18rem', lineHeight: 1.4 }}>
+                    Liberado na amostra: <strong>40 questões comentadas</strong> (5 de cada matéria), <strong>Voz Masculina de Quartel</strong>, <strong>15 Flashcards</strong>, <strong>Guia RLM</strong> e <strong>Simulador TAF</strong>. Garanta sua matrícula para destravar as <strong>{questions.length.toLocaleString('pt-BR')} questões</strong> e todos os módulos!
                   </div>
                 </div>
               </div>
-
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', color: '#fca5a5', fontWeight: 900, fontSize: '0.84rem' }}>
-                <span>Ver Placar ao Vivo</span>
-                <ArrowRight size={15} />
-              </div>
+              <button
+                type="button"
+                style={{
+                  padding: '0.62rem 1.15rem',
+                  borderRadius: '11px',
+                  background: 'linear-gradient(135deg, #22c55e, #15803d)',
+                  border: '1px solid #4ade80',
+                  color: '#ffffff',
+                  fontWeight: 900,
+                  fontSize: '0.84rem',
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.45rem',
+                  boxShadow: '0 4px 16px rgba(34, 197, 94, 0.35)'
+                }}
+              >
+                <Sparkles size={16} />
+                <span>Liberar Plataforma Completa ➔</span>
+              </button>
             </div>
           )}
 
-          {/* PAINEL TÁTICO DE COMANDO & TELEMETRIA AOCP PMPE 2026 */}
+          {/* BANNER DE ATUALIZAÇÃO PAGA BASE 35 (APARECE APENAS PARA ALUNOS ANTIGOS SEM ATUALIZAÇÃO) */}
+          {!isActiveTrial && !hasBase35Update && !isMasterUser(currentUser) && (
+            <div
+              onClick={() => requestBase35Upgrade('Pacote Completo da Atualização BASE 35 (2026)')}
+              style={{
+                cursor: 'pointer',
+                padding: '1rem 1.3rem',
+                borderRadius: '15px',
+                background: 'linear-gradient(135deg, rgba(28, 22, 14, 0.98) 0%, rgba(15, 16, 22, 0.99) 100%)',
+                border: '1.5px solid rgba(201, 162, 107, 0.65)',
+                boxShadow: '0 10px 28px rgba(0, 0, 0, 0.6), 0 0 22px rgba(201, 162, 107, 0.16)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: '0.9rem',
+                marginBottom: '1rem'
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem', flex: 1, minWidth: '250px' }}>
+                <div
+                  style={{
+                    width: '44px',
+                    height: '44px',
+                    borderRadius: '12px',
+                    background: 'linear-gradient(135deg, #c9a26b, #8a6539)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                    color: '#07080a',
+                    boxShadow: '0 0 16px rgba(201, 162, 107, 0.4)'
+                  }}
+                >
+                  <Lock size={22} />
+                </div>
+                <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: '0.98rem', fontWeight: 900, color: '#ffffff' }}>
+                      NOVA ATUALIZAÇÃO BASE 35 DISPONÍVEL
+                    </span>
+                    <span style={{ fontSize: '0.66rem', padding: '0.14rem 0.5rem', borderRadius: '999px', background: 'rgba(34, 197, 94, 0.2)', border: '1px solid rgba(34, 197, 94, 0.5)', color: '#86efac', fontWeight: 900 }}>
+                      {base35Config.updatePriceLabel ? `UPGRADE • ${base35Config.updatePriceLabel}` : 'LIBERAÇÃO VIA WHATSAPP'}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: '0.78rem', color: '#d4d4d8', marginTop: '0.18rem', lineHeight: 1.4 }}>
+                    Sua conta está na versão anterior. Ative a atualização com o Comandante Gean para liberar <strong>+400 questões inéditas</strong>, <strong>Simulado Novo Automático todo Domingo</strong>, <strong>Corretor de Redação por Foto</strong> e <strong>Voz Masculina de Quartel (74 falas)</strong>.
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                style={{
+                  padding: '0.62rem 1.15rem',
+                  borderRadius: '11px',
+                  background: 'linear-gradient(135deg, #22c55e, #15803d)',
+                  border: '1px solid #4ade80',
+                  color: '#ffffff',
+                  fontWeight: 900,
+                  fontSize: '0.84rem',
+                  cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.45rem',
+                  boxShadow: '0 4px 16px rgba(34, 197, 94, 0.35)'
+                }}
+              >
+                <Sparkles size={16} />
+                <span>Quero Atualizar no WhatsApp ➔</span>
+              </button>
+            </div>
+          )}
+
+          {/* AVISO INTERATIVO DO SIMULADO AUTOMÁTICO DE DOMINGO (PARA ALUNOS ATUALIZADOS) */}
+          {hasBase35Update && (() => {
+            void sundayHistoryTick;
+            const sundayInfo = getCurrentSundayEditionInfo();
+            const currentAttempt = getAttemptForSundayEdition(currentUser || '', sundayInfo.editionId);
+            if (!sundayInfo.isSundayToday && !currentAttempt) return null;
+            return (
+              <div
+                onClick={() => {
+                  sound.playClick();
+                  handleOpenSundaySimuladoGuarded();
+                }}
+                style={{
+                  cursor: 'pointer',
+                  padding: '0.9rem 1.25rem',
+                  borderRadius: '14px',
+                  background: currentAttempt
+                    ? 'linear-gradient(135deg, rgba(14, 30, 22, 0.96), rgba(10, 14, 18, 0.98))'
+                    : 'linear-gradient(135deg, rgba(42, 13, 15, 0.96), rgba(16, 12, 16, 0.98))',
+                  border: currentAttempt
+                    ? '1.5px solid rgba(34, 197, 94, 0.5)'
+                    : '1.5px solid rgba(239, 68, 68, 0.65)',
+                  boxShadow: currentAttempt
+                    ? '0 8px 22px rgba(0,0,0,0.45)'
+                    : '0 8px 26px rgba(220, 38, 38, 0.22)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: '0.85rem',
+                  marginBottom: '1rem'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flex: 1, minWidth: '240px' }}>
+                  <div
+                    style={{
+                      width: '40px',
+                      height: '40px',
+                      borderRadius: '11px',
+                      background: currentAttempt ? 'rgba(34, 197, 94, 0.2)' : 'rgba(239, 68, 68, 0.22)',
+                      border: currentAttempt ? '1px solid #22c55e' : '1px solid #ef4444',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0
+                    }}
+                  >
+                    {currentAttempt ? <CheckCircle2 size={20} color="#4ade80" /> : <Calendar size={20} color="#f87171" />}
+                  </div>
+                  <div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: '0.92rem', fontWeight: 900, color: '#ffffff' }}>
+                        {currentAttempt
+                          ? `✅ Simulado de Domingo #${sundayInfo.editionNumber} Concluído: ${currentAttempt.correctCount}/${currentAttempt.totalCount} (${currentAttempt.percentage}%)`
+                          : `🔴 NOVO SIMULADO DE DOMINGO #${sundayInfo.editionNumber} LIBERADO HOJE!`}
+                      </span>
+                      <span style={{ fontSize: '0.66rem', padding: '0.12rem 0.48rem', borderRadius: '6px', background: 'rgba(201, 162, 107, 0.18)', color: '#e2c396', fontWeight: 900 }}>
+                        Próximo automático em {sundayInfo.countdownLabel}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: '0.76rem', color: '#cbd5e1', marginTop: '0.15rem' }}>
+                      {currentAttempt
+                        ? `B1: ${currentAttempt.bloco1Correct}/20 • B2: ${currentAttempt.bloco2Correct}/20 • B3: ${currentAttempt.bloco3Correct}/20 — Clique para ver sua evolução, revisar erros ou gerar um simulado extra de 60Q.`
+                        : 'A plataforma criou automaticamente 60 questões inéditas (3 Blocos AOCP) hoje às 00:00 com auto-save, diagnóstico e retreino de erros!'}
+                    </div>
+                  </div>
+                </div>
+                <span
+                  style={{
+                    padding: '0.52rem 1rem',
+                    borderRadius: '10px',
+                    background: currentAttempt
+                      ? 'linear-gradient(135deg, #c9a26b, #8a6539)'
+                      : 'linear-gradient(135deg, #ef4444, #b91c1c)',
+                    color: currentAttempt ? '#07080a' : '#ffffff',
+                    fontWeight: 900,
+                    fontSize: '0.8rem'
+                  }}
+                >
+                  {currentAttempt ? 'Ver Evolução & Revisar ➔' : 'Fazer Simulado Agora ➔'}
+                </span>
+              </div>
+            );
+          })()}
+
+          {/* PAINEL TÁTICO DE COMANDO, ESTATÍSTICAS EM TEMPO REAL & TEMPO NA PLATAFORMA */}
           <TacticalCommandDashboard
             userName={currentUser || ''}
             stats={stats}
+            liveTelemetry={liveTelemetry}
             pendingMistakesCount={pendingMistakesCount}
-            onOpenSimulado={() => setIsSundaySimuladoOpen(true)}
-            onOpenMistakes={() => setIsMistakeNotebookOpen(true)}
-            onOpenRadar={() => setIsRadarOpen(true)}
-            onOpenPdf={() => setIsPdfModalOpen(true)}
-            onOpenSchedule={() => setIsScheduleModalOpen(true)}
+            onOpenSimulado={handleOpenSundaySimuladoGuarded}
+            onOpenMistakes={() => guardTrial('Caderno de Erros Inteligente', () => setIsMistakeNotebookOpen(true))}
+            onOpenRadar={() => guardTrial('Raio-X Radar de Proficiência', () => setIsRadarOpen(true))}
+            onOpenPdf={() => guardTrial('Baixar Caderno em PDF', () => setIsPdfModalOpen(true))}
+            onOpenSchedule={() => guardTrial('Cronograma de Estudos', () => setIsScheduleModalOpen(true))}
             onOpenTaf={() => setIsTafOpen(true)}
-            onOpenPegadinhas={() => setIsPegadinhasOpen(true)}
-            onOpenLawBooklet={() => setIsLawBookletOpen(true)}
-            onOpenRedacao={() => setIsRedacaoOpen(true)}
+            onOpenPegadinhas={() => guardTrial('Pegadinhas da AOCP', () => setIsPegadinhasOpen(true))}
+            onOpenLawBooklet={() => guardTrial('Caderno de Leis Secas (Vade Mecum)', () => setIsLawBookletOpen(true))}
+            onOpenRedacao={() => guardTrial('QG da Redação PMPE + Corretor por Foto', () => setIsRedacaoOpen(true))}
+            onOpenAnalytics={() => guardTrial('Estatísticas do Pelotão', () => setIsAnalyticsModalOpen(true))}
+            onOpenStudyReport={() => setIsStudyReportOpen(true)}
           />
 
-          {/* CABEÇALHO ORGANIZADO: CENTRAL OPERACIONAL DO SOLDADO */}
+          {/* #11 MISSÕES DIÁRIAS DO SARGENTO (3 ORDENS COM BÔNUS +250 XP) */}
+          <DailyMissionsPanel
+            state={dailyMissionsState}
+            onActionMission={(mission) => {
+              if (mission.type === 'review_or_traps') {
+                guardTrial('Pegadinhas de Lei Seca / Caderno de Erros', () => {
+                  if (pendingMistakesCount > 0) setIsMistakeNotebookOpen(true);
+                  else setIsPegadinhasOpen(true);
+                });
+                return;
+              }
+              if (mission.type === 'correct_subject' && mission.categoryId) {
+                setSelectedCategory(mission.categoryId);
+                setSelectedSimulado('all');
+                setSmartFilter('all');
+                setBlitzQuestionsOverride(null);
+                setGameSessionNonce((p) => p + 1);
+                setActiveMode('quiz');
+                return;
+              }
+              setBlitzQuestionsOverride(null);
+              setGameSessionNonce((p) => p + 1);
+              setActiveMode('survival');
+            }}
+          />
+
+          {/* BANCO DE QUESTÕES ORGANIZADO + FILTROS INTELIGENTES (#10) + BATERIA RELÂMPAGO */}
+          <CategorySelector
+            categories={CATEGORIES}
+            selectedCategoryId={selectedCategory}
+            onSelectCategory={setSelectedCategory}
+            hasCustomDecks={hasCustomDecks && !isActiveTrial}
+            selectedSimulado={selectedSimulado}
+            onSelectSimulado={setSelectedSimulado}
+            totalFilteredQuestions={filteredQuestions.length}
+            allQuestions={accessibleQuestions}
+            searchQuery={searchQuery}
+            onSearchChange={setSearchQuery}
+            hasBase35Update={hasBase35Update}
+            onRequestUpgrade={requestBase35Upgrade}
+            isTrialMode={isActiveTrial}
+            totalFullBankCount={questions.length}
+            onRequestTrialUpgrade={requestTrialUpgrade}
+            smartFilter={smartFilter}
+            onSelectSmartFilter={setSmartFilter}
+            unseenCount={unseenQuestionsCount}
+            wrongCount={wrongQuestionsCount}
+            onStartWeakBlitz={handleStartWeakPointsBlitz}
+            weakSubjectsPreview={weakSubjectsPreview}
+            onQuickStartMode={(mode) => {
+              if (isActiveTrial && mode !== 'survival' && mode !== 'quiz') {
+                requestTrialUpgrade('Modo Batalha Boss AOCP');
+                return;
+              }
+              setBlitzQuestionsOverride(null);
+              setGameSessionNonce((prev) => prev + 1);
+              setActiveMode(mode);
+            }}
+          />
+
+          {/* CABEÇALHO ORGANIZADO: GUIA ESTRATÉGICO PMPE 2026 & CENTRAL DO ALUNO */}
           <div style={{
             display: 'flex',
             alignItems: 'center',
@@ -1192,170 +2211,130 @@ export function App() {
             padding: '0 0.25rem'
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-              <span style={{ fontSize: '1.2rem', color: '#d4af37' }}>⚡</span>
+              <span style={{ fontSize: '1.2rem', color: '#c9a26b' }}>⚡</span>
               <div>
-                <h2 style={{ fontSize: '0.98rem', fontWeight: 900, color: '#ffffff', letterSpacing: '0.03em', textTransform: 'uppercase' }}>
-                  Central Operacional do Soldado
+                <h2 style={{ fontSize: '1rem', fontWeight: 900, color: '#ffffff', letterSpacing: '0.03em', textTransform: 'uppercase' }}>
+                  Central Operacional do Aluno • PMPE 2026
                 </h2>
-                <p style={{ fontSize: '0.76rem', color: '#a1a1aa' }}>
-                  Vade Mecum em tela cheia, caderno de erros, cronograma VIP e simulados AOCP
+                <p style={{ fontSize: '0.78rem', color: '#a1a1aa' }}>
+                  Tudo o que separa o aprovado do eliminado: Redação, Pegadinhas AOCP, TAF, Leis Secas, Caderno de Erros e Simulados
                 </p>
               </div>
             </div>
-            <span style={{ fontSize: '0.7rem', padding: '0.2rem 0.6rem', borderRadius: '12px', background: 'rgba(212, 175, 55, 0.12)', color: '#d4af37', fontWeight: 800, border: '1px solid rgba(212, 175, 55, 0.35)' }}>
-              8 MÓDULOS TÁTICOS
+            <span style={{ fontSize: '0.7rem', padding: '0.2rem 0.6rem', borderRadius: '12px', background: 'rgba(201, 162, 107, 0.14)', color: '#e2c396', fontWeight: 800, border: '1px solid rgba(201, 162, 107, 0.4)' }}>
+              12 FERRAMENTAS DO APROVADO
             </span>
           </div>
 
-          {/* CARDS DE AÇÃO RÁPIDA: CRONOGRAMA, PDF, LEIS, ERROS & SIMULADO DOMINGO */}
+          {/* FAIXA DE INFORMAÇÕES ESTRATÉGICAS DO EDITAL PMPE 2026 (INSTITUTO AOCP) */}
           <div style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
-            gap: '1rem',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))',
+            gap: '0.75rem',
             marginBottom: '1rem'
           }}>
-            {/* Card 1: Cronograma Inteligente */}
-            <div
-              onClick={() => {
-                sound.playClick();
-                setIsScheduleModalOpen(true);
-              }}
-              style={{
-                cursor: 'pointer',
-                padding: '1.1rem 1.25rem',
-                borderRadius: '14px',
-                background: 'linear-gradient(135deg, #101217 0%, #151720 100%)',
-                border: '1px solid #27272a',
-                boxShadow: '0 8px 24px rgba(0, 0, 0, 0.55)',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '1rem',
-                transition: 'transform 0.2s, box-shadow 0.2s, border-color 0.2s'
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.transform = 'translateY(-2px)';
-                e.currentTarget.style.borderColor = 'rgba(212, 175, 55, 0.5)';
-                e.currentTarget.style.boxShadow = '0 8px 28px rgba(0, 0, 0, 0.8), 0 0 15px rgba(212, 175, 55, 0.15)';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.transform = 'translateY(0)';
-                e.currentTarget.style.borderColor = '#27272a';
-                e.currentTarget.style.boxShadow = '0 8px 24px rgba(0, 0, 0, 0.55)';
-              }}
-            >
-              <div style={{
-                width: '46px',
-                height: '46px',
-                borderRadius: '12px',
-                background: 'linear-gradient(135deg, #1f232c, #13151b)',
-                border: '1px solid rgba(212, 175, 55, 0.35)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                boxShadow: '0 0 12px rgba(0, 0, 0, 0.6)',
-                flexShrink: 0
-              }}>
-                <Calendar size={24} color="#d4af37" />
+            <div style={{
+              padding: '0.9rem 1rem',
+              borderRadius: '13px',
+              background: 'linear-gradient(145deg, rgba(20, 22, 28, 0.96), rgba(11, 12, 16, 0.98))',
+              border: '1px solid rgba(201, 162, 107, 0.35)'
+            }}>
+              <div style={{ fontSize: '0.7rem', fontWeight: 900, color: '#e2c396', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                📋 Estrutura Oficial da Prova
               </div>
-              <div style={{ flex: 1 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                  <span style={{ fontSize: '0.98rem', fontWeight: 900, color: '#ffffff' }}>
-                    Cronograma de Estudos
-                  </span>
-                  <span style={{ fontSize: '0.68rem', padding: '0.15rem 0.45rem', borderRadius: '4px', background: 'rgba(212, 175, 55, 0.15)', color: '#d4af37', border: '1px solid rgba(212, 175, 55, 0.35)', fontWeight: 900 }}>
-                    VIP
-                  </span>
-                </div>
-                <div style={{ fontSize: '0.78rem', color: '#a1a1aa', marginTop: '0.2rem' }}>
-                  Metodologia neurocientífica de alta retenção adaptada à sua rotina (AOCP)
-                </div>
+              <div style={{ fontSize: '0.92rem', fontWeight: 900, color: '#ffffff', marginTop: '0.25rem' }}>
+                60 Questões AOCP + Redação
+              </div>
+              <div style={{ fontSize: '0.75rem', color: '#a1a1aa', marginTop: '0.2rem', lineHeight: 1.4 }}>
+                5 alternativas (A–E), 4 horas de prova e redação dissertativa de 20 a 30 linhas sobre Segurança Pública.
               </div>
             </div>
 
-            {/* Card 2: Baixar Caderno em PDF */}
-            <div
-              onClick={() => {
-                sound.playClick();
-                setIsPdfModalOpen(true);
-              }}
-              style={{
-                cursor: 'pointer',
-                padding: '1.1rem 1.25rem',
-                borderRadius: '14px',
-                background: 'linear-gradient(135deg, #101217 0%, #151720 100%)',
-                border: '1px solid #27272a',
-                boxShadow: '0 8px 24px rgba(0, 0, 0, 0.55)',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '1rem',
-                transition: 'transform 0.2s, box-shadow 0.2s, border-color 0.2s'
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.transform = 'translateY(-2px)';
-                e.currentTarget.style.borderColor = 'rgba(212, 175, 55, 0.5)';
-                e.currentTarget.style.boxShadow = '0 8px 28px rgba(0, 0, 0, 0.8), 0 0 15px rgba(212, 175, 55, 0.15)';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.transform = 'translateY(0)';
-                e.currentTarget.style.borderColor = '#27272a';
-                e.currentTarget.style.boxShadow = '0 8px 24px rgba(0, 0, 0, 0.55)';
-              }}
-            >
-              <div style={{
-                width: '46px',
-                height: '46px',
-                borderRadius: '12px',
-                background: 'linear-gradient(135deg, #1f232c, #13151b)',
-                border: '1px solid rgba(212, 175, 55, 0.35)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                boxShadow: '0 0 12px rgba(0, 0, 0, 0.6)',
-                flexShrink: 0
-              }}>
-                <FileText size={24} color="#d4af37" />
+            <div style={{
+              padding: '0.9rem 1rem',
+              borderRadius: '13px',
+              background: 'linear-gradient(145deg, rgba(26, 13, 13, 0.95), rgba(13, 9, 10, 0.98))',
+              border: '1px solid rgba(239, 68, 68, 0.45)'
+            }}>
+              <div style={{ fontSize: '0.7rem', fontWeight: 900, color: '#fca5a5', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                🚨 Regra Eliminatória do Edital
               </div>
-              <div style={{ flex: 1 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                  <span style={{ fontSize: '0.98rem', fontWeight: 900, color: '#ffffff' }}>
-                    Baixar Caderno em PDF
-                  </span>
-                  <span style={{ fontSize: '0.68rem', padding: '0.15rem 0.45rem', borderRadius: '4px', background: 'rgba(212, 175, 55, 0.15)', color: '#d4af37', border: '1px solid rgba(212, 175, 55, 0.35)', fontWeight: 900 }}>
-                    IMPRIMIR
-                  </span>
-                </div>
-                <div style={{ fontSize: '0.78rem', color: '#a1a1aa', marginTop: '0.2rem' }}>
-                  Gere listas de questões prontas para imprimir com folha de respostas
-                </div>
+              <div style={{ fontSize: '0.92rem', fontWeight: 900, color: '#ffffff', marginTop: '0.25rem' }}>
+                Mínimo 30% em CADA Bloco
+              </div>
+              <div style={{ fontSize: '0.75rem', color: '#d4d4d8', marginTop: '0.2rem', lineHeight: 1.4 }}>
+                Bloco I (Português/História PE), Bloco II (RLM/Informática) e Bloco III (Direitos/Leis). Abaixo de 30% em 1 bloco = eliminado!
               </div>
             </div>
 
-            {/* Card 3: Caderno de Leis Secas do Edital PMPE (Vade Mecum Tático em Tela Cheia) */}
+            <div style={{
+              padding: '0.9rem 1rem',
+              borderRadius: '13px',
+              background: 'linear-gradient(145deg, rgba(20, 22, 28, 0.96), rgba(11, 12, 16, 0.98))',
+              border: '1px solid rgba(201, 162, 107, 0.35)'
+            }}>
+              <div style={{ fontSize: '0.7rem', fontWeight: 900, color: '#e2c396', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                🏃‍♂️ Etapas até Vestir a Farda
+              </div>
+              <div style={{ fontSize: '0.92rem', fontWeight: 900, color: '#ffffff', marginTop: '0.25rem' }}>
+                Objetiva → Médico → TAF → CFP
+              </div>
+              <div style={{ fontSize: '0.75rem', color: '#a1a1aa', marginTop: '0.2rem', lineHeight: 1.4 }}>
+                Prepare a mente nas questões e o físico no Simulador TAF (barra, corrida 2.400m, abdominal e salto em distância).
+              </div>
+            </div>
+
+            <div style={{
+              padding: '0.9rem 1rem',
+              borderRadius: '13px',
+              background: 'linear-gradient(145deg, rgba(20, 22, 28, 0.96), rgba(11, 12, 16, 0.98))',
+              border: '1px solid rgba(201, 162, 107, 0.35)'
+            }}>
+              <div style={{ fontSize: '0.7rem', fontWeight: 900, color: '#e2c396', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                ⚔️ Diferencial BASE 35
+              </div>
+              <div style={{ fontSize: '0.92rem', fontWeight: 900, color: '#ffffff', marginTop: '0.25rem' }}>
+                {accessibleQuestions.length.toLocaleString('pt-BR')} Questões Únicas {hasBase35Update ? '+ Voz Quartel' : ''}
+              </div>
+              <div style={{ fontSize: '0.75rem', color: '#a1a1aa', marginTop: '0.2rem', lineHeight: 1.4 }}>
+                Errou? O Sargento cobra firme na hora, salva no Caderno de Erros e exibe a fundamentação legal completa.
+              </div>
+            </div>
+          </div>
+
+          {/* 12 MÓDULOS OPERACIONAIS 100% VOLTADOS PARA A APROVAÇÃO DO ALUNO */}
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(265px, 1fr))',
+            gap: '0.95rem',
+            marginBottom: '1rem'
+          }}>
+            {/* Card 1: QG da Redação PMPE */}
             <div
               onClick={() => {
                 sound.playClick();
-                setIsLawBookletOpen(true);
+                guardTrial('QG da Redação PMPE + Corretor por Foto (0–40 pts)', () => setIsRedacaoOpen(true));
               }}
               style={{
                 cursor: 'pointer',
-                padding: '1.1rem 1.25rem',
+                padding: '1.05rem 1.2rem',
                 borderRadius: '14px',
-                background: 'linear-gradient(135deg, #101217 0%, #151720 100%)',
-                border: '1px solid #27272a',
+                background: 'linear-gradient(135deg, #111216 0%, #18191f 100%)',
+                border: '1.5px solid rgba(201, 162, 107, 0.45)',
                 boxShadow: '0 8px 24px rgba(0, 0, 0, 0.55)',
                 display: 'flex',
                 alignItems: 'center',
-                gap: '1rem',
+                gap: '0.95rem',
                 transition: 'transform 0.2s, box-shadow 0.2s, border-color 0.2s'
               }}
               onMouseEnter={(e) => {
                 e.currentTarget.style.transform = 'translateY(-2px)';
-                e.currentTarget.style.borderColor = 'rgba(212, 175, 55, 0.5)';
-                e.currentTarget.style.boxShadow = '0 8px 28px rgba(0, 0, 0, 0.8), 0 0 15px rgba(212, 175, 55, 0.15)';
+                e.currentTarget.style.borderColor = '#e2c396';
+                e.currentTarget.style.boxShadow = '0 8px 28px rgba(0, 0, 0, 0.8), 0 0 18px rgba(201, 162, 107, 0.25)';
               }}
               onMouseLeave={(e) => {
                 e.currentTarget.style.transform = 'translateY(0)';
-                e.currentTarget.style.borderColor = '#27272a';
+                e.currentTarget.style.borderColor = 'rgba(201, 162, 107, 0.45)';
                 e.currentTarget.style.boxShadow = '0 8px 24px rgba(0, 0, 0, 0.55)';
               }}
             >
@@ -1363,49 +2342,393 @@ export function App() {
                 width: '46px',
                 height: '46px',
                 borderRadius: '12px',
-                background: 'linear-gradient(135deg, #1f232c, #13151b)',
-                border: '1px solid rgba(212, 175, 55, 0.35)',
+                background: 'linear-gradient(135deg, #27231a, #151412)',
+                border: '1px solid rgba(201, 162, 107, 0.45)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                boxShadow: '0 0 12px rgba(0, 0, 0, 0.6)',
                 flexShrink: 0
               }}>
-                <BookOpen size={24} color="#d4af37" />
+                <PenTool size={23} color="#e2c396" />
               </div>
               <div style={{ flex: 1 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: '0.98rem', fontWeight: 900, color: '#ffffff' }}>
-                    Caderno de Leis Secas
+                  <span style={{ fontSize: '0.96rem', fontWeight: 900, color: '#ffffff' }}>
+                    QG da Redação PMPE
                   </span>
-                  <span style={{ fontSize: '0.68rem', padding: '0.15rem 0.45rem', borderRadius: '4px', background: 'rgba(212, 175, 55, 0.15)', color: '#d4af37', border: '1px solid rgba(212, 175, 55, 0.35)', fontWeight: 900 }}>
-                    TELA CHEIA • VADE MECUM
+                  <span style={{ fontSize: '0.66rem', padding: '0.14rem 0.42rem', borderRadius: '4px', background: 'rgba(201, 162, 107, 0.2)', color: '#e2c396', border: '1px solid rgba(201, 162, 107, 0.4)', fontWeight: 900 }}>
+                    {isActiveTrial ? '🔒 MATRÍCULA COMPLETA' : '20–30 LINHAS'}
                   </span>
                 </div>
-                <div style={{ fontSize: '0.78rem', color: '#a1a1aa', marginTop: '0.2rem' }}>
-                  Planalto atualizado, Artigos na íntegra, Crimes Hediondos, Direitos Humanos (DUDH/CADH), Estatuto PMPE e CF/88
+                <div style={{ fontSize: '0.77rem', color: '#a1a1aa', marginTop: '0.2rem' }}>
+                  Folha pautada oficial, temas quentes de Segurança Pública e esqueletos coringa nota máxima
                 </div>
               </div>
             </div>
 
-            {/* Card 4: Caderno de Erros Inteligente (Prontuário de Falhas AOCP) */}
+            {/* Card 2: Pegadinhas Mortais da AOCP */}
             <div
               onClick={() => {
                 sound.playClick();
-                setIsMistakeNotebookOpen(true);
+                guardTrial('Pegadinhas Mortais da Banca AOCP', () => setIsPegadinhasOpen(true));
               }}
               style={{
                 cursor: 'pointer',
-                padding: '1.1rem 1.25rem',
+                padding: '1.05rem 1.2rem',
                 borderRadius: '14px',
-                background: 'linear-gradient(135deg, #101217 0%, #151720 100%)',
+                background: 'linear-gradient(135deg, #161012 0%, #1b1315 100%)',
+                border: '1.5px solid rgba(220, 38, 38, 0.5)',
+                boxShadow: '0 8px 24px rgba(0, 0, 0, 0.55)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.95rem',
+                transition: 'transform 0.2s, box-shadow 0.2s, border-color 0.2s'
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.transform = 'translateY(-2px)';
+                e.currentTarget.style.borderColor = '#ef4444';
+                e.currentTarget.style.boxShadow = '0 8px 28px rgba(0, 0, 0, 0.8), 0 0 18px rgba(220, 38, 38, 0.25)';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.transform = 'translateY(0)';
+                e.currentTarget.style.borderColor = 'rgba(220, 38, 38, 0.5)';
+                e.currentTarget.style.boxShadow = '0 8px 24px rgba(0, 0, 0, 0.55)';
+              }}
+            >
+              <div style={{
+                width: '46px',
+                height: '46px',
+                borderRadius: '12px',
+                background: 'linear-gradient(135deg, #2b1010, #160909)',
+                border: '1px solid rgba(239, 68, 68, 0.5)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0
+              }}>
+                <AlertTriangle size={23} color="#f87171" />
+              </div>
+              <div style={{ flex: 1 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '0.96rem', fontWeight: 900, color: '#ffffff' }}>
+                    Pegadinhas da AOCP
+                  </span>
+                  <span style={{ fontSize: '0.66rem', padding: '0.14rem 0.42rem', borderRadius: '4px', background: '#dc2626', color: '#ffffff', fontWeight: 900 }}>
+                    {isActiveTrial ? '🔒 MATRÍCULA' : 'ARMADILHAS'}
+                  </span>
+                </div>
+                <div style={{ fontSize: '0.77rem', color: '#d4d4d8', marginTop: '0.2rem' }}>
+                  Desarme as trocas de palavras e pegadinhas clássicas que derrubam 70% dos candidatos no domingo
+                </div>
+              </div>
+            </div>
+
+            {/* Card 3: Simulador TAF PMPE */}
+            <div
+              onClick={() => {
+                sound.playClick();
+                setIsTafOpen(true);
+              }}
+              style={{
+                cursor: 'pointer',
+                padding: '1.05rem 1.2rem',
+                borderRadius: '14px',
+                background: 'linear-gradient(135deg, #111216 0%, #18191f 100%)',
+                border: '1px solid #27272a',
+                boxShadow: '0 8px 24px rgba(0, 0, 0, 0.55)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.95rem',
+                transition: 'transform 0.2s, box-shadow 0.2s, border-color 0.2s'
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.transform = 'translateY(-2px)';
+                e.currentTarget.style.borderColor = 'rgba(201, 162, 107, 0.5)';
+                e.currentTarget.style.boxShadow = '0 8px 28px rgba(0, 0, 0, 0.8), 0 0 15px rgba(201, 162, 107, 0.15)';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.transform = 'translateY(0)';
+                e.currentTarget.style.borderColor = '#27272a';
+                e.currentTarget.style.boxShadow = '0 8px 24px rgba(0, 0, 0, 0.55)';
+              }}
+            >
+              <div style={{
+                width: '46px',
+                height: '46px',
+                borderRadius: '12px',
+                background: 'linear-gradient(135deg, #1f232c, #13151b)',
+                border: '1px solid rgba(201, 162, 107, 0.35)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0
+              }}>
+                <Activity size={23} color="#c9a26b" />
+              </div>
+              <div style={{ flex: 1 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '0.96rem', fontWeight: 900, color: '#ffffff' }}>
+                    Simulador TAF PMPE
+                  </span>
+                  <span style={{ fontSize: '0.66rem', padding: '0.14rem 0.42rem', borderRadius: '4px', background: isActiveTrial ? 'rgba(34, 197, 94, 0.22)' : 'rgba(201, 162, 107, 0.15)', color: isActiveTrial ? '#86efac' : '#c9a26b', border: isActiveTrial ? '1px solid rgba(34, 197, 94, 0.5)' : '1px solid rgba(201, 162, 107, 0.35)', fontWeight: 900 }}>
+                    {isActiveTrial ? '🎁 LIBERADO NO TESTE' : 'BARRA & 2.400M'}
+                  </span>
+                </div>
+                <div style={{ fontSize: '0.77rem', color: '#a1a1aa', marginTop: '0.2rem' }}>
+                  Teste suas marcas oficiais de barra, corrida, abdominal e salto (masculino e feminino) com cálculo real
+                </div>
+              </div>
+            </div>
+
+            {/* Card 4: Operação Reta Final (15 Dias) */}
+            <div
+              onClick={() => {
+                sound.playClick();
+                guardTrial('Operação Reta Final (15 Dias)', () => setIsRetaFinalOpen(true));
+              }}
+              style={{
+                cursor: 'pointer',
+                padding: '1.05rem 1.2rem',
+                borderRadius: '14px',
+                background: 'linear-gradient(135deg, #111216 0%, #18191f 100%)',
+                border: '1px solid #27272a',
+                boxShadow: '0 8px 24px rgba(0, 0, 0, 0.55)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.95rem',
+                transition: 'transform 0.2s, box-shadow 0.2s, border-color 0.2s'
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.transform = 'translateY(-2px)';
+                e.currentTarget.style.borderColor = 'rgba(201, 162, 107, 0.5)';
+                e.currentTarget.style.boxShadow = '0 8px 28px rgba(0, 0, 0, 0.8), 0 0 15px rgba(201, 162, 107, 0.15)';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.transform = 'translateY(0)';
+                e.currentTarget.style.borderColor = '#27272a';
+                e.currentTarget.style.boxShadow = '0 8px 24px rgba(0, 0, 0, 0.55)';
+              }}
+            >
+              <div style={{
+                width: '46px',
+                height: '46px',
+                borderRadius: '12px',
+                background: 'linear-gradient(135deg, #1f232c, #13151b)',
+                border: '1px solid rgba(201, 162, 107, 0.35)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0
+              }}>
+                <Flame size={23} color="#e2c396" />
+              </div>
+              <div style={{ flex: 1 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '0.96rem', fontWeight: 900, color: '#ffffff' }}>
+                    Operação Reta Final
+                  </span>
+                  <span style={{ fontSize: '0.66rem', padding: '0.14rem 0.42rem', borderRadius: '4px', background: 'rgba(201, 162, 107, 0.15)', color: '#c9a26b', border: '1px solid rgba(201, 162, 107, 0.35)', fontWeight: 900 }}>
+                    {isActiveTrial ? '🔒 MATRÍCULA' : '15 DIAS'}
+                  </span>
+                </div>
+                <div style={{ fontSize: '0.77rem', color: '#a1a1aa', marginTop: '0.2rem' }}>
+                  Plano cirúrgico de revisão acelerada com os tópicos de maior cobrança histórica na PMPE
+                </div>
+              </div>
+            </div>
+
+            {/* Card 5: Cronograma Inteligente */}
+            <div
+              onClick={() => {
+                sound.playClick();
+                guardTrial('Cronograma Inteligente de Estudos', () => setIsScheduleModalOpen(true));
+              }}
+              style={{
+                cursor: 'pointer',
+                padding: '1.05rem 1.2rem',
+                borderRadius: '14px',
+                background: 'linear-gradient(135deg, #111216 0%, #18191f 100%)',
+                border: '1px solid #27272a',
+                boxShadow: '0 8px 24px rgba(0, 0, 0, 0.55)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.95rem',
+                transition: 'transform 0.2s, box-shadow 0.2s, border-color 0.2s'
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.transform = 'translateY(-2px)';
+                e.currentTarget.style.borderColor = 'rgba(201, 162, 107, 0.5)';
+                e.currentTarget.style.boxShadow = '0 8px 28px rgba(0, 0, 0, 0.8), 0 0 15px rgba(201, 162, 107, 0.15)';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.transform = 'translateY(0)';
+                e.currentTarget.style.borderColor = '#27272a';
+                e.currentTarget.style.boxShadow = '0 8px 24px rgba(0, 0, 0, 0.55)';
+              }}
+            >
+              <div style={{
+                width: '46px',
+                height: '46px',
+                borderRadius: '12px',
+                background: 'linear-gradient(135deg, #1f232c, #13151b)',
+                border: '1px solid rgba(201, 162, 107, 0.35)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                boxShadow: '0 0 12px rgba(0, 0, 0, 0.6)',
+                flexShrink: 0
+              }}>
+                <Calendar size={23} color="#c9a26b" />
+              </div>
+              <div style={{ flex: 1 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                  <span style={{ fontSize: '0.96rem', fontWeight: 900, color: '#ffffff' }}>
+                    Cronograma de Estudos
+                  </span>
+                  <span style={{ fontSize: '0.66rem', padding: '0.14rem 0.42rem', borderRadius: '4px', background: 'rgba(201, 162, 107, 0.15)', color: '#c9a26b', border: '1px solid rgba(201, 162, 107, 0.35)', fontWeight: 900 }}>
+                    {isActiveTrial ? '🔒 MATRÍCULA' : 'VIP'}
+                  </span>
+                </div>
+                <div style={{ fontSize: '0.77rem', color: '#a1a1aa', marginTop: '0.2rem' }}>
+                  Metodologia neurocientífica de alta retenção adaptada à sua rotina diária (AOCP)
+                </div>
+              </div>
+            </div>
+
+            {/* Card 6: Baixar Caderno em PDF */}
+            <div
+              onClick={() => {
+                sound.playClick();
+                guardTrial('Baixar Caderno em PDF p/ Imprimir', () => setIsPdfModalOpen(true));
+              }}
+              style={{
+                cursor: 'pointer',
+                padding: '1.05rem 1.2rem',
+                borderRadius: '14px',
+                background: 'linear-gradient(135deg, #111216 0%, #18191f 100%)',
+                border: '1px solid #27272a',
+                boxShadow: '0 8px 24px rgba(0, 0, 0, 0.55)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.95rem',
+                transition: 'transform 0.2s, box-shadow 0.2s, border-color 0.2s'
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.transform = 'translateY(-2px)';
+                e.currentTarget.style.borderColor = 'rgba(201, 162, 107, 0.5)';
+                e.currentTarget.style.boxShadow = '0 8px 28px rgba(0, 0, 0, 0.8), 0 0 15px rgba(201, 162, 107, 0.15)';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.transform = 'translateY(0)';
+                e.currentTarget.style.borderColor = '#27272a';
+                e.currentTarget.style.boxShadow = '0 8px 24px rgba(0, 0, 0, 0.55)';
+              }}
+            >
+              <div style={{
+                width: '46px',
+                height: '46px',
+                borderRadius: '12px',
+                background: 'linear-gradient(135deg, #1f232c, #13151b)',
+                border: '1px solid rgba(201, 162, 107, 0.35)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                boxShadow: '0 0 12px rgba(0, 0, 0, 0.6)',
+                flexShrink: 0
+              }}>
+                <FileText size={23} color="#c9a26b" />
+              </div>
+              <div style={{ flex: 1 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                  <span style={{ fontSize: '0.96rem', fontWeight: 900, color: '#ffffff' }}>
+                    Baixar Caderno em PDF
+                  </span>
+                  <span style={{ fontSize: '0.66rem', padding: '0.14rem 0.42rem', borderRadius: '4px', background: 'rgba(201, 162, 107, 0.15)', color: '#c9a26b', border: '1px solid rgba(201, 162, 107, 0.35)', fontWeight: 900 }}>
+                    {isActiveTrial ? '🔒 MATRÍCULA' : 'IMPRIMIR'}
+                  </span>
+                </div>
+                <div style={{ fontSize: '0.77rem', color: '#a1a1aa', marginTop: '0.2rem' }}>
+                  Gere listas prontas para imprimir com gabarito (incluindo o novo caderno +200 BASE 35)
+                </div>
+              </div>
+            </div>
+
+            {/* Card 7: Caderno de Leis Secas */}
+            <div
+              onClick={() => {
+                sound.playClick();
+                guardTrial('Caderno de Leis Secas (Vade Mecum Completo)', () => setIsLawBookletOpen(true));
+              }}
+              style={{
+                cursor: 'pointer',
+                padding: '1.05rem 1.2rem',
+                borderRadius: '14px',
+                background: 'linear-gradient(135deg, #111216 0%, #18191f 100%)',
+                border: '1px solid #27272a',
+                boxShadow: '0 8px 24px rgba(0, 0, 0, 0.55)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.95rem',
+                transition: 'transform 0.2s, box-shadow 0.2s, border-color 0.2s'
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.transform = 'translateY(-2px)';
+                e.currentTarget.style.borderColor = 'rgba(201, 162, 107, 0.5)';
+                e.currentTarget.style.boxShadow = '0 8px 28px rgba(0, 0, 0, 0.8), 0 0 15px rgba(201, 162, 107, 0.15)';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.transform = 'translateY(0)';
+                e.currentTarget.style.borderColor = '#27272a';
+                e.currentTarget.style.boxShadow = '0 8px 24px rgba(0, 0, 0, 0.55)';
+              }}
+            >
+              <div style={{
+                width: '46px',
+                height: '46px',
+                borderRadius: '12px',
+                background: 'linear-gradient(135deg, #1f232c, #13151b)',
+                border: '1px solid rgba(201, 162, 107, 0.35)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                boxShadow: '0 0 12px rgba(0, 0, 0, 0.6)',
+                flexShrink: 0
+              }}>
+                <BookOpen size={23} color="#c9a26b" />
+              </div>
+              <div style={{ flex: 1 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '0.96rem', fontWeight: 900, color: '#ffffff' }}>
+                    Caderno de Leis Secas
+                  </span>
+                  <span style={{ fontSize: '0.66rem', padding: '0.14rem 0.42rem', borderRadius: '4px', background: 'rgba(201, 162, 107, 0.15)', color: '#c9a26b', border: '1px solid rgba(201, 162, 107, 0.35)', fontWeight: 900 }}>
+                    {isActiveTrial ? '🔒 MATRÍCULA' : 'VADE MECUM'}
+                  </span>
+                </div>
+                <div style={{ fontSize: '0.77rem', color: '#a1a1aa', marginTop: '0.2rem' }}>
+                  Planalto atualizado na íntegra: CF/88, Estatuto PMPE, Crimes Hediondos, Drogas e Direitos Humanos
+                </div>
+              </div>
+            </div>
+
+            {/* Card 8: Caderno de Erros Inteligente */}
+            <div
+              onClick={() => {
+                sound.playClick();
+                guardTrial('Caderno de Erros Inteligente (Revisão SRS)', () => setIsMistakeNotebookOpen(true));
+              }}
+              style={{
+                cursor: 'pointer',
+                padding: '1.05rem 1.2rem',
+                borderRadius: '14px',
+                background: 'linear-gradient(135deg, #111216 0%, #18191f 100%)',
                 border: pendingMistakesCount > 0 ? '1.5px solid rgba(220, 38, 38, 0.65)' : '1px solid #27272a',
                 boxShadow: pendingMistakesCount > 0
                   ? '0 8px 24px rgba(0, 0, 0, 0.6), 0 0 18px rgba(220, 38, 38, 0.2)'
                   : '0 8px 24px rgba(0, 0, 0, 0.55)',
                 display: 'flex',
                 alignItems: 'center',
-                gap: '1rem',
+                gap: '0.95rem',
                 transition: 'transform 0.2s, box-shadow 0.2s, border-color 0.2s'
               }}
               onMouseEnter={(e) => {
@@ -1431,148 +2754,113 @@ export function App() {
                 boxShadow: '0 0 12px rgba(220, 38, 38, 0.3)',
                 flexShrink: 0
               }}>
-                <Target size={24} color="#dc2626" />
+                <Target size={23} color="#dc2626" />
               </div>
               <div style={{ flex: 1 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: '0.98rem', fontWeight: 900, color: '#ffffff' }}>
+                  <span style={{ fontSize: '0.96rem', fontWeight: 900, color: '#ffffff' }}>
                     Caderno de Erros Inteligente
                   </span>
                   <span style={{
-                    fontSize: '0.68rem',
-                    padding: '0.15rem 0.45rem',
+                    fontSize: '0.66rem',
+                    padding: '0.14rem 0.42rem',
                     borderRadius: '4px',
-                    background: pendingMistakesCount > 0 ? '#dc2626' : 'rgba(212, 175, 55, 0.15)',
-                    border: pendingMistakesCount > 0 ? '1px solid #ef4444' : '1px solid rgba(212, 175, 55, 0.35)',
-                    color: pendingMistakesCount > 0 ? '#ffffff' : '#d4af37',
+                    background: pendingMistakesCount > 0 ? '#dc2626' : 'rgba(201, 162, 107, 0.15)',
+                    border: pendingMistakesCount > 0 ? '1px solid #ef4444' : '1px solid rgba(201, 162, 107, 0.35)',
+                    color: pendingMistakesCount > 0 ? '#ffffff' : '#c9a26b',
                     fontWeight: 900
                   }}>
-                    {pendingMistakesCount > 0 ? `${pendingMistakesCount} FALHAS` : '0 FALHAS'}
+                    {isActiveTrial ? '🔒 MATRÍCULA' : pendingMistakesCount > 0 ? `${pendingMistakesCount} FALHAS` : '0 FALHAS'}
                   </span>
                 </div>
-                <div style={{ fontSize: '0.78rem', color: '#a1a1aa', marginTop: '0.2rem' }}>
-                  Retreine taticamente apenas as questões que errou até alcançar 100% de domínio
+                <div style={{ fontSize: '0.77rem', color: '#a1a1aa', marginTop: '0.2rem' }}>
+                  Retreine taticamente apenas as questões que você errou até alcançar 100% de domínio
                 </div>
               </div>
             </div>
 
-            {/* Card 5: Simulado Oficial de Domingo (60 Questões Espelho AOCP) */}
-            <div
-              onClick={() => {
-                sound.playClick();
-                setIsSundaySimuladoOpen(true);
-              }}
-              style={{
-                cursor: 'pointer',
-                padding: '1.1rem 1.25rem',
-                borderRadius: '14px',
-                background: 'linear-gradient(135deg, #101217 0%, #151720 100%)',
-                border: '1px solid #27272a',
-                boxShadow: '0 8px 24px rgba(0, 0, 0, 0.55)',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '1rem',
-                transition: 'transform 0.2s, box-shadow 0.2s, border-color 0.2s'
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.transform = 'translateY(-2px)';
-                e.currentTarget.style.borderColor = 'rgba(212, 175, 55, 0.5)';
-                e.currentTarget.style.boxShadow = '0 8px 28px rgba(0, 0, 0, 0.8), 0 0 15px rgba(212, 175, 55, 0.15)';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.transform = 'translateY(0)';
-                e.currentTarget.style.borderColor = '#27272a';
-                e.currentTarget.style.boxShadow = '0 8px 24px rgba(0, 0, 0, 0.55)';
-              }}
-            >
-              <div style={{
-                width: '46px',
-                height: '46px',
-                borderRadius: '12px',
-                background: 'linear-gradient(135deg, #1f232c, #13151b)',
-                border: '1px solid rgba(212, 175, 55, 0.35)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                boxShadow: '0 0 12px rgba(0, 0, 0, 0.6)',
-                flexShrink: 0
-              }}>
-                <Award size={24} color="#d4af37" />
-              </div>
-              <div style={{ flex: 1 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: '0.98rem', fontWeight: 900, color: '#ffffff' }}>
-                    Simulado Oficial de Domingo
-                  </span>
-                  <span style={{ fontSize: '0.68rem', padding: '0.15rem 0.45rem', borderRadius: '4px', background: 'rgba(212, 175, 55, 0.15)', color: '#d4af37', border: '1px solid rgba(212, 175, 55, 0.35)', fontWeight: 900 }}>
-                    60Q AOCP
-                  </span>
+            {/* Card 9: Simulado Oficial de Domingo (Novo Automático Todo Domingo) */}
+            {(() => {
+              void sundayHistoryTick;
+              const sundayInfo = getCurrentSundayEditionInfo();
+              const currentAttempt = hasBase35Update
+                ? getAttemptForSundayEdition(currentUser || '', sundayInfo.editionId)
+                : null;
+              return (
+                <div
+                  onClick={() => {
+                    sound.playClick();
+                    handleOpenSundaySimuladoGuarded();
+                  }}
+                  style={{
+                    cursor: 'pointer',
+                    padding: '1.05rem 1.2rem',
+                    borderRadius: '14px',
+                    background: 'linear-gradient(135deg, #111216 0%, #18191f 100%)',
+                    border: !hasBase35Update
+                      ? '1px dashed rgba(201, 162, 107, 0.5)'
+                      : sundayInfo.isSundayToday
+                        ? '1.5px solid rgba(239, 68, 68, 0.65)'
+                        : '1px solid rgba(201, 162, 107, 0.4)',
+                    boxShadow: '0 8px 24px rgba(0, 0, 0, 0.55)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.95rem',
+                    transition: 'transform 0.2s, box-shadow 0.2s, border-color 0.2s'
+                  }}
+                  onMouseEnter={(e) => {
+                    e.currentTarget.style.transform = 'translateY(-2px)';
+                    e.currentTarget.style.borderColor = '#e2c396';
+                    e.currentTarget.style.boxShadow = '0 8px 28px rgba(0, 0, 0, 0.8), 0 0 15px rgba(201, 162, 107, 0.2)';
+                  }}
+                  onMouseLeave={(e) => {
+                    e.currentTarget.style.transform = 'translateY(0)';
+                    e.currentTarget.style.borderColor = !hasBase35Update
+                      ? 'rgba(201, 162, 107, 0.5)'
+                      : sundayInfo.isSundayToday
+                        ? 'rgba(239, 68, 68, 0.65)'
+                        : 'rgba(201, 162, 107, 0.4)';
+                    e.currentTarget.style.boxShadow = '0 8px 24px rgba(0, 0, 0, 0.55)';
+                  }}
+                >
+                  <div style={{
+                    width: '46px',
+                    height: '46px',
+                    borderRadius: '12px',
+                    background: 'linear-gradient(135deg, #1f232c, #13151b)',
+                    border: '1px solid rgba(201, 162, 107, 0.35)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    boxShadow: '0 0 12px rgba(0, 0, 0, 0.6)',
+                    flexShrink: 0
+                  }}>
+                    {hasBase35Update ? <Award size={23} color="#c9a26b" /> : <Lock size={21} color="#e2c396" />}
+                  </div>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: '0.96rem', fontWeight: 900, color: '#ffffff' }}>
+                        Simulado de Domingo #{sundayInfo.editionNumber}
+                      </span>
+                      <span style={{ fontSize: '0.64rem', padding: '0.14rem 0.42rem', borderRadius: '4px', background: !hasBase35Update ? 'rgba(201, 162, 107, 0.22)' : currentAttempt ? '#15803d' : sundayInfo.isSundayToday ? '#dc2626' : 'rgba(201, 162, 107, 0.16)', color: !hasBase35Update ? '#e2c396' : currentAttempt || sundayInfo.isSundayToday ? '#ffffff' : '#e2c396', border: '1px solid rgba(201, 162, 107, 0.38)', fontWeight: 900 }}>
+                        {!hasBase35Update
+                          ? '🔒 ATUALIZAÇÃO BASE 35'
+                          : currentAttempt
+                            ? `✅ FEITO: ${currentAttempt.correctCount}/${currentAttempt.totalCount}`
+                            : sundayInfo.isSundayToday
+                              ? 'NOVO HOJE • 60Q'
+                              : `NOVO EM ${sundayInfo.countdownLabel}`}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: '0.77rem', color: '#a1a1aa', marginTop: '0.2rem' }}>
+                      Gera automaticamente 60 questões inéditas todo domingo com auto-save, gráfico de evolução e retreino de erros
+                    </div>
+                  </div>
                 </div>
-                <div style={{ fontSize: '0.78rem', color: '#a1a1aa', marginTop: '0.2rem' }}>
-                  Espelho fiel da prova: 6 matérias balanceadas, 4h de prova e boletim militar
-                </div>
-              </div>
-            </div>
+              );
+            })()}
 
-            {/* Card 6: Operação Policial 16-Bit */}
-            <div
-              onClick={() => {
-                try { sound.playGunshot38(); } catch {}
-                setIsActionGameOpen(true);
-              }}
-              style={{
-                cursor: 'pointer',
-                padding: '1.1rem 1.25rem',
-                borderRadius: '14px',
-                background: 'linear-gradient(135deg, #101217 0%, #151720 100%)',
-                border: '1px solid #27272a',
-                boxShadow: '0 8px 24px rgba(0, 0, 0, 0.55)',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '1rem',
-                transition: 'transform 0.2s, box-shadow 0.2s, border-color 0.2s'
-              }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.transform = 'translateY(-2px)';
-                e.currentTarget.style.borderColor = 'rgba(212, 175, 55, 0.5)';
-                e.currentTarget.style.boxShadow = '0 8px 28px rgba(0, 0, 0, 0.8), 0 0 15px rgba(212, 175, 55, 0.15)';
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.transform = 'translateY(0)';
-                e.currentTarget.style.borderColor = '#27272a';
-                e.currentTarget.style.boxShadow = '0 8px 24px rgba(0, 0, 0, 0.55)';
-              }}
-            >
-              <div style={{
-                width: '46px',
-                height: '46px',
-                borderRadius: '12px',
-                background: 'linear-gradient(135deg, #1f232c, #13151b)',
-                border: '1px solid rgba(212, 175, 55, 0.35)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                boxShadow: '0 0 12px rgba(0, 0, 0, 0.6)',
-                flexShrink: 0
-              }}>
-                <Gamepad2 size={24} color="#d4af37" />
-              </div>
-              <div style={{ flex: 1 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: '0.98rem', fontWeight: 900, color: '#ffffff' }}>
-                    Operação Rua 16-Bit
-                  </span>
-                  <span style={{ fontSize: '0.68rem', padding: '0.15rem 0.45rem', borderRadius: '4px', background: 'rgba(212, 175, 55, 0.15)', color: '#d4af37', border: '1px solid rgba(212, 175, 55, 0.35)', fontWeight: 900 }}>
-                    AÇÃO TÁTICA
-                  </span>
-                </div>
-                <div style={{ fontSize: '0.78rem', color: '#a1a1aa', marginTop: '0.2rem' }}>
-                  Descontraia do estudo: Ação pura PMPE vs Bandidos, armas, tiros e chefão estilo The Shadow!
-                </div>
-              </div>
-            </div>
-
-            {/* Card 7: Guia de Raciocínio Lógico Proposicional (RLM) */}
+            {/* Card 10: Guia Raciocínio Lógico (RLM) */}
             <div
               onClick={() => {
                 sound.playClick();
@@ -1580,20 +2868,20 @@ export function App() {
               }}
               style={{
                 cursor: 'pointer',
-                padding: '1.1rem 1.25rem',
+                padding: '1.05rem 1.2rem',
                 borderRadius: '14px',
-                background: 'linear-gradient(135deg, #101217 0%, #151720 100%)',
+                background: 'linear-gradient(135deg, #111216 0%, #18191f 100%)',
                 border: '1px solid #27272a',
                 boxShadow: '0 8px 24px rgba(0, 0, 0, 0.55)',
                 display: 'flex',
                 alignItems: 'center',
-                gap: '1rem',
+                gap: '0.95rem',
                 transition: 'transform 0.2s, box-shadow 0.2s, border-color 0.2s'
               }}
               onMouseEnter={(e) => {
                 e.currentTarget.style.transform = 'translateY(-2px)';
-                e.currentTarget.style.borderColor = 'rgba(212, 175, 55, 0.5)';
-                e.currentTarget.style.boxShadow = '0 8px 28px rgba(0, 0, 0, 0.8), 0 0 15px rgba(212, 175, 55, 0.15)';
+                e.currentTarget.style.borderColor = 'rgba(201, 162, 107, 0.5)';
+                e.currentTarget.style.boxShadow = '0 8px 28px rgba(0, 0, 0, 0.8), 0 0 15px rgba(201, 162, 107, 0.15)';
               }}
               onMouseLeave={(e) => {
                 e.currentTarget.style.transform = 'translateY(0)';
@@ -1606,60 +2894,56 @@ export function App() {
                 height: '46px',
                 borderRadius: '12px',
                 background: 'linear-gradient(135deg, #1f232c, #13151b)',
-                border: '1px solid rgba(212, 175, 55, 0.35)',
+                border: '1px solid rgba(201, 162, 107, 0.35)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 boxShadow: '0 0 12px rgba(0, 0, 0, 0.6)',
                 flexShrink: 0
               }}>
-                <BrainCircuit size={24} color="#d4af37" />
+                <BrainCircuit size={23} color="#c9a26b" />
               </div>
               <div style={{ flex: 1 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: '0.98rem', fontWeight: 900, color: '#ffffff' }}>
+                  <span style={{ fontSize: '0.96rem', fontWeight: 900, color: '#ffffff' }}>
                     Guia Raciocínio Lógico (RLM)
                   </span>
-                  <span style={{ fontSize: '0.68rem', padding: '0.15rem 0.45rem', borderRadius: '4px', background: 'rgba(212, 175, 55, 0.15)', color: '#d4af37', border: '1px solid rgba(212, 175, 55, 0.35)', fontWeight: 900 }}>
-                    MANÉ & TABELA
+                  <span style={{ fontSize: '0.66rem', padding: '0.14rem 0.42rem', borderRadius: '4px', background: isActiveTrial ? 'rgba(34, 197, 94, 0.22)' : 'rgba(201, 162, 107, 0.15)', color: isActiveTrial ? '#86efac' : '#c9a26b', border: isActiveTrial ? '1px solid rgba(34, 197, 94, 0.5)' : '1px solid rgba(201, 162, 107, 0.35)', fontWeight: 900 }}>
+                    {isActiveTrial ? '🎁 LIBERADO NO TESTE' : 'MANÉ & TABELA'}
                   </span>
                 </div>
-                <div style={{ fontSize: '0.78rem', color: '#a1a1aa', marginTop: '0.2rem' }}>
-                  Tabela verdade interativa, o que é proposição, regra do MANÉ, De Morgan e equivalências
+                <div style={{ fontSize: '0.77rem', color: '#a1a1aa', marginTop: '0.2rem' }}>
+                  Tabela-verdade interativa, proposições, regra do MANÉ, Leis de De Morgan e equivalências
                 </div>
               </div>
             </div>
 
-            {/* Card 8: Apresentação do Investidor & Projeção SaaS (CLIQUE DIRETO COM POPUP INSTANTÂNEO) */}
+            {/* Card 11: Podcast Tático PMPE */}
             <div
               onClick={() => {
-                try {
-                  sound.playClick();
-                } catch {}
-                setIsInvestorPitchOpen(true);
+                sound.playClick();
+                guardTrial('Podcast Tático PMPE (8 Aulas em Áudio)', () => setIsPodcastOpen(true));
               }}
-              role="button"
-              tabIndex={0}
               style={{
                 cursor: 'pointer',
-                padding: '1.1rem 1.25rem',
+                padding: '1.05rem 1.2rem',
                 borderRadius: '14px',
-                background: 'linear-gradient(135deg, #101217 0%, #151720 100%)',
-                border: '1.5px solid rgba(212, 175, 55, 0.45)',
+                background: 'linear-gradient(135deg, #111216 0%, #18191f 100%)',
+                border: '1px solid #27272a',
                 boxShadow: '0 8px 24px rgba(0, 0, 0, 0.55)',
                 display: 'flex',
                 alignItems: 'center',
-                gap: '1rem',
+                gap: '0.95rem',
                 transition: 'transform 0.2s, box-shadow 0.2s, border-color 0.2s'
               }}
               onMouseEnter={(e) => {
                 e.currentTarget.style.transform = 'translateY(-2px)';
-                e.currentTarget.style.borderColor = '#d4af37';
-                e.currentTarget.style.boxShadow = '0 8px 28px rgba(0, 0, 0, 0.8), 0 0 18px rgba(212, 175, 55, 0.25)';
+                e.currentTarget.style.borderColor = 'rgba(201, 162, 107, 0.5)';
+                e.currentTarget.style.boxShadow = '0 8px 28px rgba(0, 0, 0, 0.8), 0 0 15px rgba(201, 162, 107, 0.15)';
               }}
               onMouseLeave={(e) => {
                 e.currentTarget.style.transform = 'translateY(0)';
-                e.currentTarget.style.borderColor = 'rgba(212, 175, 55, 0.45)';
+                e.currentTarget.style.borderColor = '#27272a';
                 e.currentTarget.style.boxShadow = '0 8px 24px rgba(0, 0, 0, 0.55)';
               }}
             >
@@ -1668,56 +2952,565 @@ export function App() {
                 height: '46px',
                 borderRadius: '12px',
                 background: 'linear-gradient(135deg, #1f232c, #13151b)',
-                border: '1px solid rgba(212, 175, 55, 0.4)',
+                border: '1px solid rgba(201, 162, 107, 0.35)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0
+              }}>
+                <Headphones size={23} color="#c9a26b" />
+              </div>
+              <div style={{ flex: 1 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '0.96rem', fontWeight: 900, color: '#ffffff' }}>
+                    Podcast Tático PMPE
+                  </span>
+                  <span style={{ fontSize: '0.66rem', padding: '0.14rem 0.42rem', borderRadius: '4px', background: 'rgba(201, 162, 107, 0.15)', color: '#c9a26b', border: '1px solid rgba(201, 162, 107, 0.35)', fontWeight: 900 }}>
+                    {isActiveTrial ? '🔒 MATRÍCULA' : '8 AULAS ÁUDIO'}
+                  </span>
+                </div>
+                <div style={{ fontSize: '0.77rem', color: '#a1a1aa', marginTop: '0.2rem' }}>
+                  Revise leis, História de Pernambuco e macetes ouvindo no ônibus, na academia ou na corrida
+                </div>
+              </div>
+            </div>
+
+            {/* Card 12: Operação Rua 16-Bit */}
+            <div
+              onClick={() => {
+                guardTrial('Operação Rua 16-Bit (Ação Tática SNES)', () => {
+                  try { sound.playGunshot38(); } catch {}
+                  setIsActionGameOpen(true);
+                });
+              }}
+              style={{
+                cursor: 'pointer',
+                padding: '1.05rem 1.2rem',
+                borderRadius: '14px',
+                background: 'linear-gradient(135deg, #111216 0%, #18191f 100%)',
+                border: '1px solid #27272a',
+                boxShadow: '0 8px 24px rgba(0, 0, 0, 0.55)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.95rem',
+                transition: 'transform 0.2s, box-shadow 0.2s, border-color 0.2s'
+              }}
+              onMouseEnter={(e) => {
+                e.currentTarget.style.transform = 'translateY(-2px)';
+                e.currentTarget.style.borderColor = 'rgba(201, 162, 107, 0.5)';
+                e.currentTarget.style.boxShadow = '0 8px 28px rgba(0, 0, 0, 0.8), 0 0 15px rgba(201, 162, 107, 0.15)';
+              }}
+              onMouseLeave={(e) => {
+                e.currentTarget.style.transform = 'translateY(0)';
+                e.currentTarget.style.borderColor = '#27272a';
+                e.currentTarget.style.boxShadow = '0 8px 24px rgba(0, 0, 0, 0.55)';
+              }}
+            >
+              <div style={{
+                width: '46px',
+                height: '46px',
+                borderRadius: '12px',
+                background: 'linear-gradient(135deg, #1f232c, #13151b)',
+                border: '1px solid rgba(201, 162, 107, 0.35)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 boxShadow: '0 0 12px rgba(0, 0, 0, 0.6)',
                 flexShrink: 0
               }}>
-                <Award size={24} color="#d4af37" />
+                <Gamepad2 size={23} color="#c9a26b" />
               </div>
               <div style={{ flex: 1 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
-                  <span style={{ fontSize: '0.98rem', fontWeight: 900, color: '#ffffff' }}>
-                    Apresentação Investidores 2026
+                  <span style={{ fontSize: '0.96rem', fontWeight: 900, color: '#ffffff' }}>
+                    Operação Rua 16-Bit
                   </span>
-                  <span style={{ fontSize: '0.68rem', padding: '0.15rem 0.45rem', borderRadius: '4px', background: 'rgba(212, 175, 55, 0.2)', color: '#d4af37', border: '1px solid rgba(212, 175, 55, 0.4)', fontWeight: 900 }}>
-                    PITCH KEYNOTE
+                  <span style={{ fontSize: '0.66rem', padding: '0.14rem 0.42rem', borderRadius: '4px', background: 'rgba(201, 162, 107, 0.15)', color: '#c9a26b', border: '1px solid rgba(201, 162, 107, 0.35)', fontWeight: 900 }}>
+                    {isActiveTrial ? '🔒 MATRÍCULA' : 'PAUSA TÁTICA'}
                   </span>
                 </div>
-                <div style={{ fontSize: '0.78rem', color: '#a1a1aa', marginTop: '0.2rem' }}>
-                  Demonstração dos módulos, simulador interativo de receita SaaS (MRR/ARR) e roteiro do fundador
+                <div style={{ fontSize: '0.77rem', color: '#a1a1aa', marginTop: '0.2rem' }}>
+                  Descontraia entre sessões de estudo: ação policial retrô PMPE estilo SNES
+                </div>
+              </div>
+            </div>
+
+            {/* Card 13 (#7): Termômetro de Nota de Corte PMPE / AOCP */}
+            <div
+              onClick={() => {
+                sound.playClick();
+                setIsCutoffModalOpen(true);
+              }}
+              style={{
+                cursor: 'pointer',
+                padding: '1.05rem 1.2rem',
+                borderRadius: '14px',
+                background: 'linear-gradient(135deg, #11151b 0%, #171a22 100%)',
+                border: '1.5px solid rgba(34, 197, 94, 0.45)',
+                boxShadow: '0 8px 24px rgba(0, 0, 0, 0.55)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.95rem'
+              }}
+            >
+              <div style={{
+                width: '46px',
+                height: '46px',
+                borderRadius: '12px',
+                background: 'rgba(34, 197, 94, 0.15)',
+                border: '1px solid rgba(34, 197, 94, 0.45)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0
+              }}>
+                <Gauge size={23} color="#4ade80" />
+              </div>
+              <div style={{ flex: 1 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '0.96rem', fontWeight: 900, color: '#ffffff' }}>
+                    Termômetro de Nota de Corte
+                  </span>
+                  <span style={{ fontSize: '0.66rem', padding: '0.14rem 0.42rem', borderRadius: '4px', background: 'rgba(34, 197, 94, 0.2)', color: '#86efac', fontWeight: 900 }}>
+                    VAGAS PMPE
+                  </span>
+                </div>
+                <div style={{ fontSize: '0.77rem', color: '#a1a1aa', marginTop: '0.2rem' }}>
+                  Cruza Simulado + Redação + TAF + mínimo 30% por bloco e mostra quantos pontos faltam pras vagas
+                </div>
+              </div>
+            </div>
+
+            {/* Card 14 (#2): Card Pronto para Instagram Stories / Status WhatsApp */}
+            <div
+              onClick={() => {
+                sound.playClick();
+                setStoryCardCustom(null);
+                setIsStoryCardModalOpen(true);
+              }}
+              style={{
+                cursor: 'pointer',
+                padding: '1.05rem 1.2rem',
+                borderRadius: '14px',
+                background: 'linear-gradient(135deg, #18131a 0%, #16141d 100%)',
+                border: '1.5px solid rgba(201, 162, 107, 0.48)',
+                boxShadow: '0 8px 24px rgba(0, 0, 0, 0.55)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.95rem'
+              }}
+            >
+              <div style={{
+                width: '46px',
+                height: '46px',
+                borderRadius: '12px',
+                background: 'rgba(201, 162, 107, 0.16)',
+                border: '1px solid rgba(201, 162, 107, 0.5)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0
+              }}>
+                <Camera size={23} color="#e2c396" />
+              </div>
+              <div style={{ flex: 1 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '0.96rem', fontWeight: 900, color: '#ffffff' }}>
+                    Card para Stories & Status
+                  </span>
+                  <span style={{ fontSize: '0.66rem', padding: '0.14rem 0.42rem', borderRadius: '4px', background: 'rgba(201, 162, 107, 0.2)', color: '#fde68a', fontWeight: 900 }}>
+                    PNG 9:16
+                  </span>
+                </div>
+                <div style={{ fontSize: '0.77rem', color: '#a1a1aa', marginTop: '0.2rem' }}>
+                  Gere arte oficial BASE 35 com sua patente, acertos e ofensiva pronta para postar no Instagram/WhatsApp
+                </div>
+              </div>
+            </div>
+
+            {/* Card 15 (#3): Recrute um Guerreiro (Sistema de Indicação) */}
+            <div
+              onClick={() => {
+                sound.playClick();
+                setIsReferralModalOpen(true);
+              }}
+              style={{
+                cursor: 'pointer',
+                padding: '1.05rem 1.2rem',
+                borderRadius: '14px',
+                background: 'linear-gradient(135deg, #11161a 0%, #151820 100%)',
+                border: '1px solid rgba(56, 189, 248, 0.4)',
+                boxShadow: '0 8px 24px rgba(0, 0, 0, 0.55)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.95rem'
+              }}
+            >
+              <div style={{
+                width: '46px',
+                height: '46px',
+                borderRadius: '12px',
+                background: 'rgba(56, 189, 248, 0.14)',
+                border: '1px solid rgba(56, 189, 248, 0.4)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0
+              }}>
+                <Users size={23} color="#7dd3fc" />
+              </div>
+              <div style={{ flex: 1 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '0.96rem', fontWeight: 900, color: '#ffffff' }}>
+                    Recrute um Guerreiro
+                  </span>
+                  <span style={{ fontSize: '0.66rem', padding: '0.14rem 0.42rem', borderRadius: '4px', background: 'rgba(56, 189, 248, 0.2)', color: '#7dd3fc', fontWeight: 900 }}>
+                    INDICAÇÃO
+                  </span>
+                </div>
+                <div style={{ fontSize: '0.77rem', color: '#a1a1aa', marginTop: '0.2rem' }}>
+                  Compartilhe seu link exclusivo: seu amigo ganha 2 dias grátis e você sobe no ranking de recrutadores
+                </div>
+              </div>
+            </div>
+
+            {/* Card 16 (#4): Ativar Chave VIP (Pós-Pix) */}
+            <div
+              onClick={() => {
+                sound.playClick();
+                setIsRedeemKeyModalOpen(true);
+              }}
+              style={{
+                cursor: 'pointer',
+                padding: '1.05rem 1.2rem',
+                borderRadius: '14px',
+                background: 'linear-gradient(135deg, #17140f 0%, #15161c 100%)',
+                border: '1px solid rgba(201, 162, 107, 0.42)',
+                boxShadow: '0 8px 24px rgba(0, 0, 0, 0.55)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.95rem'
+              }}
+            >
+              <div style={{
+                width: '46px',
+                height: '46px',
+                borderRadius: '12px',
+                background: 'rgba(201, 162, 107, 0.16)',
+                border: '1px solid rgba(201, 162, 107, 0.45)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0
+              }}>
+                <KeyRound size={23} color="#fde68a" />
+              </div>
+              <div style={{ flex: 1 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '0.96rem', fontWeight: 900, color: '#ffffff' }}>
+                    Ativar Chave VIP (Pós-Pix)
+                  </span>
+                  <span style={{ fontSize: '0.66rem', padding: '0.14rem 0.42rem', borderRadius: '4px', background: 'rgba(201, 162, 107, 0.2)', color: '#fde68a', fontWeight: 900 }}>
+                    INSTANTÂNEO
+                  </span>
+                </div>
+                <div style={{ fontSize: '0.77rem', color: '#a1a1aa', marginTop: '0.2rem' }}>
+                  Recebeu um código de liberação do Comandante Gean? Cole aqui para destravar sua conta na hora
+                </div>
+              </div>
+            </div>
+
+            {/* Card 17 (#4): Edital Verticalizado Interativo PMPE 2026 */}
+            <div
+              onClick={() => {
+                sound.playClick();
+                setIsEditalModalOpen(true);
+              }}
+              style={{
+                cursor: 'pointer',
+                padding: '1.05rem 1.2rem',
+                borderRadius: '14px',
+                background: 'linear-gradient(135deg, #121716 0%, #151820 100%)',
+                border: '1.5px solid rgba(34, 197, 94, 0.42)',
+                boxShadow: '0 8px 24px rgba(0, 0, 0, 0.55)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.95rem'
+              }}
+            >
+              <div style={{
+                width: '46px',
+                height: '46px',
+                borderRadius: '12px',
+                background: 'rgba(34, 197, 94, 0.15)',
+                border: '1px solid rgba(34, 197, 94, 0.45)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0
+              }}>
+                <CheckSquare size={23} color="#4ade80" />
+              </div>
+              <div style={{ flex: 1 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '0.96rem', fontWeight: 900, color: '#ffffff' }}>
+                    Edital Verticalizado PMPE
+                  </span>
+                  <span style={{ fontSize: '0.66rem', padding: '0.14rem 0.42rem', borderRadius: '4px', background: 'rgba(34, 197, 94, 0.2)', color: '#86efac', fontWeight: 900 }}>
+                    52 TÓPICOS
+                  </span>
+                </div>
+                <div style={{ fontSize: '0.77rem', color: '#a1a1aa', marginTop: '0.2rem' }}>
+                  Checklist completo das 8 matérias cruzado com sua % real de acerto e botão para treinar cada assunto
+                </div>
+              </div>
+            </div>
+
+            {/* Card 18 (#6): Vídeo-Aulas & Apostilas em PDF (Exclusivo Matriculados) */}
+            <div
+              onClick={() => {
+                sound.playClick();
+                guardTrial('Vídeo-Aulas & Apostilas em PDF (BASE 35)', () => setIsMaterialsModalOpen(true));
+              }}
+              style={{
+                cursor: 'pointer',
+                padding: '1.05rem 1.2rem',
+                borderRadius: '14px',
+                background: 'linear-gradient(135deg, #19121a 0%, #15161f 100%)',
+                border: '1.5px solid rgba(236, 72, 153, 0.42)',
+                boxShadow: '0 8px 24px rgba(0, 0, 0, 0.55)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.95rem'
+              }}
+            >
+              <div style={{
+                width: '46px',
+                height: '46px',
+                borderRadius: '12px',
+                background: 'rgba(236, 72, 153, 0.16)',
+                border: '1px solid rgba(236, 72, 153, 0.45)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0
+              }}>
+                <Video size={23} color="#f472b6" />
+              </div>
+              <div style={{ flex: 1 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '0.96rem', fontWeight: 900, color: '#ffffff' }}>
+                    Vídeo-Aulas & Apostilas PDF
+                  </span>
+                  <span style={{ fontSize: '0.66rem', padding: '0.14rem 0.42rem', borderRadius: '4px', background: 'rgba(236, 72, 153, 0.2)', color: '#f9a8d4', fontWeight: 900 }}>
+                    {isActiveTrial ? '🔒 MATRÍCULA' : 'AULAS VIP'}
+                  </span>
+                </div>
+                <div style={{ fontSize: '0.77rem', color: '#a1a1aa', marginTop: '0.2rem' }}>
+                  Assista às aulas do Comandante direto no app e baixe apostilas em PDF separadas por disciplina
+                </div>
+              </div>
+            </div>
+
+            {/* Card 19 (#1): Caderno de Ouro (Favoritas ⭐ + Anotações Pessoais) */}
+            <div
+              onClick={() => {
+                sound.playClick();
+                setGoldenNotebookTab('bookmarks');
+              }}
+              style={{
+                cursor: 'pointer',
+                padding: '1.05rem 1.2rem',
+                borderRadius: '14px',
+                background: 'linear-gradient(135deg, #1a1610 0%, #15161e 100%)',
+                border: '1.5px solid rgba(251, 191, 36, 0.45)',
+                boxShadow: '0 8px 24px rgba(0, 0, 0, 0.55)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.95rem'
+              }}
+            >
+              <div style={{
+                width: '46px',
+                height: '46px',
+                borderRadius: '12px',
+                background: 'rgba(251, 191, 36, 0.16)',
+                border: '1px solid rgba(251, 191, 36, 0.5)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0
+              }}>
+                <Star size={23} color="#fbbf24" fill="#fbbf24" />
+              </div>
+              <div style={{ flex: 1 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '0.96rem', fontWeight: 900, color: '#ffffff' }}>
+                    Caderno de Ouro ⭐
+                  </span>
+                  <span style={{ fontSize: '0.66rem', padding: '0.14rem 0.42rem', borderRadius: '4px', background: 'rgba(251, 191, 36, 0.2)', color: '#fde68a', fontWeight: 900 }}>
+                    FAVORITAS & NOTAS
+                  </span>
+                </div>
+                <div style={{ fontSize: '0.77rem', color: '#a1a1aa', marginTop: '0.2rem' }}>
+                  Suas questões favoritadas com lembretes pessoais na nuvem + botão para treinar só elas
+                </div>
+              </div>
+            </div>
+
+            {/* Card 20 (#5): Radar de Tempo por Matéria (Gestão de Prova AOCP) */}
+            <div
+              onClick={() => {
+                sound.playClick();
+                setGoldenNotebookTab('timing');
+              }}
+              style={{
+                cursor: 'pointer',
+                padding: '1.05rem 1.2rem',
+                borderRadius: '14px',
+                background: 'linear-gradient(135deg, #10161e 0%, #141720 100%)',
+                border: '1px solid rgba(56, 189, 248, 0.42)',
+                boxShadow: '0 8px 24px rgba(0, 0, 0, 0.55)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.95rem'
+              }}
+            >
+              <div style={{
+                width: '46px',
+                height: '46px',
+                borderRadius: '12px',
+                background: 'rgba(56, 189, 248, 0.16)',
+                border: '1px solid rgba(56, 189, 248, 0.45)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0
+              }}>
+                <Clock size={23} color="#38bdf8" />
+              </div>
+              <div style={{ flex: 1 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '0.96rem', fontWeight: 900, color: '#ffffff' }}>
+                    Radar de Tempo AOCP
+                  </span>
+                  <span style={{ fontSize: '0.66rem', padding: '0.14rem 0.42rem', borderRadius: '4px', background: 'rgba(56, 189, 248, 0.2)', color: '#7dd3fc', fontWeight: 900 }}>
+                    META ≤ 3M/Q
+                  </span>
+                </div>
+                <div style={{ fontSize: '0.77rem', color: '#a1a1aa', marginTop: '0.2rem' }}>
+                  Descubra em qual matéria você está travando e se vai dar tempo de fazer 60Q + Redação em 4h
+                </div>
+              </div>
+            </div>
+
+            {/* Card 21 (#3): Modo "Portão de Prova" (Revisão Turbo 24h Antes) */}
+            <div
+              onClick={() => {
+                sound.playClick();
+                setIsPortaoProvaOpen(true);
+              }}
+              style={{
+                cursor: 'pointer',
+                padding: '1.05rem 1.2rem',
+                borderRadius: '14px',
+                background: 'linear-gradient(135deg, #1b1012 0%, #17131a 100%)',
+                border: '1.5px solid rgba(239, 68, 68, 0.48)',
+                boxShadow: '0 8px 24px rgba(0, 0, 0, 0.55)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.95rem'
+              }}
+            >
+              <div style={{
+                width: '46px',
+                height: '46px',
+                borderRadius: '12px',
+                background: 'rgba(239, 68, 68, 0.2)',
+                border: '1px solid rgba(239, 68, 68, 0.5)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0
+              }}>
+                <Flame size={23} color="#f87171" />
+              </div>
+              <div style={{ flex: 1 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '0.96rem', fontWeight: 900, color: '#ffffff' }}>
+                    Modo "Portão de Prova"
+                  </span>
+                  <span style={{ fontSize: '0.66rem', padding: '0.14rem 0.42rem', borderRadius: '4px', background: '#dc2626', color: '#ffffff', fontWeight: 900 }}>
+                    VÉSPERA 24H
+                  </span>
+                </div>
+                <div style={{ fontSize: '0.77rem', color: '#a1a1aa', marginTop: '0.2rem' }}>
+                  Revisão turbo sem distração: 20 prazos fatais, 16 mnemônicos, 12 marcos de PE, RLM e Redação 40pts
+                </div>
+              </div>
+            </div>
+
+            {/* Card 22 (#6): Checkout Pix no App (QR Code Oficial) */}
+            <div
+              onClick={() => {
+                sound.playClick();
+                setPixCheckoutPlan(isActiveTrial ? 'matricula_completa' : 'atualizacao_base35');
+              }}
+              style={{
+                cursor: 'pointer',
+                padding: '1.05rem 1.2rem',
+                borderRadius: '14px',
+                background: 'linear-gradient(135deg, #0f1a17 0%, #13171e 100%)',
+                border: '1.5px solid rgba(16, 185, 129, 0.45)',
+                boxShadow: '0 8px 24px rgba(0, 0, 0, 0.55)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.95rem'
+              }}
+            >
+              <div style={{
+                width: '46px',
+                height: '46px',
+                borderRadius: '12px',
+                background: 'rgba(16, 185, 129, 0.18)',
+                border: '1px solid rgba(16, 185, 129, 0.5)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0
+              }}>
+                <QrCode size={23} color="#34d399" />
+              </div>
+              <div style={{ flex: 1 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '0.96rem', fontWeight: 900, color: '#ffffff' }}>
+                    Pagar com Pix no App
+                  </span>
+                  <span style={{ fontSize: '0.66rem', padding: '0.14rem 0.42rem', borderRadius: '4px', background: 'rgba(16, 185, 129, 0.22)', color: '#6ee7b7', fontWeight: 900 }}>
+                    QR CODE PIX
+                  </span>
+                </div>
+                <div style={{ fontSize: '0.77rem', color: '#a1a1aa', marginTop: '0.2rem' }}>
+                  Gere QR Code Pix oficial + Copia-e-Cola na hora para liberar Matrícula ou Atualização BASE 35
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Seletor de Categoria, Semanas e Blocos PMPE */}
-          <CategorySelector
-            categories={CATEGORIES}
-            selectedCategoryId={selectedCategory}
-            onSelectCategory={setSelectedCategory}
-            hasCustomDecks={hasCustomDecks}
-            selectedSimulado={selectedSimulado}
-            onSelectSimulado={setSelectedSimulado}
-            totalFilteredQuestions={filteredQuestions.length}
-            searchQuery={searchQuery}
-            onSearchChange={setSearchQuery}
-          />
-
           {/* BANNER MILITAR: DISPUTA DE PELOTÃO • DUELO 1 VS 1 TÁTICO */}
           <div 
             onClick={() => {
-              sound.playGunshot38();
-              setIsPlatoonDuelOpen(true);
+              guardTrial('Duelo 1 vs 1 do Pelotão (5 Tiros Táticos)', () => {
+                sound.playGunshot38();
+                setIsPlatoonDuelOpen(true);
+              });
             }}
             style={{
               cursor: 'pointer',
               padding: '1.15rem 1.4rem',
               borderRadius: '14px',
-              background: 'linear-gradient(135deg, #101217 0%, #151720 100%)',
-              border: '1.5px solid rgba(212, 175, 55, 0.45)',
+              background: 'linear-gradient(135deg, #111216 0%, #18191f 100%)',
+              border: '1.5px solid rgba(201, 162, 107, 0.45)',
               boxShadow: '0 8px 24px rgba(0, 0, 0, 0.6)',
               display: 'flex',
               alignItems: 'center',
@@ -1729,7 +3522,7 @@ export function App() {
             }}
             onMouseEnter={(e) => {
               e.currentTarget.style.transform = 'translateY(-2px)';
-              e.currentTarget.style.boxShadow = '0 8px 28px rgba(0, 0, 0, 0.8), 0 0 20px rgba(212, 175, 55, 0.2)';
+              e.currentTarget.style.boxShadow = '0 8px 28px rgba(0, 0, 0, 0.8), 0 0 20px rgba(201, 162, 107, 0.2)';
             }}
             onMouseLeave={(e) => {
               e.currentTarget.style.transform = 'translateY(0)';
@@ -1742,21 +3535,21 @@ export function App() {
                 height: '46px',
                 borderRadius: '12px',
                 background: 'linear-gradient(135deg, #1f232c, #13151b)',
-                border: '1px solid rgba(212, 175, 55, 0.4)',
+                border: '1px solid rgba(201, 162, 107, 0.4)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 boxShadow: '0 0 15px rgba(0, 0, 0, 0.5)',
                 flexShrink: 0
               }}>
-                <Swords size={24} color="#d4af37" />
+                <Swords size={24} color="#c9a26b" />
               </div>
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                   <span style={{ fontSize: '1.05rem', fontWeight: 900, color: '#ffffff', textTransform: 'uppercase', letterSpacing: '0.02em' }}>
                     ⚔️ DUELO 1 VS 1 DO PELOTÃO (5 TIROS TÁTICOS)
                   </span>
-                  <span style={{ fontSize: '0.68rem', padding: '0.15rem 0.5rem', borderRadius: '4px', background: 'rgba(212, 175, 55, 0.15)', color: '#d4af37', border: '1px solid rgba(212, 175, 55, 0.35)', fontWeight: 900 }}>
+                  <span style={{ fontSize: '0.68rem', padding: '0.15rem 0.5rem', borderRadius: '4px', background: 'rgba(201, 162, 107, 0.15)', color: '#c9a26b', border: '1px solid rgba(201, 162, 107, 0.35)', fontWeight: 900 }}>
                     DISPUTA DIRETA
                   </span>
                 </div>
@@ -1772,13 +3565,13 @@ export function App() {
                 onClick={(e) => {
                   e.stopPropagation();
                   sound.playClick();
-                  setIsAnalyticsModalOpen(true);
+                  guardTrial('Telemetria e Ranking do Pelotão', () => setIsAnalyticsModalOpen(true));
                 }}
                 style={{
                   padding: '0.55rem 0.95rem',
                   borderRadius: '10px',
                   background: 'rgba(255, 255, 255, 0.05)',
-                  border: '1px solid rgba(212, 175, 55, 0.35)',
+                  border: '1px solid rgba(201, 162, 107, 0.35)',
                   color: '#f4f4f5',
                   fontWeight: 800,
                   fontSize: '0.82rem',
@@ -1794,7 +3587,7 @@ export function App() {
                 gap: '0.45rem',
                 padding: '0.55rem 1.15rem',
                 borderRadius: '10px',
-                background: 'linear-gradient(135deg, #c59b27, #967117)',
+                background: 'linear-gradient(135deg, #b88e58, #7c5c34)',
                 color: '#07080a',
                 fontWeight: 900,
                 fontSize: '0.84rem',
@@ -1808,6 +3601,8 @@ export function App() {
 
           {/* Seletor de Modo de Jogo */}
           <ModeSelector
+            isTrialMode={isActiveTrial}
+            onRequestTrialUpgrade={requestTrialUpgrade}
             onSelectMode={(mode) => {
               setGameSessionNonce((prev) => prev + 1);
               setActiveMode(mode);
@@ -1816,11 +3611,36 @@ export function App() {
         </>
       )}
 
+      {/* MODO LIVRE DE QUESTÕES (SIMULADO SEM VIDAS + BATERIA RELÂMPAGO 10Q + CADERNO DE OURO) */}
+      {activeMode === 'quiz' && (
+        <QuizGame
+          key={`quiz-${selectedCategory}-${selectedSimulado}-${smartFilter}-${blitzQuestionsOverride ? 'blitz' : 'std'}-${gameSessionNonce}`}
+          userName={currentUser || undefined}
+          questions={
+            blitzQuestionsOverride && blitzQuestionsOverride.length > 0
+              ? blitzQuestionsOverride
+              : filteredQuestions.length > 0
+                ? filteredQuestions
+                : accessibleQuestions
+          }
+          onFinish={(res) => {
+            setBlitzQuestionsOverride(null);
+            handleQuizFinish(res);
+          }}
+          onExit={() => {
+            setBlitzQuestionsOverride(null);
+            setActiveMode(null);
+          }}
+          onAwardXp={addXp}
+          onQuestionAnswered={handleQuestionAnswered}
+        />
+      )}
+
       {/* NOVO MODO: OPERAÇÃO SOBREVIVÊNCIA (TIRO CERTO) */}
       {activeMode === 'survival' && (
         <SurvivalGame
           key={`survival-${selectedCategory}-${selectedSimulado}-${gameSessionNonce}`}
-          questions={filteredQuestions.length > 0 ? filteredQuestions : questions}
+          questions={filteredQuestions.length > 0 ? filteredQuestions : accessibleQuestions}
           userName={currentUser || ''}
           onFinish={handleQuizFinish}
           onExit={() => setActiveMode(null)}
@@ -1844,7 +3664,7 @@ export function App() {
       {activeMode === 'battle' && (
         <BossBattleGame
           key={`battle-${selectedCategory}-${selectedSimulado}-${gameSessionNonce}`}
-          questions={filteredQuestions.length > 0 ? filteredQuestions : questions}
+          questions={filteredQuestions.length > 0 ? filteredQuestions : accessibleQuestions}
           boss={BOSS_ENEMIES[0]}
           onFinish={handleBossFinish}
           onExit={() => setActiveMode(null)}
@@ -1857,7 +3677,7 @@ export function App() {
       {activeMode === 'flashcards' && (
         <FlashcardGame
           key={`flashcards-${selectedCategory}-${selectedSimulado}-${gameSessionNonce}`}
-          cards={filteredFlashcards.length > 0 ? filteredFlashcards : flashcards}
+          cards={filteredFlashcards.length > 0 ? filteredFlashcards : accessibleFlashcards}
           onFinish={handleFlashcardFinish}
           onExit={() => setActiveMode(null)}
         />
@@ -1867,7 +3687,7 @@ export function App() {
       {activeMode === 'maze' && (
         <TacticalMazeGame
           key={`maze-${selectedCategory}-${gameSessionNonce}`}
-          questions={questions}
+          questions={accessibleQuestions}
           selectedCategory={selectedCategory}
           onBack={() => setActiveMode(null)}
           onFinishGame={(summary) => {
@@ -1954,7 +3774,7 @@ export function App() {
       <QuestionPdfModal
         isOpen={isPdfModalOpen}
         onClose={() => setIsPdfModalOpen(false)}
-        questions={questions}
+        questions={accessibleQuestions}
         initialSimuladoId={selectedSimulado}
         userName={currentUser}
       />
@@ -1968,11 +3788,8 @@ export function App() {
         userName={currentUser}
       />
 
-      {/* MODAL: CADERNO DE LEIS SECAS DO EDITAL PMPE (VADE MECUM) */}
-      <MilitaryLawBookletModal
-        isOpen={isLawBookletOpen}
-        onClose={() => setIsLawBookletOpen(false)}
-      />
+      {/* TOAST VISUAL GLOBAL DA VOZ MOTIVACIONAL IRÔNICA BASE 35 */}
+      <IronicVoiceToast />
 
       {/* BANNER / MODAL TÁTICO: ALARME DE ESTUDOS DISPARADO */}
       {showStudyAlarmBanner && (
@@ -2019,8 +3836,8 @@ export function App() {
               gap: '0.4rem',
               padding: '0.25rem 0.85rem',
               borderRadius: '999px',
-              background: 'rgba(234, 179, 8, 0.15)',
-              border: '1px solid rgba(234, 179, 8, 0.4)',
+              background: 'rgba(201, 162, 107, 0.15)',
+              border: '1px solid rgba(201, 162, 107, 0.4)',
               color: '#facc15',
               fontSize: '0.78rem',
               fontWeight: 800,
@@ -2137,23 +3954,39 @@ export function App() {
         />
       )}
 
-      {/* MODAL: SIMULADO GERAL OFICIAL DE DOMINGO (60 QUESTÕES ESPELHO AOCP) */}
+      {/* MODAL: SIMULADO GERAL OFICIAL DE DOMINGO (60 QUESTÕES ESPELHO AOCP + FOLHA ÓPTICA) */}
       {isSundaySimuladoOpen && (
         <SundaySimuladoModal
-          onClose={() => setIsSundaySimuladoOpen(false)}
-          allQuestions={questions}
+          onClose={() => {
+            setIsSundaySimuladoOpen(false);
+            setSundayHistoryTick((t) => t + 1);
+          }}
+          allQuestions={accessibleQuestions}
           userName={currentUser || 'Soldado'}
           onQuestionAnswered={handleQuestionAnswered}
+          onOpenStoryCard={(score, total, editionNumber) => {
+            setIsSundaySimuladoOpen(false);
+            setStoryCardCustom({
+              headline: `SIMULADO OFICIAL DE DOMINGO #${editionNumber}`,
+              value: `${score}/${total}`,
+              label: `PONTUAÇÃO OFICIAL AOCP (${Math.round((score / Math.max(1, total)) * 100)}%)`
+            });
+            setIsStoryCardModalOpen(true);
+          }}
         />
       )}
 
-      {/* MODAL: DUELO 1 VS 1 DO PELOTÃO */}
+      {/* MODAL: DUELO 1 VS 1 DO PELOTÃO (COM LINK DIRETO WHATSAPP & AUTO-JOIN ?desafio=) */}
       {isPlatoonDuelOpen && (
         <PlatoonDuelModal
-          onClose={() => setIsPlatoonDuelOpen(false)}
-          allQuestions={questions}
+          onClose={() => {
+            setIsPlatoonDuelOpen(false);
+            setIncomingChallengeCode(null);
+          }}
+          allQuestions={accessibleQuestions}
           userName={currentUser || 'Soldado'}
           onQuestionAnswered={handleQuestionAnswered}
+          initialRoomCode={incomingChallengeCode || undefined}
         />
       )}
 
@@ -2180,71 +4013,233 @@ export function App() {
         />
       )}
 
-      {/* MODAL: QG DA REDAÇÃO PMPE (AOCP 20 A 30 LINHAS) */}
-      <RedacaoPmpeModal
-        isOpen={isRedacaoOpen}
-        onClose={() => setIsRedacaoOpen(false)}
-        userName={currentUser || 'Soldado PMPE'}
-      />
+      {/* MODAL: QG DA REDAÇÃO PMPE (AOCP 20 A 30 LINHAS) — LAZY 4G (só carrega OCR quando abrir!) */}
+      {isRedacaoOpen && (
+        <RedacaoPmpeModal
+          isOpen={isRedacaoOpen}
+          onClose={() => setIsRedacaoOpen(false)}
+          userName={currentUser || 'Soldado PMPE'}
+          hasBase35Update={hasBase35Update}
+          onRequestUpgrade={requestBase35Upgrade}
+        />
+      )}
 
       {/* MODAL: RAIO-X RADAR DE PROFICIÊNCIA */}
-      <ProficiencyRadarModal
-        isOpen={isRadarOpen}
-        onClose={() => setIsRadarOpen(false)}
-        currentUser={currentUser}
-        onNavigateToCategory={(catId) => {
-          setSelectedCategory(catId as any);
-          setIsRadarOpen(false);
-        }}
-      />
+      {isRadarOpen && (
+        <ProficiencyRadarModal
+          isOpen={isRadarOpen}
+          onClose={() => setIsRadarOpen(false)}
+          currentUser={currentUser}
+          onNavigateToCategory={(catId) => {
+            setSelectedCategory(catId as any);
+            setIsRadarOpen(false);
+          }}
+        />
+      )}
 
       {/* MODAL: SIMULADOR OFICIAL DO TAF PMPE */}
-      <TafSimulatorModal
-        isOpen={isTafOpen}
-        onClose={() => setIsTafOpen(false)}
-        userName={currentUser || 'Soldado PMPE'}
-      />
+      {isTafOpen && (
+        <TafSimulatorModal
+          isOpen={isTafOpen}
+          onClose={() => setIsTafOpen(false)}
+          userName={currentUser || 'Soldado PMPE'}
+        />
+      )}
 
-      {/* MODAL: LABORATÓRIO DE PEGADINHAS DA AOCP */}
-      <AocpPegadinhasModal
-        isOpen={isPegadinhasOpen}
-        onClose={() => setIsPegadinhasOpen(false)}
-      />
+      {/* MODAL: LABORATÓRIO DE PEGADINHAS + BATE-PRONTO LEI SECA (CERTO/ERRADO) */}
+      {isPegadinhasOpen && (
+        <AocpPegadinhasModal
+          isOpen={isPegadinhasOpen}
+          onClose={() => setIsPegadinhasOpen(false)}
+          onTrapAnswered={(isCorrect, xpEarned) => {
+            if (xpEarned > 0) addXp(xpEarned);
+            if (currentUser) {
+              const mRes = recordDailyMissionProgress(currentUser, {
+                kind: 'review_or_trap',
+                isCorrect
+              });
+              setDailyMissionsTick((t) => t + 1);
+              if (mRes.xpAwarded > 0) addXp(mRes.xpAwarded);
+            }
+          }}
+        />
+      )}
+
+      {/* #4 MODAL: EDITAL VERTICALIZADO INTERATIVO PMPE 2026 */}
+      {isEditalModalOpen && currentUser && (
+        <EditalVerticalizadoModal
+          userName={currentUser}
+          allQuestions={accessibleQuestions}
+          onClose={() => setIsEditalModalOpen(false)}
+          onTrainTopic={(catId, keyword) => {
+            setSelectedCategory(catId);
+            setSelectedSimulado('all');
+            setSmartFilter('all');
+            setSearchQuery(keyword);
+            setBlitzQuestionsOverride(null);
+            setGameSessionNonce((p) => p + 1);
+            setActiveMode('quiz');
+          }}
+        />
+      )}
+
+      {/* #6 MODAL: VÍDEO-AULAS & APOSTILAS PDF */}
+      {isMaterialsModalOpen && (
+        <StudyMaterialsModal
+          onClose={() => setIsMaterialsModalOpen(false)}
+        />
+      )}
+
+      {/* #1 & #5 MODAL: CADERNO DE OURO ⭐ + RADAR DE TEMPO POR MATÉRIA AOCP */}
+      {goldenNotebookTab && currentUser && (
+        <GoldenNotebookModal
+          userName={currentUser}
+          allQuestions={accessibleQuestions}
+          initialTab={goldenNotebookTab}
+          onClose={() => setGoldenNotebookTab(null)}
+          onStartBookmarksQuiz={(favQs) => {
+            setBlitzQuestionsOverride(favQs);
+            setGameSessionNonce((p) => p + 1);
+            setActiveMode('quiz');
+          }}
+        />
+      )}
+
+      {/* #3 MODAL: MODO "PORTÃO DE PROVA" (REVISÃO TURBO 24H ANTES) */}
+      {isPortaoProvaOpen && (
+        <PortaoProvaModal
+          onClose={() => setIsPortaoProvaOpen(false)}
+        />
+      )}
+
+      {/* #6 MODAL: CHECKOUT PIX AUTOMÁTICO DENTRO DO APP */}
+      {pixCheckoutPlan && currentUser && (
+        <PixCheckoutModal
+          userName={currentUser}
+          initialPlan={pixCheckoutPlan}
+          onClose={() => setPixCheckoutPlan(null)}
+          onPaymentConfirmed={(paidPlan) => {
+            if (paidPlan === 'matricula_completa') {
+              setTrialStatus({ isTrial: false, isExpired: false, remainingMs: 0, remainingLabel: '' });
+              setHasBase35Update(true);
+            } else if (paidPlan === 'atualizacao_base35') {
+              setHasBase35Update(true);
+            }
+            setUpgradeModalFeature(null);
+            setTrialModalFeature(null);
+            setTimeout(() => setPixCheckoutPlan(null), 1200);
+          }}
+        />
+      )}
+
+      {/* #4 POMODORO MILITAR FLUTUANTE COM TOQUE DE CORNETA */}
+      {currentUser && (
+        <MilitaryPomodoroWidget
+          onFocusCycleComplete={(mins) => {
+            addXp(50);
+            const updatedFeed = recordPlatformActivityEvent(
+              currentUser,
+              'milestone',
+              `Pomodoro Militar Concluído (${mins} min)`,
+              '+50 XP de foco tático'
+            );
+            setLiveTelemetry(updatedFeed);
+          }}
+        />
+      )}
+
+      {/* #7 MODAL: TERMÔMETRO DE NOTA DE CORTE PMPE / AOCP */}
+      {isCutoffModalOpen && currentUser && (
+        <CutoffThermometerModal
+          userName={currentUser}
+          stats={stats}
+          onClose={() => setIsCutoffModalOpen(false)}
+          onOpenSundaySimulado={handleOpenSundaySimuladoGuarded}
+          onOpenRedacao={() => guardTrial('QG da Redação PMPE', () => setIsRedacaoOpen(true))}
+          onOpenTaf={() => setIsTafOpen(true)}
+        />
+      )}
+
+      {/* #2 MODAL: CARD PRONTO PARA INSTAGRAM STORIES / STATUS WHATSAPP */}
+      {isStoryCardModalOpen && currentUser && (
+        <StoryCardModal
+          userName={currentUser}
+          stats={stats}
+          customHeadline={storyCardCustom?.headline}
+          customHighlightValue={storyCardCustom?.value}
+          customHighlightLabel={storyCardCustom?.label}
+          onClose={() => {
+            setIsStoryCardModalOpen(false);
+            setStoryCardCustom(null);
+          }}
+        />
+      )}
+
+      {/* #3 MODAL: RECRUTE UM GUERREIRO (PROGRAMA DE INDICAÇÃO) */}
+      {isReferralModalOpen && currentUser && (
+        <ReferralModal
+          userName={currentUser}
+          onClose={() => setIsReferralModalOpen(false)}
+        />
+      )}
+
+      {/* #4 MODAL: RESGATAR CHAVE VIP PÓS-PIX */}
+      {isRedeemKeyModalOpen && currentUser && (
+        <RedeemKeyModal
+          userName={currentUser}
+          onClose={() => setIsRedeemKeyModalOpen(false)}
+          onUnlocked={(plan) => {
+            if (plan === 'matricula_completa') {
+              setTrialStatus({ isTrial: false, isExpired: false, remainingMs: 0, remainingLabel: '' });
+              setHasBase35Update(true);
+            } else if (plan === 'atualizacao_base35') {
+              setHasBase35Update(true);
+            }
+            setUpgradeModalFeature(null);
+            setTrialModalFeature(null);
+            setTimeout(() => setIsRedeemKeyModalOpen(false), 1200);
+          }}
+        />
+      )}
 
       {/* MODAL: CERTIFICADO MILITAR DE CONCLUSÃO */}
-      <MilitaryCertificateModal
-        isOpen={isCertificateOpen}
-        onClose={() => setIsCertificateOpen(false)}
-        userName={currentUser || 'Soldado Combatente'}
-        userLevel={stats.level}
-        totalAnswered={stats.totalAnswered}
-        correctAnswers={stats.correctAnswers}
-        xp={stats.xp}
-      />
+      {isCertificateOpen && (
+        <MilitaryCertificateModal
+          isOpen={isCertificateOpen}
+          onClose={() => setIsCertificateOpen(false)}
+          userName={currentUser || 'Soldado Combatente'}
+          userLevel={stats.level}
+          totalAnswered={stats.totalAnswered}
+          correctAnswers={stats.correctAnswers}
+          xp={stats.xp}
+        />
+      )}
 
       {/* MODAL: OPERAÇÃO RETA FINAL (ÚLTIMOS 15 DIAS) */}
-      <RetaFinalModal
-        isOpen={isRetaFinalOpen}
-        onClose={() => setIsRetaFinalOpen(false)}
-        userName={currentUser || 'Soldado PMPE'}
-        onStartSurvival={(catId) => {
-          setSelectedCategory(catId as any);
-          setActiveMode('survival');
-          setIsRetaFinalOpen(false);
-        }}
-        onOpenSimulado={() => {
-          setIsRetaFinalOpen(false);
-          setIsSundaySimuladoOpen(true);
-        }}
-        onOpenRedacao={() => {
-          setIsRetaFinalOpen(false);
-          setIsRedacaoOpen(true);
-        }}
-        onOpenMistakes={() => {
-          setIsRetaFinalOpen(false);
-          setIsMistakeNotebookOpen(true);
-        }}
-      />
+      {isRetaFinalOpen && (
+        <RetaFinalModal
+          isOpen={isRetaFinalOpen}
+          onClose={() => setIsRetaFinalOpen(false)}
+          userName={currentUser || 'Soldado PMPE'}
+          onStartSurvival={(catId) => {
+            setSelectedCategory(catId as any);
+            setActiveMode('survival');
+            setIsRetaFinalOpen(false);
+          }}
+          onOpenSimulado={() => {
+            setIsRetaFinalOpen(false);
+            handleOpenSundaySimuladoGuarded();
+          }}
+          onOpenRedacao={() => {
+            setIsRetaFinalOpen(false);
+            setIsRedacaoOpen(true);
+          }}
+          onOpenMistakes={() => {
+            setIsRetaFinalOpen(false);
+            setIsMistakeNotebookOpen(true);
+          }}
+        />
+      )}
 
       {/* MODAL: PODCAST TÁTICO / FLASH-AULAS EM ÁUDIO */}
       {isPodcastOpen && (
@@ -2253,7 +4248,83 @@ export function App() {
           userName={currentUser || 'Soldado'}
         />
       )}
+
+      {/* ESTÚDIO DE VOZ REAL (GRAVAR NO MICROFONE OU ENVIAR ÁUDIO MP3 / WHATSAPP) */}
+      {isVoiceStudioOpen && (
+        <VoiceStudioModal
+          isOpen={isVoiceStudioOpen}
+          onClose={() => setIsVoiceStudioOpen(false)}
+        />
+      )}
+
+      {/* RELATÓRIO COMPLETO DE ESTUDOS, TEMPO ACUMULADO & HISTÓRICO DE ENTRADAS/SAÍDAS */}
+      {isStudyReportOpen && (
+        <StudentStudyReportModal
+          isOpen={isStudyReportOpen}
+          onClose={() => setIsStudyReportOpen(false)}
+          userName={currentUser || 'Soldado'}
+          stats={stats}
+          telemetry={liveTelemetry}
+        />
+      )}
+
+      {/* MODAL DE ATUALIZAÇÃO PAGA BASE 35 VIA WHATSAPP DO COMANDANTE GEAN */}
+      {upgradeModalFeature && currentUser && (
+        <Base35UpgradeModal
+          userName={currentUser}
+          config={base35Config}
+          featureLabel={upgradeModalFeature}
+          fullScreen={false}
+          onClose={() => setUpgradeModalFeature(null)}
+          onOpenRedeemKey={() => {
+            setUpgradeModalFeature(null);
+            setIsRedeemKeyModalOpen(true);
+          }}
+          onOpenPixCheckout={() => {
+            setUpgradeModalFeature(null);
+            setPixCheckoutPlan('atualizacao_base35');
+          }}
+          onUnlocked={(nextCfg) => {
+            setHasBase35Update(true);
+            setBase35Config(nextCfg);
+            setUpgradeModalFeature(null);
+          }}
+        />
+      )}
+
+      {/* MODAL DE CONVERSÃO DO TESTE GRÁTIS 2 DIAS (DEGUSTAÇÃO -> MATRÍCULA COMPLETA WHATSAPP) */}
+      {trialModalFeature && currentUser && (
+        <TrialGateModal
+          userName={currentUser}
+          phoneNumber={userPhoneNumber}
+          config={base35Config}
+          trial={trialStatus}
+          featureLabel={trialModalFeature}
+          expired={false}
+          statsSummary={{
+            totalAnswered: stats.totalAnswered,
+            correctAnswers: stats.correctAnswers,
+            accuracy: stats.totalAnswered > 0 ? Math.round((stats.correctAnswers / stats.totalAnswered) * 100) : 0
+          }}
+          onClose={() => setTrialModalFeature(null)}
+          onOpenRedeemKey={() => {
+            setTrialModalFeature(null);
+            setIsRedeemKeyModalOpen(true);
+          }}
+          onOpenPixCheckout={() => {
+            setTrialModalFeature(null);
+            setPixCheckoutPlan('matricula_completa');
+          }}
+          onConvertedToFull={(nextCfg, unlocked) => {
+            setTrialStatus({ isTrial: false, isExpired: false, remainingMs: 0, remainingLabel: '' });
+            setHasBase35Update(unlocked);
+            setBase35Config(nextCfg);
+            setTrialModalFeature(null);
+          }}
+        />
+      )}
     </div>
+    </Suspense>
   );
 }
 

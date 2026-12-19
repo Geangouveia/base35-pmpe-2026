@@ -571,7 +571,7 @@ export const StudyScheduleModal: React.FC<StudyScheduleModalProps> = ({
                 {/* Regime de Trabalho */}
                 <div style={{ background: 'rgba(255, 255, 255, 0.03)', padding: '1.25rem', borderRadius: '16px', border: '1px solid rgba(255, 255, 255, 0.08)' }}>
                   <label style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.88rem', fontWeight: 800, color: '#f1f5f9', marginBottom: '0.75rem' }}>
-                    <Brain size={18} color="#f59e0b" />
+                    <Brain size={18} color="#c9a26b" />
                     <span>Qual é o seu regime de trabalho atual?</span>
                   </label>
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '0.6rem' }}>
@@ -592,13 +592,13 @@ export const StudyScheduleModal: React.FC<StudyScheduleModalProps> = ({
                           padding: '0.85rem',
                           borderRadius: '12px',
                           textAlign: 'left',
-                          background: routine === item.id ? 'rgba(234, 179, 8, 0.2)' : 'rgba(255, 255, 255, 0.05)',
+                          background: routine === item.id ? 'rgba(201, 162, 107, 0.2)' : 'rgba(255, 255, 255, 0.05)',
                           border: routine === item.id ? '2px solid #eab308' : '1px solid rgba(255, 255, 255, 0.12)',
                           color: '#ffffff',
                           cursor: 'pointer',
                         }}
                       >
-                        <div style={{ fontWeight: 800, fontSize: '0.85rem', color: routine === item.id ? '#fbbf24' : '#f8fafc' }}>
+                        <div style={{ fontWeight: 800, fontSize: '0.85rem', color: routine === item.id ? '#e2c396' : '#f8fafc' }}>
                           {item.label}
                         </div>
                         <div style={{ fontSize: '0.72rem', color: '#94a3b8', marginTop: '0.2rem' }}>{item.desc}</div>
@@ -827,7 +827,7 @@ export const StudyScheduleModal: React.FC<StudyScheduleModalProps> = ({
                                   block.type === 'questoes'
                                     ? 'rgba(56, 189, 248, 0.2)'
                                     : block.type === 'revisao'
-                                    ? 'rgba(245, 158, 11, 0.2)'
+                                    ? 'rgba(201, 162, 107, 0.2)'
                                     : block.type === 'simulado'
                                     ? 'rgba(239, 68, 68, 0.2)'
                                     : 'rgba(168, 85, 247, 0.2)',
@@ -835,7 +835,7 @@ export const StudyScheduleModal: React.FC<StudyScheduleModalProps> = ({
                                   block.type === 'questoes'
                                     ? '#38bdf8'
                                     : block.type === 'revisao'
-                                    ? '#fbbf24'
+                                    ? '#e2c396'
                                     : block.type === 'simulado'
                                     ? '#f87171'
                                     : '#c084fc',
@@ -872,15 +872,15 @@ export const StudyScheduleModal: React.FC<StudyScheduleModalProps> = ({
                     style={{
                       marginTop: '1.25rem',
                       padding: '0.85rem 1.15rem',
-                      background: 'rgba(234, 179, 8, 0.08)',
-                      border: '1px solid rgba(234, 179, 8, 0.25)',
+                      background: 'rgba(201, 162, 107, 0.08)',
+                      border: '1px solid rgba(201, 162, 107, 0.25)',
                       borderRadius: '12px',
                       display: 'flex',
                       alignItems: 'center',
                       gap: '0.65rem',
                     }}
                   >
-                    <Brain size={22} color="#fbbf24" style={{ flexShrink: 0 }} />
+                    <Brain size={22} color="#e2c396" style={{ flexShrink: 0 }} />
                     <p style={{ margin: 0, fontSize: '0.78rem', color: '#cbd5e1', lineHeight: 1.45 }}>
                       <strong>Dica de Ouro de Neurociência:</strong> Para cada 50 minutos de estudo concentrado,
                       faça uma pausa de 10 minutos (Técnica Pomodoro). Durante a pausa, beba água e não mexa em redes
@@ -930,7 +930,7 @@ export const StudyScheduleModal: React.FC<StudyScheduleModalProps> = ({
 
                       {/* Seletor de Horário */}
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                        <AlarmClock size={18} color="#fbbf24" />
+                        <AlarmClock size={18} color="#e2c396" />
                         <span style={{ fontSize: '0.82rem', color: '#cbd5e1', fontWeight: 700 }}>Horário:</span>
                         <input
                           type="time"
@@ -985,7 +985,7 @@ export const StudyScheduleModal: React.FC<StudyScheduleModalProps> = ({
                     {/* CADASTRO DE WHATSAPP E E-MAIL DO ALUNO PARA AUTOMAÇÃO DE DISPARO */}
                     <div style={{
                       background: 'rgba(0, 0, 0, 0.45)',
-                      border: '1.5px solid rgba(245, 158, 11, 0.35)',
+                      border: '1.5px solid rgba(201, 162, 107, 0.35)',
                       borderRadius: '12px',
                       padding: '0.85rem 1rem',
                       marginBottom: '1.15rem',
@@ -995,7 +995,7 @@ export const StudyScheduleModal: React.FC<StudyScheduleModalProps> = ({
                     }}>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
                         <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.82rem', fontWeight: 800, color: '#fef3c7' }}>
-                          <Smartphone size={16} color="#f59e0b" />
+                          <Smartphone size={16} color="#c9a26b" />
                           <span>Canais para Receber seus Avisos de Estudo (100% Gratuitos):</span>
                         </label>
                         <span style={{ fontSize: '0.68rem', color: '#4ade80', fontWeight: 800, background: 'rgba(34,197,94,0.15)', padding: '0.15rem 0.45rem', borderRadius: '4px' }}>
@@ -1079,7 +1079,7 @@ export const StudyScheduleModal: React.FC<StudyScheduleModalProps> = ({
                           style={{
                             padding: '0.5rem 1.15rem',
                             borderRadius: '8px',
-                            background: 'linear-gradient(135deg, #f59e0b, #d97706)',
+                            background: 'linear-gradient(135deg, #c9a26b, #d97706)',
                             color: '#090d0b',
                             fontWeight: 900,
                             fontSize: '0.82rem',
@@ -1164,8 +1164,8 @@ export const StudyScheduleModal: React.FC<StudyScheduleModalProps> = ({
                           gap: '0.65rem',
                           padding: '0.75rem 0.9rem',
                           borderRadius: '12px',
-                          background: 'rgba(234, 179, 8, 0.12)',
-                          border: '1px solid rgba(234, 179, 8, 0.35)',
+                          background: 'rgba(201, 162, 107, 0.12)',
+                          border: '1px solid rgba(201, 162, 107, 0.35)',
                           color: '#fef08a',
                           fontWeight: 800,
                           fontSize: '0.8rem',

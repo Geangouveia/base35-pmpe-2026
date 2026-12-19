@@ -42,6 +42,14 @@ export const QuestionPdfModal: React.FC<QuestionPdfModalProps> = ({
     let list: QuizQuestion[] = [];
     if (selectedSimulado === 'all') {
       list = [...questions];
+    } else if (selectedSimulado === 'caderno_extra_200_base35') {
+      list = questions.filter(
+        (q) => q.simuladoOrigem === 'caderno_extra_200_base35' || q.id.startsWith('base35_extra200_')
+      );
+    } else if (selectedSimulado === 'caderno_200_base35') {
+      list = questions.filter(
+        (q) => q.simuladoOrigem === 'caderno_200_base35' || q.id.startsWith('base35_200_')
+      );
     } else if (selectedSimulado === 'caderno_pmpe_estatuto') {
       list = questions.filter(
         (q) =>

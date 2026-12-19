@@ -32,7 +32,7 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({ achievemen
           maxHeight: '88vh',
           background: 'rgba(17, 24, 19, 0.96)',
           backdropFilter: 'blur(24px)',
-          border: '1.5px solid rgba(245, 158, 11, 0.4)',
+          border: '1.5px solid rgba(201, 162, 107, 0.4)',
           boxShadow: '0 25px 60px -15px rgba(0, 0, 0, 0.9), 0 0 40px rgba(34, 197, 94, 0.15)',
           borderRadius: '24px',
           display: 'flex',
@@ -46,12 +46,12 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({ achievemen
               width: '52px',
               height: '52px',
               borderRadius: '16px',
-              background: 'linear-gradient(135deg, #d97706, #f59e0b)',
+              background: 'linear-gradient(135deg, #d97706, #c9a26b)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               color: '#000000',
-              boxShadow: '0 0 20px rgba(245, 158, 11, 0.45)',
+              boxShadow: '0 0 20px rgba(201, 162, 107, 0.45)',
               flexShrink: 0
             }}>
               <Award size={30} />
@@ -60,7 +60,7 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({ achievemen
               <div style={{
                 fontSize: '0.72rem',
                 fontWeight: 800,
-                color: '#fbbf24',
+                color: '#e2c396',
                 textTransform: 'uppercase',
                 letterSpacing: '0.08em',
                 marginBottom: '0.15rem'
@@ -107,11 +107,11 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({ achievemen
             <span style={{
               fontSize: '0.78rem',
               fontWeight: 900,
-              color: '#fbbf24',
-              background: 'rgba(245, 158, 11, 0.15)',
+              color: '#e2c396',
+              background: 'rgba(201, 162, 107, 0.15)',
               padding: '0.15rem 0.55rem',
               borderRadius: '10px',
-              border: '1px solid rgba(245, 158, 11, 0.35)'
+              border: '1px solid rgba(201, 162, 107, 0.35)'
             }}>
               {progressPercent}% CONCLUÍDO
             </span>
@@ -128,7 +128,7 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({ achievemen
             <div style={{
               width: `${progressPercent}%`,
               height: '100%',
-              background: 'linear-gradient(90deg, #16a34a 0%, #22c55e 50%, #f59e0b 100%)',
+              background: 'linear-gradient(90deg, #16a34a 0%, #22c55e 50%, #c9a26b 100%)',
               borderRadius: '10px',
               transition: 'width 0.4s ease-out',
               boxShadow: '0 0 12px rgba(34, 197, 94, 0.6)'
@@ -168,9 +168,9 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({ achievemen
               fontSize: '0.78rem',
               fontWeight: 800,
               cursor: 'pointer',
-              background: filter === 'unlocked' ? 'linear-gradient(135deg, #d97706, #f59e0b)' : 'rgba(255, 255, 255, 0.05)',
+              background: filter === 'unlocked' ? 'linear-gradient(135deg, #d97706, #c9a26b)' : 'rgba(255, 255, 255, 0.05)',
               color: filter === 'unlocked' ? '#000000' : '#9ca3af',
-              border: filter === 'unlocked' ? '1px solid #f59e0b' : '1px solid rgba(255, 255, 255, 0.08)'
+              border: filter === 'unlocked' ? '1px solid #c9a26b' : '1px solid rgba(255, 255, 255, 0.08)'
             }}
           >
             🎖️ Conquistadas ({unlockedCount})
@@ -218,10 +218,10 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({ achievemen
                   ? 'linear-gradient(135deg, rgba(28, 40, 31, 0.92) 0%, rgba(18, 26, 20, 0.96) 100%)'
                   : 'rgba(0, 0, 0, 0.35)',
                 border: ach.unlocked
-                  ? '1.5px solid rgba(245, 158, 11, 0.45)'
+                  ? '1.5px solid rgba(201, 162, 107, 0.45)'
                   : '1px solid rgba(255, 255, 255, 0.08)',
                 boxShadow: ach.unlocked
-                  ? '0 6px 20px rgba(0, 0, 0, 0.4), inset 0 0 15px rgba(245, 158, 11, 0.06)'
+                  ? '0 6px 20px rgba(0, 0, 0, 0.4), inset 0 0 15px rgba(201, 162, 107, 0.06)'
                   : 'none',
                 opacity: ach.unlocked ? 1 : 0.65,
                 transition: 'all 0.2s ease'
@@ -235,16 +235,16 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({ achievemen
                   height: '54px',
                   borderRadius: '14px',
                   background: ach.unlocked
-                    ? 'radial-gradient(circle, rgba(245, 158, 11, 0.25) 0%, rgba(34, 197, 94, 0.15) 100%)'
+                    ? 'radial-gradient(circle, rgba(201, 162, 107, 0.25) 0%, rgba(34, 197, 94, 0.15) 100%)'
                     : 'rgba(255, 255, 255, 0.04)',
                   border: ach.unlocked
-                    ? '1.5px solid rgba(245, 158, 11, 0.5)'
+                    ? '1.5px solid rgba(201, 162, 107, 0.5)'
                     : '1px solid rgba(255, 255, 255, 0.08)',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   flexShrink: 0,
-                  boxShadow: ach.unlocked ? '0 0 15px rgba(245, 158, 11, 0.3)' : 'none'
+                  boxShadow: ach.unlocked ? '0 0 15px rgba(201, 162, 107, 0.3)' : 'none'
                 }}
               >
                 {ach.unlocked ? ach.icon : <Lock size={20} color="#6b7280" />}

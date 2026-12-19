@@ -32,6 +32,7 @@ import { speakQuestion, stopSpeaking } from '../utils/speechNarrator';
 import confetti from 'canvas-confetti';
 import { prepareGameQuestions } from '../utils/questionRandomizer';
 import { filterOutAnsweredToday, markQuestionAnsweredToday, clearAnsweredToday } from '../utils/dailyQuestionTracker';
+import { QuestionActionToolbar } from './QuestionActionToolbar';
 
 interface SurvivalGameProps {
   questions: QuizQuestion[];
@@ -42,10 +43,11 @@ interface SurvivalGameProps {
     maxCombo: number;
     correctCount: number;
     totalCount: number;
+    subjectBreakdown?: Record<string, { total: number; correct: number }>;
   }) => void;
   onExit: () => void;
   onAwardXp: (xp: number) => void;
-  onQuestionAnswered?: (isCorrect: boolean, xpGained: number, questionId?: string) => void;
+  onQuestionAnswered?: (isCorrect: boolean, xpGained: number, questionId?: string, categoryId?: string, isTimeout?: boolean) => void;
 }
 
 // Patentes Militares Oficiais PMPE com Escala Completa de Carreira (Padrão Tático BOPE)
@@ -53,18 +55,18 @@ export const PMPE_MILITARY_RANKS = [
   { level: 0, title: 'Aluno Soldado (Recruta)', icon: '🔰', color: '#a1a1aa' },
   { level: 1, title: 'Soldado Combatente', icon: '🎖️', color: '#cbd5e1' },
   { level: 2, title: 'Soldado 1ª Classe', icon: '🎖️⭐', color: '#e4e4e7' },
-  { level: 3, title: 'Cabo PMPE', icon: '⚔️', color: '#c59b27' },
-  { level: 4, title: '3º Sargento', icon: '🛡️', color: '#d4af37' },
-  { level: 5, title: '2º Sargento', icon: '🛡️', color: '#d4af37' },
-  { level: 6, title: '1º Sargento', icon: '🛡️', color: '#e5c158' },
-  { level: 7, title: 'Subtenente', icon: '⭐', color: '#d4af37' },
-  { level: 8, title: 'Aspirante a Oficial', icon: '🌟', color: '#f59e0b' },
-  { level: 9, title: '2º Tenente', icon: '⚔️', color: '#d4af37' },
-  { level: 10, title: '1º Tenente', icon: '⚔️⭐', color: '#fbbf24' },
-  { level: 11, title: 'Capitão PMPE', icon: '🦅', color: '#f59e0b' },
+  { level: 3, title: 'Cabo PMPE', icon: '⚔️', color: '#b88e58' },
+  { level: 4, title: '3º Sargento', icon: '🛡️', color: '#c9a26b' },
+  { level: 5, title: '2º Sargento', icon: '🛡️', color: '#c9a26b' },
+  { level: 6, title: '1º Sargento', icon: '🛡️', color: '#e2c396' },
+  { level: 7, title: 'Subtenente', icon: '⭐', color: '#c9a26b' },
+  { level: 8, title: 'Aspirante a Oficial', icon: '🌟', color: '#c9a26b' },
+  { level: 9, title: '2º Tenente', icon: '⚔️', color: '#c9a26b' },
+  { level: 10, title: '1º Tenente', icon: '⚔️⭐', color: '#e2c396' },
+  { level: 11, title: 'Capitão PMPE', icon: '🦅', color: '#c9a26b' },
   { level: 12, title: 'Major PMPE', icon: '⚜️', color: '#ef4444' },
   { level: 13, title: 'Tenente-Coronel', icon: '⭐👑', color: '#dc2626' },
-  { level: 14, title: 'Coronel Comandante-Geral', icon: '👑🏆', color: '#d4af37' },
+  { level: 14, title: 'Coronel Comandante-Geral', icon: '👑🏆', color: '#c9a26b' },
 ];
 
 // OS 8 NÍVEIS PROGRESSIVOS DE DIFICULDADE (PADRÃO TÁTICO BOPE)
@@ -108,7 +110,7 @@ export const SURVIVAL_DIFFICULTY_TIERS: DifficultyTier[] = [
     name: 'Meio Médio',
     rankTitle: 'Soldado Combatente',
     badge: '⚔️',
-    color: '#c59b27',
+    color: '#b88e58',
     timeLimitSec: 50,
     xpMultiplier: 1.4,
     questionsToAdvance: 5,
@@ -119,7 +121,7 @@ export const SURVIVAL_DIFFICULTY_TIERS: DifficultyTier[] = [
     name: 'Médio',
     rankTitle: 'Cabo PMPE',
     badge: '🛡️',
-    color: '#d4af37',
+    color: '#c9a26b',
     timeLimitSec: 45,
     xpMultiplier: 1.6,
     questionsToAdvance: 5,
@@ -130,7 +132,7 @@ export const SURVIVAL_DIFFICULTY_TIERS: DifficultyTier[] = [
     name: 'Meio Difícil',
     rankTitle: '3º Sargento',
     badge: '⭐',
-    color: '#e5c158',
+    color: '#e2c396',
     timeLimitSec: 40,
     xpMultiplier: 1.8,
     questionsToAdvance: 5,
@@ -141,7 +143,7 @@ export const SURVIVAL_DIFFICULTY_TIERS: DifficultyTier[] = [
     name: 'Difícil',
     rankTitle: 'Subtenente',
     badge: '🌟',
-    color: '#f59e0b',
+    color: '#c9a26b',
     timeLimitSec: 35,
     xpMultiplier: 2.0,
     questionsToAdvance: 6,
@@ -304,7 +306,7 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
     }
 
     if (onQuestionAnswered) {
-      onQuestionAnswered(false, 0, currentQ?.id);
+      onQuestionAnswered(false, 0, currentQ?.id, currentQ?.categoryId, true);
     }
 
     // Comandante Gean pediu: se perdeu todas as vidas, NÃO fechar a tela automaticamente!
@@ -354,7 +356,9 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
 
       setScore((prev) => prev + pointsGained);
       setTotalCorrect((prev) => prev + 1);
-      onAwardXp(xpGained);
+      if (!onQuestionAnswered) {
+        onAwardXp(xpGained);
+      }
 
       // Comandante Gean: Lógica de Promoção através dos 8 Níveis de Dificuldade
       const nextTierCorrect = tierCorrectInLevel + 1;
@@ -394,7 +398,7 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
       }
 
       if (onQuestionAnswered) {
-        onQuestionAnswered(true, xpGained, currentQ?.id);
+        onQuestionAnswered(true, xpGained, currentQ?.id, currentQ?.categoryId);
       }
     } else {
       haptics.error();
@@ -404,7 +408,7 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
       setLives(newLives);
 
       if (onQuestionAnswered) {
-        onQuestionAnswered(false, 0, currentQ?.id);
+        onQuestionAnswered(false, 0, currentQ?.id, currentQ?.categoryId);
       }
     }
   };
@@ -542,13 +546,13 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
 
   // Percentual do Tempo para Barra Circular
   const timeProgress = (timeLeft / currentTier.timeLimitSec) * 100;
-  const timerColor = timeLeft > 15 ? '#d4af37' : timeLeft > 7 ? '#f59e0b' : '#dc2626';
+  const timerColor = timeLeft > 15 ? '#c9a26b' : timeLeft > 7 ? '#c9a26b' : '#dc2626';
 
   // Se todas as questões do bloco selecionado já foram respondidas hoje
   if (shuffledQuestions.length === 0) {
     return (
-      <div className="glass-panel" style={{ maxWidth: '640px', margin: '2rem auto', padding: '2.5rem', textAlign: 'center', borderRadius: '24px', border: '2px solid rgba(212, 175, 55, 0.4)', background: 'linear-gradient(135deg, rgba(16, 18, 24, 0.98), rgba(10, 11, 15, 0.98))' }}>
-        <div style={{ width: '80px', height: '80px', borderRadius: '50%', background: 'rgba(212, 175, 55, 0.15)', border: '2px solid #d4af37', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 1.25rem auto', fontSize: '2.5rem' }}>
+      <div className="glass-panel" style={{ maxWidth: '640px', margin: '2rem auto', padding: '2.5rem', textAlign: 'center', borderRadius: '24px', border: '2px solid rgba(201, 162, 107, 0.4)', background: 'linear-gradient(135deg, rgba(16, 18, 24, 0.98), rgba(10, 11, 15, 0.98))' }}>
+        <div style={{ width: '80px', height: '80px', borderRadius: '50%', background: 'rgba(201, 162, 107, 0.15)', border: '2px solid #c9a26b', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 1.25rem auto', fontSize: '2.5rem' }}>
           🎯
         </div>
         <h2 style={{ fontSize: '1.65rem', fontWeight: 900, color: '#f8fafc', marginBottom: '0.6rem' }}>
@@ -593,11 +597,11 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
       {isGameOver ? (
         <div style={{
           background: 'linear-gradient(135deg, rgba(16, 18, 24, 0.98) 0%, rgba(10, 11, 15, 0.98) 100%)',
-          border: '2px solid rgba(212, 175, 55, 0.5)',
+          border: '2px solid rgba(201, 162, 107, 0.5)',
           borderRadius: '24px',
           padding: '2.5rem 2rem',
           textAlign: 'center',
-          boxShadow: '0 25px 60px rgba(0,0,0,0.85), 0 0 35px rgba(212, 175, 55, 0.25)',
+          boxShadow: '0 25px 60px rgba(0,0,0,0.85), 0 0 35px rgba(201, 162, 107, 0.25)',
           animation: 'fadeIn 0.3s ease-out'
         }}>
           <div style={{ fontSize: '4.5rem', marginBottom: '0.5rem' }}>
@@ -609,9 +613,9 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
             fontWeight: 900,
             padding: '0.3rem 1rem',
             borderRadius: '20px',
-            background: 'rgba(212, 175, 55, 0.18)',
-            color: '#d4af37',
-            border: '1px solid rgba(212, 175, 55, 0.4)',
+            background: 'rgba(201, 162, 107, 0.18)',
+            color: '#c9a26b',
+            border: '1px solid rgba(201, 162, 107, 0.4)',
             textTransform: 'uppercase',
             letterSpacing: '0.08em'
           }}>
@@ -628,9 +632,9 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
             gap: '0.4rem',
             padding: '0.35rem 0.9rem',
             borderRadius: '12px',
-            background: 'rgba(212, 175, 55, 0.12)',
-            border: '1px solid rgba(212, 175, 55, 0.35)',
-            color: '#d4af37',
+            background: 'rgba(201, 162, 107, 0.12)',
+            border: '1px solid rgba(201, 162, 107, 0.35)',
+            color: '#c9a26b',
             fontSize: '0.86rem',
             fontWeight: 800,
             marginBottom: '1rem'
@@ -649,38 +653,38 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
             gap: '1rem',
             marginBottom: '1.75rem'
           }}>
-            <div style={{ background: 'rgba(255, 255, 255, 0.04)', padding: '1rem', borderRadius: '16px', border: '1px solid rgba(212, 175, 55, 0.2)' }}>
+            <div style={{ background: 'rgba(255, 255, 255, 0.04)', padding: '1rem', borderRadius: '16px', border: '1px solid rgba(201, 162, 107, 0.2)' }}>
               <div style={{ fontSize: '0.75rem', color: '#a1a1aa', fontWeight: 800 }}>PONTUAÇÃO</div>
-              <div style={{ fontSize: '1.6rem', fontWeight: 900, color: '#d4af37', marginTop: '0.2rem' }}>{score}</div>
+              <div style={{ fontSize: '1.6rem', fontWeight: 900, color: '#c9a26b', marginTop: '0.2rem' }}>{score}</div>
             </div>
 
-            <div style={{ background: 'rgba(255, 255, 255, 0.04)', padding: '1rem', borderRadius: '16px', border: '1px solid rgba(212, 175, 55, 0.2)' }}>
+            <div style={{ background: 'rgba(255, 255, 255, 0.04)', padding: '1rem', borderRadius: '16px', border: '1px solid rgba(201, 162, 107, 0.2)' }}>
               <div style={{ fontSize: '0.75rem', color: '#a1a1aa', fontWeight: 800 }}>ACERTOS</div>
               <div style={{ fontSize: '1.6rem', fontWeight: 900, color: '#f4f4f5', marginTop: '0.2rem' }}>{totalCorrect}</div>
             </div>
 
-            <div style={{ background: 'rgba(255, 255, 255, 0.04)', padding: '1rem', borderRadius: '16px', border: '1px solid rgba(212, 175, 55, 0.2)' }}>
+            <div style={{ background: 'rgba(255, 255, 255, 0.04)', padding: '1rem', borderRadius: '16px', border: '1px solid rgba(201, 162, 107, 0.2)' }}>
               <div style={{ fontSize: '0.75rem', color: '#a1a1aa', fontWeight: 800 }}>MAIOR COMBO</div>
-              <div style={{ fontSize: '1.6rem', fontWeight: 900, color: '#d4af37', marginTop: '0.2rem' }}>{maxStreak}x 🔥</div>
+              <div style={{ fontSize: '1.6rem', fontWeight: 900, color: '#c9a26b', marginTop: '0.2rem' }}>{maxStreak}x 🔥</div>
             </div>
 
-            <div style={{ background: 'rgba(255, 255, 255, 0.04)', padding: '1rem', borderRadius: '16px', border: '1px solid rgba(212, 175, 55, 0.2)' }}>
+            <div style={{ background: 'rgba(255, 255, 255, 0.04)', padding: '1rem', borderRadius: '16px', border: '1px solid rgba(201, 162, 107, 0.2)' }}>
               <div style={{ fontSize: '0.75rem', color: '#a1a1aa', fontWeight: 800 }}>XP GANHO</div>
-              <div style={{ fontSize: '1.6rem', fontWeight: 900, color: '#d4af37', marginTop: '0.2rem' }}>+{Math.round(score / 5)} XP</div>
+              <div style={{ fontSize: '1.6rem', fontWeight: 900, color: '#c9a26b', marginTop: '0.2rem' }}>+{Math.round(score / 5)} XP</div>
             </div>
           </div>
 
           {/* SELETOR DE CHECKPOINTS DESBLOQUEADOS (1 A 8) */}
           <div style={{
             background: 'rgba(0, 0, 0, 0.45)',
-            border: '1px solid rgba(212, 175, 55, 0.2)',
+            border: '1px solid rgba(201, 162, 107, 0.2)',
             borderRadius: '16px',
             padding: '1.15rem',
             marginBottom: '1.5rem',
             textAlign: 'left'
           }}>
-            <div style={{ fontSize: '0.8rem', fontWeight: 800, color: '#d4af37', textTransform: 'uppercase', marginBottom: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-              <Sparkles size={15} color="#d4af37" />
+            <div style={{ fontSize: '0.8rem', fontWeight: 800, color: '#c9a26b', textTransform: 'uppercase', marginBottom: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+              <Sparkles size={15} color="#c9a26b" />
               <span>Escolha o Nível para Recomeçar (Checkpoints Desbloqueados):</span>
             </div>
 
@@ -697,14 +701,14 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
                       padding: '0.6rem 0.8rem',
                       borderRadius: '10px',
                       background: isSelected 
-                        ? 'rgba(212, 175, 55, 0.2)' 
+                        ? 'rgba(201, 162, 107, 0.2)' 
                         : isUnlocked 
                           ? 'rgba(255, 255, 255, 0.04)' 
                           : 'rgba(255, 255, 255, 0.02)',
                       border: isSelected 
-                        ? '1.5px solid #d4af37' 
+                        ? '1.5px solid #c9a26b' 
                         : isUnlocked 
-                          ? '1px solid rgba(212, 175, 55, 0.25)' 
+                          ? '1px solid rgba(201, 162, 107, 0.25)' 
                           : '1px dashed rgba(255, 255, 255, 0.05)',
                       color: isUnlocked ? '#ffffff' : '#52525b',
                       fontSize: '0.78rem',
@@ -726,7 +730,7 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
                         {tier.timeLimitSec}s • {tier.xpMultiplier}x XP
                       </div>
                     </div>
-                    {isSelected && <Check size={14} color="#d4af37" />}
+                    {isSelected && <Check size={14} color="#c9a26b" />}
                   </button>
                 );
               })}
@@ -745,10 +749,10 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
                 display: 'flex',
                 alignItems: 'center',
                 gap: '0.5rem',
-                background: 'linear-gradient(135deg, #b8860b, #d4af37)',
+                background: 'linear-gradient(135deg, #946f40, #c9a26b)',
                 color: '#07080a',
                 fontWeight: 900,
-                boxShadow: '0 0 20px rgba(212, 175, 55, 0.4)'
+                boxShadow: '0 0 20px rgba(201, 162, 107, 0.4)'
               }}
             >
               <RotateCcw size={18} />
@@ -788,7 +792,7 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
           {/* HEADER TÁTICO DA SOBREVIVÊNCIA */}
           <div style={{
             background: 'linear-gradient(135deg, rgba(16, 18, 24, 0.98) 0%, rgba(10, 11, 15, 0.98) 100%)',
-            border: '1px solid rgba(212, 175, 55, 0.35)',
+            border: '1px solid rgba(201, 162, 107, 0.35)',
             borderRadius: '20px',
             padding: '1rem 1.25rem',
             display: 'flex',
@@ -891,7 +895,7 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
               padding: '0.45rem 0.85rem',
               borderRadius: '14px',
               background: 'linear-gradient(135deg, rgba(16, 18, 24, 0.95), rgba(10, 11, 15, 0.95))',
-              border: '1.5px solid rgba(212, 175, 55, 0.35)',
+              border: '1.5px solid rgba(201, 162, 107, 0.35)',
               boxShadow: '0 4px 15px rgba(0, 0, 0, 0.5)'
             }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
@@ -914,14 +918,14 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
                     gap: '0.25rem',
                     padding: '0.2rem 0.55rem',
                     borderRadius: '8px',
-                    background: 'rgba(212, 175, 55, 0.18)',
-                    border: '1px solid rgba(212, 175, 55, 0.45)',
-                    color: '#d4af37',
+                    background: 'rgba(201, 162, 107, 0.18)',
+                    border: '1px solid rgba(201, 162, 107, 0.45)',
+                    color: '#c9a26b',
                     fontWeight: 900,
                     fontSize: '0.74rem',
                     animation: 'pulse 1s infinite'
                   }}>
-                    <Flame size={13} color="#d4af37" />
+                    <Flame size={13} color="#c9a26b" />
                     <span>{streak}x</span>
                   </div>
                 )}
@@ -935,7 +939,7 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
                       ? `Rumo a: ${PMPE_MILITARY_RANKS[rankIndex + 1].title}` 
                       : 'Patente Máxima Alcançada! 🏆'}
                   </span>
-                  <span style={{ fontSize: '0.68rem', color: '#d4af37', fontWeight: 800 }}>
+                  <span style={{ fontSize: '0.68rem', color: '#c9a26b', fontWeight: 800 }}>
                     {rankCorrectInLevel}/4 acertos no nível
                   </span>
                 </div>
@@ -952,10 +956,10 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
                           height: '9px',
                           borderRadius: '5px',
                           background: isFilled
-                            ? 'linear-gradient(90deg, #967117, #d4af37)'
+                            ? 'linear-gradient(90deg, #7c5c34, #c9a26b)'
                             : 'rgba(255, 255, 255, 0.08)',
-                          border: isFilled ? '1px solid #d4af37' : '1px solid rgba(255, 255, 255, 0.12)',
-                          boxShadow: isFilled ? '0 0 10px rgba(212, 175, 55, 0.5)' : 'none',
+                          border: isFilled ? '1px solid #c9a26b' : '1px solid rgba(255, 255, 255, 0.12)',
+                          boxShadow: isFilled ? '0 0 10px rgba(201, 162, 107, 0.5)' : 'none',
                           transition: 'all 0.25s ease'
                         }}
                         title={`Acerto ${step}/4 para subir de patente`}
@@ -997,7 +1001,7 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
               animation: 'pulse 1.2s infinite',
               boxShadow: '0 8px 25px rgba(34, 197, 94, 0.3)'
             }}>
-              <Award size={22} color="#fbbf24" />
+              <Award size={22} color="#e2c396" />
               <span>🎖️ PROMOÇÃO MILITAR! Parabéns soldado, você subiu para {promotionAlert}!</span>
             </div>
           )}
@@ -1020,10 +1024,10 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
                 padding: '0.45rem 0.95rem',
                 borderRadius: '12px',
                 background: powerupFiftyFiftyCharges > 0 && !isAnswered && disabledOptions.length === 0
-                  ? 'linear-gradient(135deg, rgba(212, 175, 55, 0.18), rgba(184, 134, 11, 0.14))'
+                  ? 'linear-gradient(135deg, rgba(201, 162, 107, 0.18), rgba(184, 134, 11, 0.14))'
                   : 'rgba(255, 255, 255, 0.04)',
                 border: powerupFiftyFiftyCharges > 0 && !isAnswered && disabledOptions.length === 0
-                  ? '1px solid #d4af37'
+                  ? '1px solid #c9a26b'
                   : '1px solid rgba(255, 255, 255, 0.1)',
                 color: powerupFiftyFiftyCharges > 0 && !isAnswered && disabledOptions.length === 0 ? '#f4f4f5' : '#64748b',
                 fontWeight: 800,
@@ -1032,7 +1036,7 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
               }}
               title="Elimina 2 alternativas erradas da questão"
             >
-              <Crosshair size={15} color={powerupFiftyFiftyCharges > 0 && !isAnswered && disabledOptions.length === 0 ? '#d4af37' : '#64748b'} />
+              <Crosshair size={15} color={powerupFiftyFiftyCharges > 0 && !isAnswered && disabledOptions.length === 0 ? '#c9a26b' : '#64748b'} />
               <span>Tiro Certeiro (50/50) [{powerupFiftyFiftyCharges}]</span>
             </button>
 
@@ -1082,10 +1086,10 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
                 padding: '0.45rem 0.95rem',
                 borderRadius: '12px',
                 background: powerupTimeCharges > 0 && !isAnswered
-                  ? 'linear-gradient(135deg, rgba(212, 175, 55, 0.18), rgba(184, 134, 11, 0.14))'
+                  ? 'linear-gradient(135deg, rgba(201, 162, 107, 0.18), rgba(184, 134, 11, 0.14))'
                   : 'rgba(255, 255, 255, 0.04)',
                 border: powerupTimeCharges > 0 && !isAnswered
-                  ? '1px solid #d4af37'
+                  ? '1px solid #c9a26b'
                   : '1px solid rgba(255, 255, 255, 0.1)',
                 color: powerupTimeCharges > 0 && !isAnswered ? '#f4f4f5' : '#64748b',
                 fontWeight: 800,
@@ -1094,7 +1098,7 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
               }}
               title="Ganha +15 segundos no cronômetro"
             >
-              <Zap size={15} color={powerupTimeCharges > 0 && !isAnswered ? '#d4af37' : '#64748b'} />
+              <Zap size={15} color={powerupTimeCharges > 0 && !isAnswered ? '#c9a26b' : '#64748b'} />
               <span>Reforço (+15s) [{powerupTimeCharges}]</span>
             </button>
 
@@ -1108,10 +1112,10 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
                 padding: '0.45rem 0.95rem',
                 borderRadius: '12px',
                 background: powerupHintCharges > 0 && !isAnswered && !showHintActive
-                  ? 'linear-gradient(135deg, rgba(212, 175, 55, 0.18), rgba(184, 134, 11, 0.14))'
+                  ? 'linear-gradient(135deg, rgba(201, 162, 107, 0.18), rgba(184, 134, 11, 0.14))'
                   : 'rgba(255, 255, 255, 0.04)',
                 border: powerupHintCharges > 0 && !isAnswered && !showHintActive
-                  ? '1px solid #d4af37'
+                  ? '1px solid #c9a26b'
                   : '1px solid rgba(255, 255, 255, 0.1)',
                 color: powerupHintCharges > 0 && !isAnswered && !showHintActive ? '#f4f4f5' : '#64748b',
                 fontWeight: 800,
@@ -1120,7 +1124,7 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
               }}
               title="Exibe a dica tática ou mnemônico da AOCP"
             >
-              <HelpCircle size={15} color={powerupHintCharges > 0 && !isAnswered && !showHintActive ? '#d4af37' : '#64748b'} />
+              <HelpCircle size={15} color={powerupHintCharges > 0 && !isAnswered && !showHintActive ? '#c9a26b' : '#64748b'} />
               <span>Doutrina AOCP [{powerupHintCharges}]</span>
             </button>
           </div>
@@ -1128,7 +1132,7 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
           {/* CARD DA QUESTÃO TÁTICA */}
           <div style={{
             background: 'linear-gradient(135deg, rgba(16, 18, 24, 0.98) 0%, rgba(10, 11, 15, 0.98) 100%)',
-            border: '1.5px solid rgba(212, 175, 55, 0.35)',
+            border: '1.5px solid rgba(201, 162, 107, 0.35)',
             borderRadius: '22px',
             padding: '1.75rem',
             boxShadow: '0 15px 40px rgba(0,0,0,0.85)',
@@ -1142,9 +1146,9 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
                   fontWeight: 900,
                   padding: '0.2rem 0.6rem',
                   borderRadius: '8px',
-                  background: 'rgba(212, 175, 55, 0.15)',
-                  color: '#d4af37',
-                  border: '1px solid rgba(212, 175, 55, 0.4)',
+                  background: 'rgba(201, 162, 107, 0.15)',
+                  color: '#c9a26b',
+                  border: '1px solid rgba(201, 162, 107, 0.4)',
                   textTransform: 'uppercase'
                 }}>
                   {currentQ.materiaNome}
@@ -1179,9 +1183,9 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
                     }
                   }}
                   style={{
-                    background: isNarrating ? 'rgba(220, 38, 38, 0.25)' : 'rgba(212, 175, 55, 0.15)',
-                    border: isNarrating ? '1px solid #dc2626' : '1px solid rgba(212, 175, 55, 0.4)',
-                    color: isNarrating ? '#fca5a5' : '#d4af37',
+                    background: isNarrating ? 'rgba(220, 38, 38, 0.25)' : 'rgba(201, 162, 107, 0.15)',
+                    border: isNarrating ? '1px solid #dc2626' : '1px solid rgba(201, 162, 107, 0.4)',
+                    color: isNarrating ? '#fca5a5' : '#c9a26b',
                     padding: '0.2rem 0.55rem',
                     borderRadius: '8px',
                     fontSize: '0.74rem',
@@ -1207,25 +1211,25 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
             {currentQ.textoApoio && (
               <div
                 style={{
-                  background: 'linear-gradient(135deg, rgba(212, 175, 55, 0.08) 0%, rgba(16, 18, 24, 0.98) 100%)',
-                  border: '1.5px solid rgba(212, 175, 55, 0.45)',
+                  background: 'linear-gradient(135deg, rgba(201, 162, 107, 0.08) 0%, rgba(16, 18, 24, 0.98) 100%)',
+                  border: '1.5px solid rgba(201, 162, 107, 0.45)',
                   borderRadius: '14px',
                   padding: '1.15rem 1.35rem',
                   marginBottom: '1.25rem',
-                  boxShadow: '0 4px 20px rgba(0, 0, 0, 0.6), 0 0 15px rgba(212, 175, 55, 0.1)',
+                  boxShadow: '0 4px 20px rgba(0, 0, 0, 0.6), 0 0 15px rgba(201, 162, 107, 0.1)',
                   display: 'flex',
                   flexDirection: 'column',
                   gap: '0.65rem'
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem', borderBottom: '1px solid rgba(212, 175, 55, 0.25)', paddingBottom: '0.55rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem', borderBottom: '1px solid rgba(201, 162, 107, 0.25)', paddingBottom: '0.55rem' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem' }}>
-                    <BookOpen size={18} color="#d4af37" />
-                    <span style={{ fontSize: '0.92rem', fontWeight: 900, color: '#fbbf24', letterSpacing: '0.02em', textTransform: 'uppercase' }}>
+                    <BookOpen size={18} color="#c9a26b" />
+                    <span style={{ fontSize: '0.92rem', fontWeight: 900, color: '#e2c396', letterSpacing: '0.02em', textTransform: 'uppercase' }}>
                       {currentQ.tituloTexto || 'Texto Base para Interpretação e Análise Linguística'}
                     </span>
                   </div>
-                  <span style={{ fontSize: '0.7rem', padding: '0.15rem 0.55rem', borderRadius: '4px', background: 'rgba(212, 175, 55, 0.2)', color: '#d4af37', border: '1px solid rgba(212, 175, 55, 0.4)', fontWeight: 900 }}>
+                  <span style={{ fontSize: '0.7rem', padding: '0.15rem 0.55rem', borderRadius: '4px', background: 'rgba(201, 162, 107, 0.2)', color: '#c9a26b', border: '1px solid rgba(201, 162, 107, 0.4)', fontWeight: 900 }}>
                     📖 LEITURA OBRIGATÓRIA
                   </span>
                 </div>
@@ -1246,6 +1250,15 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
               </div>
             )}
 
+            {/* Barra de Ação: Caderno de Ouro ⭐, Nota Pessoal, Reportar Erro 🚩 e Tempo AOCP */}
+            <QuestionActionToolbar
+              userName={userName}
+              questionId={currentQ.id}
+              categoryId={currentQ.categoryId}
+              questionText={currentQ.question}
+              isAnswered={isAnswered}
+            />
+
             {/* Enunciado */}
             <h3 style={{
               fontSize: '1.15rem',
@@ -1262,8 +1275,8 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
               <div style={{
                 padding: '0.85rem 1rem',
                 borderRadius: '12px',
-                background: 'rgba(245, 158, 11, 0.15)',
-                border: '1px solid rgba(245, 158, 11, 0.4)',
+                background: 'rgba(201, 162, 107, 0.15)',
+                border: '1px solid rgba(201, 162, 107, 0.4)',
                 color: '#fde68a',
                 fontSize: '0.85rem',
                 marginBottom: '1.25rem',
@@ -1272,7 +1285,7 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
                 gap: '0.5rem',
                 animation: 'fadeIn 0.2s ease-out'
               }}>
-                <Sparkles size={18} color="#f59e0b" style={{ flexShrink: 0, marginTop: '2px' }} />
+                <Sparkles size={18} color="#c9a26b" style={{ flexShrink: 0, marginTop: '2px' }} />
                 <div>
                   <strong>Doutrina Tática:</strong> {currentQ.hint || currentQ.dicaMacete || 'Atenção aos termos literais da legislação e ao posicionamento padrão da banca AOCP.'}
                 </div>
@@ -1289,13 +1302,13 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
                 const isCorrect = idx === currentQ.correctIndex;
 
                 let btnBg = 'rgba(20, 23, 30, 0.75)';
-                let btnBorder = 'rgba(212, 175, 55, 0.22)';
+                let btnBorder = 'rgba(201, 162, 107, 0.22)';
                 let textColor = '#f4f4f5';
 
                 if (isAnswered) {
                   if (isCorrect) {
-                    btnBg = 'rgba(212, 175, 55, 0.22)';
-                    btnBorder = '#d4af37';
+                    btnBg = 'rgba(201, 162, 107, 0.22)';
+                    btnBorder = '#c9a26b';
                     textColor = '#fef08a';
                   } else if (isSelected) {
                     btnBg = 'rgba(220, 38, 38, 0.25)';
@@ -1337,7 +1350,7 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
                       height: '28px',
                       borderRadius: '8px',
                       background: isAnswered && isCorrect
-                        ? '#d4af37'
+                        ? '#c9a26b'
                         : isAnswered && isSelected
                           ? '#dc2626'
                           : 'rgba(255, 255, 255, 0.08)',
@@ -1373,7 +1386,7 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
                     )}
 
                     {isAnswered && isCorrect && (
-                      <CheckCircle2 size={20} color="#d4af37" style={{ flexShrink: 0 }} />
+                      <CheckCircle2 size={20} color="#c9a26b" style={{ flexShrink: 0 }} />
                     )}
                     {isAnswered && isSelected && !isCorrect && (
                       <XCircle size={20} color="#dc2626" style={{ flexShrink: 0 }} />
@@ -1388,7 +1401,7 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
               <div style={{
                 marginTop: '1.5rem',
                 paddingTop: '1.25rem',
-                borderTop: '1px solid rgba(212, 175, 55, 0.2)',
+                borderTop: '1px solid rgba(201, 162, 107, 0.2)',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: '1rem',
@@ -1423,9 +1436,9 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
                   padding: '1.25rem',
                   borderRadius: '16px',
                   background: selectedOption === currentQ.correctIndex 
-                    ? 'linear-gradient(135deg, rgba(212, 175, 55, 0.12), rgba(184, 134, 11, 0.18))' 
+                    ? 'linear-gradient(135deg, rgba(201, 162, 107, 0.12), rgba(184, 134, 11, 0.18))' 
                     : 'linear-gradient(135deg, rgba(220, 38, 38, 0.12), rgba(127, 29, 29, 0.2))',
-                  border: `1.5px solid ${selectedOption === currentQ.correctIndex ? 'rgba(212, 175, 55, 0.45)' : 'rgba(220, 38, 38, 0.45)'}`,
+                  border: `1.5px solid ${selectedOption === currentQ.correctIndex ? 'rgba(201, 162, 107, 0.45)' : 'rgba(220, 38, 38, 0.45)'}`,
                   display: 'flex',
                   flexDirection: 'column',
                   gap: '0.85rem'
@@ -1434,7 +1447,7 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
                   <div style={{
                     fontSize: '0.86rem',
                     fontWeight: 900,
-                    color: selectedOption === currentQ.correctIndex ? '#d4af37' : '#f87171',
+                    color: selectedOption === currentQ.correctIndex ? '#c9a26b' : '#f87171',
                     textTransform: 'uppercase',
                     display: 'flex',
                     alignItems: 'center',
@@ -1453,12 +1466,12 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
                     padding: '0.85rem',
                     borderRadius: '12px',
                     background: 'rgba(10, 11, 15, 0.85)',
-                    border: '1px solid rgba(212, 175, 55, 0.15)'
+                    border: '1px solid rgba(201, 162, 107, 0.15)'
                   }}>
                     {selectedOption !== null && selectedOption !== -1 && (
                       <div style={{ fontSize: '0.84rem' }}>
                         <span style={{ color: '#a1a1aa', fontWeight: 700 }}>Sua Resposta: </span>
-                        <strong style={{ color: selectedOption === currentQ.correctIndex ? '#d4af37' : '#f87171' }}>
+                        <strong style={{ color: selectedOption === currentQ.correctIndex ? '#c9a26b' : '#f87171' }}>
                           Alternativa {['A', 'B', 'C', 'D', 'E'][selectedOption]}
                         </strong>
                         <div style={{ color: '#cbd5e1', fontSize: '0.8rem', marginTop: '0.2rem', fontStyle: 'italic' }}>
@@ -1468,7 +1481,7 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
                     )}
                     <div style={{ fontSize: '0.84rem' }}>
                       <span style={{ color: '#a1a1aa', fontWeight: 700 }}>Gabarito Oficial AOCP: </span>
-                      <strong style={{ color: '#d4af37' }}>
+                      <strong style={{ color: '#c9a26b' }}>
                         Alternativa {['A', 'B', 'C', 'D', 'E'][currentQ.correctIndex]}
                       </strong>
                       <div style={{ color: '#fef08a', fontSize: '0.8rem', marginTop: '0.2rem', fontWeight: 600 }}>
@@ -1502,7 +1515,7 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
                     padding: '1rem',
                     borderRadius: '12px',
                     background: 'rgba(10, 11, 15, 0.8)',
-                    border: '1px solid rgba(212, 175, 55, 0.3)',
+                    border: '1px solid rgba(201, 162, 107, 0.3)',
                     fontSize: '0.88rem',
                     color: '#e4e4e7',
                     lineHeight: 1.6
@@ -1512,12 +1525,12 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
                       alignItems: 'center',
                       gap: '0.45rem',
                       fontWeight: 800,
-                      color: '#d4af37',
+                      color: '#c9a26b',
                       fontSize: '0.82rem',
                       textTransform: 'uppercase',
                       marginBottom: '0.5rem'
                     }}>
-                      <BookOpen size={16} color="#d4af37" />
+                      <BookOpen size={16} color="#c9a26b" />
                       <span>Explicação Tintim por Tintim da Questão:</span>
                     </div>
 
@@ -1527,12 +1540,12 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
 
                     {/* Resolução Matemática Passo a Passo (RLM) */}
                     {currentQ.passoAPassoConta && currentQ.passoAPassoConta.length > 0 && (
-                      <div style={{ marginTop: '0.9rem', paddingTop: '0.75rem', borderTop: '1px solid rgba(212, 175, 55, 0.15)' }}>
-                        <div style={{ fontWeight: 800, color: '#d4af37', fontSize: '0.8rem', marginBottom: '0.45rem' }}>
+                      <div style={{ marginTop: '0.9rem', paddingTop: '0.75rem', borderTop: '1px solid rgba(201, 162, 107, 0.15)' }}>
+                        <div style={{ fontWeight: 800, color: '#c9a26b', fontSize: '0.8rem', marginBottom: '0.45rem' }}>
                           📐 Resolução Matemática / Lógica Passo a Passo:
                         </div>
                         {currentQ.passoAPassoConta.map((step, sIdx) => (
-                          <div key={sIdx} style={{ fontSize: '0.83rem', color: '#cbd5e1', marginBottom: '0.3rem', paddingLeft: '0.6rem', borderLeft: '2px solid #d4af37' }}>
+                          <div key={sIdx} style={{ fontSize: '0.83rem', color: '#cbd5e1', marginBottom: '0.3rem', paddingLeft: '0.6rem', borderLeft: '2px solid #c9a26b' }}>
                             {step}
                           </div>
                         ))}
@@ -1541,7 +1554,7 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
 
                     {/* Raio-X de Todas as Alternativas se disponível */}
                     {currentQ.analiseAlternativas && Object.keys(currentQ.analiseAlternativas).length > 0 && (
-                      <div style={{ marginTop: '0.9rem', paddingTop: '0.75rem', borderTop: '1px solid rgba(212, 175, 55, 0.15)' }}>
+                      <div style={{ marginTop: '0.9rem', paddingTop: '0.75rem', borderTop: '1px solid rgba(201, 162, 107, 0.15)' }}>
                         <div style={{ fontWeight: 800, color: '#a1a1aa', fontSize: '0.8rem', marginBottom: '0.45rem' }}>
                           📋 Análise Tática das Alternativas:
                         </div>
@@ -1563,15 +1576,15 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
                     <div style={{
                       padding: '0.8rem 1rem',
                       borderRadius: '10px',
-                      background: 'rgba(212, 175, 55, 0.1)',
-                      border: '1px solid rgba(212, 175, 55, 0.3)',
+                      background: 'rgba(201, 162, 107, 0.1)',
+                      border: '1px solid rgba(201, 162, 107, 0.3)',
                       color: '#fef08a',
                       fontSize: '0.83rem',
                       display: 'flex',
                       alignItems: 'center',
                       gap: '0.5rem'
                     }}>
-                      <Scale size={18} color="#d4af37" style={{ flexShrink: 0 }} />
+                      <Scale size={18} color="#c9a26b" style={{ flexShrink: 0 }} />
                       <div>
                         <strong>⚖️ Base Legal / Dispositivo Normativo:</strong> {currentQ.fundamentacaoLegal}
                       </div>
@@ -1583,15 +1596,15 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
                     <div style={{
                       padding: '0.8rem 1rem',
                       borderRadius: '10px',
-                      background: 'rgba(212, 175, 55, 0.1)',
-                      border: '1px solid rgba(212, 175, 55, 0.3)',
+                      background: 'rgba(201, 162, 107, 0.1)',
+                      border: '1px solid rgba(201, 162, 107, 0.3)',
                       color: '#fde68a',
                       fontSize: '0.83rem',
                       display: 'flex',
                       alignItems: 'center',
                       gap: '0.5rem'
                     }}>
-                      <Sparkles size={18} color="#d4af37" style={{ flexShrink: 0 }} />
+                      <Sparkles size={18} color="#c9a26b" style={{ flexShrink: 0 }} />
                       <div>
                         <strong>💡 Macete Tático da PMPE / AOCP:</strong> {currentQ.dicaMacete || currentQ.hint}
                       </div>
@@ -1604,11 +1617,11 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
                     padding: '0.9rem 1.1rem',
                     borderRadius: '12px',
                     background: 'rgba(16, 18, 24, 0.95)',
-                    border: '1.5px solid rgba(212, 175, 55, 0.25)',
+                    border: '1.5px solid rgba(201, 162, 107, 0.25)',
                     boxShadow: '0 4px 16px rgba(0, 0, 0, 0.6)'
                   }}>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem', flexWrap: 'wrap', gap: '0.4rem' }}>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.82rem', fontWeight: 800, color: '#d4af37' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.82rem', fontWeight: 800, color: '#c9a26b' }}>
                         <FileText size={16} />
                         <span>Anotação Tática Pessoal (Grave seus macetes e pegadinhas para esta questão):</span>
                       </div>
@@ -1660,9 +1673,9 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
                           padding: '0.35rem 0.9rem',
                           fontSize: '0.76rem',
                           borderRadius: '6px',
-                          background: 'rgba(212, 175, 55, 0.15)',
-                          border: '1px solid rgba(212, 175, 55, 0.4)',
-                          color: '#d4af37',
+                          background: 'rgba(201, 162, 107, 0.15)',
+                          border: '1px solid rgba(201, 162, 107, 0.4)',
+                          color: '#c9a26b',
                           fontWeight: 700,
                           cursor: 'pointer',
                           display: 'flex',
@@ -1686,8 +1699,8 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
                       borderRadius: '14px',
                       background: lives <= 0 
                         ? 'linear-gradient(135deg, #dc2626 0%, #991b1b 100%)' 
-                        : 'linear-gradient(135deg, #b8860b 0%, #d4af37 100%)',
-                      border: lives <= 0 ? '1.5px solid #ef4444' : '1px solid #d4af37',
+                        : 'linear-gradient(135deg, #946f40 0%, #c9a26b 100%)',
+                      border: lives <= 0 ? '1.5px solid #ef4444' : '1px solid #c9a26b',
                       color: lives <= 0 ? '#ffffff' : '#07080a',
                       fontWeight: 900,
                       fontSize: '0.95rem',
@@ -1695,7 +1708,7 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
                       display: 'flex',
                       alignItems: 'center',
                       gap: '0.6rem',
-                      boxShadow: lives <= 0 ? '0 6px 20px rgba(220, 38, 38, 0.5)' : '0 4px 15px rgba(212, 175, 55, 0.4)',
+                      boxShadow: lives <= 0 ? '0 6px 20px rgba(220, 38, 38, 0.5)' : '0 4px 15px rgba(201, 162, 107, 0.4)',
                       transition: 'transform 0.15s ease'
                     }}
                   >

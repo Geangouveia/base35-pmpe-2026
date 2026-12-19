@@ -31,7 +31,7 @@ interface WordSearchGameProps {
 const FOUND_PALETTES = [
   { bg: 'rgba(16, 185, 129, 0.35)', border: '#10b981', text: '#34d399' }, // Esmeralda
   { bg: 'rgba(6, 182, 212, 0.35)', border: '#06b6d4', text: '#38bdf8' },  // Ciano
-  { bg: 'rgba(245, 158, 11, 0.35)', border: '#f59e0b', text: '#fbbf24' }, // Âmbar
+  { bg: 'rgba(201, 162, 107, 0.35)', border: '#c9a26b', text: '#e2c396' }, // Âmbar
   { bg: 'rgba(168, 85, 247, 0.35)', border: '#a855f7', text: '#c084fc' }, // Roxo
   { bg: 'rgba(244, 63, 94, 0.35)', border: '#f43f5e', text: '#fb7185' },  // Rosa Tático
   { bg: 'rgba(59, 130, 246, 0.35)', border: '#3b82f6', text: '#60a5fa' }, // Azul Militar
@@ -418,10 +418,10 @@ export const WordSearchGame: React.FC<WordSearchGameProps> = ({ onExit, onAwardX
               gap: '0.35rem',
               padding: '0.45rem 0.8rem',
               borderRadius: '10px',
-              background: 'rgba(212, 175, 55, 0.15)',
-              border: '1px solid rgba(212, 175, 55, 0.4)',
+              background: 'rgba(201, 162, 107, 0.15)',
+              border: '1px solid rgba(201, 162, 107, 0.4)',
               fontSize: '0.82rem',
-              color: '#d4af37',
+              color: '#c9a26b',
               fontWeight: 800
             }}
           >
@@ -583,9 +583,9 @@ export const WordSearchGame: React.FC<WordSearchGameProps> = ({ onExit, onAwardX
                 gap: '0.4rem',
                 padding: '0.45rem 0.85rem',
                 borderRadius: '8px',
-                border: '1px solid rgba(212, 175, 55, 0.4)',
-                background: 'rgba(212, 175, 55, 0.12)',
-                color: hintsRemaining > 0 ? '#d4af37' : '#71717a',
+                border: '1px solid rgba(201, 162, 107, 0.4)',
+                background: 'rgba(201, 162, 107, 0.12)',
+                color: hintsRemaining > 0 ? '#c9a26b' : '#71717a',
                 fontWeight: 800,
                 fontSize: '0.78rem',
                 cursor: hintsRemaining > 0 ? 'pointer' : 'not-allowed',
@@ -694,8 +694,8 @@ export const WordSearchGame: React.FC<WordSearchGameProps> = ({ onExit, onAwardX
 
                   // Dica Radar Tático
                   if (isRadarHint) {
-                    bgColor = 'rgba(212, 175, 55, 0.5)';
-                    borderColor = '#d4af37';
+                    bgColor = 'rgba(201, 162, 107, 0.5)';
+                    borderColor = '#c9a26b';
                     textColor = '#ffffff';
                   }
 
@@ -728,7 +728,7 @@ export const WordSearchGame: React.FC<WordSearchGameProps> = ({ onExit, onAwardX
                         boxShadow: isSelected 
                           ? '0 0 10px rgba(56, 189, 248, 0.6)' 
                           : isRadarHint 
-                          ? '0 0 12px rgba(212, 175, 55, 0.8)' 
+                          ? '0 0 12px rgba(201, 162, 107, 0.8)' 
                           : 'none'
                       }}
                     >
@@ -964,9 +964,9 @@ export const WordSearchGame: React.FC<WordSearchGameProps> = ({ onExit, onAwardX
                           fontWeight: 900,
                           padding: '0.2rem 0.55rem',
                           borderRadius: '6px',
-                          background: 'linear-gradient(135deg, rgba(212, 175, 55, 0.3), rgba(184, 134, 11, 0.15))',
+                          background: 'linear-gradient(135deg, rgba(201, 162, 107, 0.3), rgba(184, 134, 11, 0.15))',
                           color: '#facc15',
-                          border: '1px solid rgba(212, 175, 55, 0.5)',
+                          border: '1px solid rgba(201, 162, 107, 0.5)',
                           flexShrink: 0
                         }}
                       >
@@ -1105,7 +1105,7 @@ export const WordSearchGame: React.FC<WordSearchGameProps> = ({ onExit, onAwardX
             >
               <div>
                 <span style={{ fontSize: '0.75rem', color: '#64748b', display: 'block', fontWeight: 700 }}>RECOMPENSA</span>
-                <span style={{ fontSize: '1.25rem', fontWeight: 900, color: '#d4af37' }}>+{currentBoard.xpReward} XP</span>
+                <span style={{ fontSize: '1.25rem', fontWeight: 900, color: '#c9a26b' }}>+{currentBoard.xpReward} XP</span>
               </div>
               <div>
                 <span style={{ fontSize: '0.75rem', color: '#64748b', display: 'block', fontWeight: 700 }}>TEMPO</span>
@@ -1172,7 +1172,7 @@ export const WordSearchGame: React.FC<WordSearchGameProps> = ({ onExit, onAwardX
                     padding: '0.8rem',
                     borderRadius: '10px',
                     border: 'none',
-                    background: 'linear-gradient(135deg, #d4af37, #b8860b)',
+                    background: 'linear-gradient(135deg, #c9a26b, #946f40)',
                     color: '#000000',
                     fontWeight: 900,
                     fontSize: '0.9rem',

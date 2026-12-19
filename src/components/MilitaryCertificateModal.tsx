@@ -33,13 +33,13 @@ export const MilitaryCertificateModal: React.FC<MilitaryCertificateModalProps> =
   correctAnswers = 0,
   xp = 0
 }) => {
-  if (!isOpen) return null;
-
-  const [studentName, setStudentName] = useState(userName || 'Guerreiro PMPE');
+  const [studentName, setStudentName] = useState(userName || 'Guerreiro BASE 35');
   const [isCopied, setIsCopied] = useState(false);
 
-  const accuracy = totalAnswered > 0 ? Math.round((correctAnswers / totalAnswered) * 100) : 85;
-  const certificateCode = `PMPE-2026-${(userName || 'REC').slice(0, 3).toUpperCase()}-${Date.now().toString(36).toUpperCase()}`;
+  if (!isOpen) return null;
+
+  const accuracy = totalAnswered > 0 ? Math.round((correctAnswers / totalAnswered) * 100) : 0;
+  const certificateCode = `BASE35-2026-${(userName || 'REC').slice(0, 3).toUpperCase()}-${String(totalAnswered).padStart(4, '0')}`;
 
   const handlePrintCertificate = () => {
     sound.playLevelUp();
@@ -47,7 +47,7 @@ export const MilitaryCertificateModal: React.FC<MilitaryCertificateModalProps> =
       particleCount: 150,
       spread: 90,
       origin: { y: 0.4 },
-      colors: ['#fbbf24', '#f59e0b', '#d97706', '#22c55e']
+      colors: ['#e2c396', '#c9a26b', '#d97706', '#22c55e']
     });
 
     const printWindow = window.open('', '_blank');
@@ -177,8 +177,8 @@ export const MilitaryCertificateModal: React.FC<MilitaryCertificateModalProps> =
       <body>
         <div class="border-outer">
           <div class="border-inner">
-            <img src="./brasao-pmpe.png" class="logo-img" alt="Brasão PMPE" onerror="this.style.display='none'">
-            <div class="header-state">Governo do Estado de Pernambuco • Polícia Militar</div>
+            <img src="./logo-base35.jpg" class="logo-img" alt="Logo Oficial BASE 35 • P. Santos" style="border-radius: 14px;" onerror="this.style.display='none'">
+            <div class="header-state">BASE 35 • P. SANTOS — Preparatório Oficial PMPE 2026</div>
             <div class="header-main">Certificado de Aptidão & Mérito Operacional</div>
 
             <div class="cert-text">
@@ -251,10 +251,10 @@ export const MilitaryCertificateModal: React.FC<MilitaryCertificateModalProps> =
           width: '100%',
           maxWidth: '920px',
           maxHeight: '94vh',
-          background: 'linear-gradient(180deg, #090e1a 0%, #05070c 100%)',
-          border: '2px solid rgba(245, 158, 11, 0.55)',
+          background: 'linear-gradient(180deg, #111216 0%, #08080a 100%)',
+          border: '2px solid rgba(201, 162, 107, 0.55)',
           borderRadius: '20px',
-          boxShadow: '0 0 50px rgba(0, 0, 0, 0.8), 0 0 35px rgba(245, 158, 11, 0.25)',
+          boxShadow: '0 0 50px rgba(0, 0, 0, 0.8), 0 0 35px rgba(201, 162, 107, 0.25)',
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden'
@@ -264,8 +264,8 @@ export const MilitaryCertificateModal: React.FC<MilitaryCertificateModalProps> =
         <div
           style={{
             padding: '1.25rem 1.5rem',
-            background: 'linear-gradient(90deg, rgba(180, 83, 9, 0.35) 0%, rgba(10, 17, 32, 0.98) 100%)',
-            borderBottom: '1px solid rgba(245, 158, 11, 0.35)',
+            background: 'linear-gradient(90deg, rgba(180, 83, 9, 0.35) 0%, rgba(12, 13, 16, 0.98) 100%)',
+            borderBottom: '1px solid rgba(201, 162, 107, 0.35)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -279,11 +279,11 @@ export const MilitaryCertificateModal: React.FC<MilitaryCertificateModalProps> =
                 width: '44px',
                 height: '44px',
                 borderRadius: '12px',
-                background: 'linear-gradient(135deg, #f59e0b, #d97706)',
+                background: 'linear-gradient(135deg, #c9a26b, #d97706)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                boxShadow: '0 0 16px rgba(245, 158, 11, 0.5)',
+                boxShadow: '0 0 16px rgba(201, 162, 107, 0.5)',
                 color: '#ffffff'
               }}
             >
@@ -297,9 +297,9 @@ export const MilitaryCertificateModal: React.FC<MilitaryCertificateModalProps> =
                 </h2>
                 <span
                   style={{
-                    background: 'rgba(245, 158, 11, 0.25)',
-                    border: '1px solid #f59e0b',
-                    color: '#fbbf24',
+                    background: 'rgba(201, 162, 107, 0.25)',
+                    border: '1px solid #c9a26b',
+                    color: '#e2c396',
                     padding: '0.15rem 0.55rem',
                     borderRadius: '6px',
                     fontSize: '0.72rem',
@@ -351,7 +351,7 @@ export const MilitaryCertificateModal: React.FC<MilitaryCertificateModalProps> =
         >
           {/* Nome no Certificado */}
           <div style={{ width: '100%', maxWidth: '750px', display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-            <span style={{ fontSize: '0.85rem', fontWeight: 800, color: '#fbbf24', whiteSpace: 'nowrap' }}>
+            <span style={{ fontSize: '0.85rem', fontWeight: 800, color: '#e2c396', whiteSpace: 'nowrap' }}>
               Nome no Certificado:
             </span>
             <input
@@ -363,7 +363,7 @@ export const MilitaryCertificateModal: React.FC<MilitaryCertificateModalProps> =
                 padding: '0.45rem 0.85rem',
                 borderRadius: '8px',
                 background: '#07090e',
-                border: '1px solid rgba(245, 158, 11, 0.4)',
+                border: '1px solid rgba(201, 162, 107, 0.4)',
                 color: '#ffffff',
                 fontWeight: 800,
                 fontSize: '0.92rem',
@@ -383,7 +383,7 @@ export const MilitaryCertificateModal: React.FC<MilitaryCertificateModalProps> =
               padding: '1.5rem 2rem',
               color: '#0f172a',
               textAlign: 'center',
-              boxShadow: '0 0 35px rgba(245, 158, 11, 0.35)',
+              boxShadow: '0 0 35px rgba(201, 162, 107, 0.35)',
               position: 'relative'
             }}
           >
@@ -461,7 +461,7 @@ export const MilitaryCertificateModal: React.FC<MilitaryCertificateModalProps> =
         <div
           style={{
             padding: '1rem 1.5rem',
-            background: 'rgba(10, 17, 32, 0.95)',
+            background: 'rgba(12, 13, 16, 0.97)',
             borderTop: '1px solid rgba(255, 255, 255, 0.1)',
             display: 'flex',
             justifyContent: 'space-between',
@@ -497,8 +497,8 @@ export const MilitaryCertificateModal: React.FC<MilitaryCertificateModalProps> =
             style={{
               padding: '0.75rem 1.8rem',
               borderRadius: '12px',
-              background: 'linear-gradient(135deg, #f59e0b, #d97706)',
-              color: '#060b17',
+              background: 'linear-gradient(135deg, #c9a26b, #d97706)',
+              color: '#0a0b0e',
               fontWeight: 900,
               fontSize: '0.92rem',
               border: 'none',
@@ -506,7 +506,7 @@ export const MilitaryCertificateModal: React.FC<MilitaryCertificateModalProps> =
               display: 'flex',
               alignItems: 'center',
               gap: '0.5rem',
-              boxShadow: '0 0 20px rgba(245, 158, 11, 0.4)'
+              boxShadow: '0 0 20px rgba(201, 162, 107, 0.4)'
             }}
           >
             <Printer size={18} />

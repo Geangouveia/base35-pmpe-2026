@@ -28,6 +28,7 @@ import {
   type PlatoonDuel 
 } from '../utils/duelManager';
 import { fetchRegistryFromCloud, isMasterUser, type UserAccessRecord } from '../utils/authManager';
+import { buildUserReferralCode } from '../utils/growthManager';
 import { sound } from '../utils/sound';
 import confetti from 'canvas-confetti';
 
@@ -35,22 +36,25 @@ interface PlatoonDuelModalProps {
   userName: string;
   allQuestions: QuizQuestion[];
   onClose: () => void;
-  onQuestionAnswered?: (isCorrect: boolean, xpGained: number) => void;
+  onQuestionAnswered?: (isCorrect: boolean, xpGained: number, questionId?: string, categoryId?: string) => void;
+  initialRoomCode?: string;
 }
 
 export const PlatoonDuelModal: React.FC<PlatoonDuelModalProps> = ({
   userName,
   allQuestions,
   onClose,
-  onQuestionAnswered
+  onQuestionAnswered,
+  initialRoomCode
 }) => {
-  const [activeTab, setActiveTab] = useState<'duelos' | 'novo' | 'sala'>('duelos');
+  const [activeTab, setActiveTab] = useState<'duelos' | 'novo' | 'sala'>(initialRoomCode ? 'sala' : 'duelos');
+  const [duelQuestionCount, setDuelQuestionCount] = useState<5 | 10>(10);
   const [duels, setDuels] = useState<PlatoonDuel[]>([]);
   const [registeredUsers, setRegisteredUsers] = useState<Record<string, UserAccessRecord>>({});
   const [isLoading, setIsLoading] = useState(true);
 
   // Estados de Sala com Código
-  const [roomCodeInput, setRoomCodeInput] = useState('');
+  const [roomCodeInput, setRoomCodeInput] = useState(initialRoomCode ? initialRoomCode.toUpperCase() : '');
   const [isRoomSearching, setIsRoomSearching] = useState(false);
   const [roomSearchError, setRoomSearchError] = useState<string | null>(null);
   const [createdRoomCode, setCreatedRoomCode] = useState<string | null>(null);
@@ -130,10 +134,11 @@ export const PlatoonDuelModal: React.FC<PlatoonDuelModalProps> = ({
     setCombatFinishedResult(null);
   };
 
-  // Iniciar criação de sala com código tático
-  const handleStartRoomCreation = () => {
+  // Iniciar criação de sala com código tático (5 ou 10 questões) + Link WhatsApp
+  const handleStartRoomCreation = (countOverride?: 5 | 10) => {
+    const qty = countOverride || duelQuestionCount;
     sound.playGunshot38();
-    const shuffled = [...allQuestions].sort(() => 0.5 - Math.random()).slice(0, 5);
+    const shuffled = [...allQuestions].sort(() => 0.5 - Math.random()).slice(0, qty);
     setActiveDuelToPlay({
       isChallenger: true,
       isRoomCreation: true,
@@ -146,15 +151,27 @@ export const PlatoonDuelModal: React.FC<PlatoonDuelModalProps> = ({
     setCombatFinishedResult(null);
   };
 
-  // Buscar e entrar em sala existente por código
-  const handleJoinRoomDuel = async () => {
-    if (!roomCodeInput.trim()) return;
+  // Auto-conecta se veio de um link direto ?desafio=PE-XXXX
+  const autoJoinedRef = React.useRef(false);
+  useEffect(() => {
+    if (initialRoomCode && !autoJoinedRef.current && allQuestions.length > 0) {
+      autoJoinedRef.current = true;
+      setRoomCodeInput(initialRoomCode.toUpperCase());
+      setActiveTab('sala');
+      setTimeout(() => {
+        handleJoinRoomDuelByCode(initialRoomCode);
+      }, 250);
+    }
+  }, [initialRoomCode, allQuestions.length]);
+
+  const handleJoinRoomDuelByCode = async (rawCode: string) => {
+    if (!rawCode.trim()) return;
     setIsRoomSearching(true);
     setRoomSearchError(null);
     sound.playClick();
 
     try {
-      const duel = await fetchDuelByRoomCode(roomCodeInput);
+      const duel = await fetchDuelByRoomCode(rawCode);
       if (!duel) {
         setRoomSearchError('Sala não encontrada ou código expirado. Verifique o código digitado.');
         return;
@@ -164,11 +181,10 @@ export const PlatoonDuelModal: React.FC<PlatoonDuelModalProps> = ({
         return;
       }
       if (duel.challengerName.toLowerCase() === userName.toLowerCase()) {
-        setRoomSearchError('Você é o criador desta sala. Aguarde outro soldado entrar pelo código!');
+        setRoomSearchError('Você é o criador desta sala. Aguarde outro soldado entrar pelo link ou código!');
         return;
       }
 
-      // Mapeia questões do duelo
       const qMap = new Map<string, QuizQuestion>();
       allQuestions.forEach(q => qMap.set(q.id, q));
       const duelQuestions = duel.questionIds.map(id => qMap.get(id)).filter((q): q is QuizQuestion => Boolean(q));
@@ -180,7 +196,7 @@ export const PlatoonDuelModal: React.FC<PlatoonDuelModalProps> = ({
         isRoomOpponent: true,
         roomCode: duel.roomCode,
         opponentName: duel.challengerName,
-        questions: duelQuestions.length === 5 ? duelQuestions : allQuestions.slice(0, 5)
+        questions: duelQuestions.length > 0 ? duelQuestions : allQuestions.slice(0, duel.questionIds.length || 5)
       });
       setCurrentQIdx(0);
       setAnswers({});
@@ -191,6 +207,11 @@ export const PlatoonDuelModal: React.FC<PlatoonDuelModalProps> = ({
     } finally {
       setIsRoomSearching(false);
     }
+  };
+
+  // Buscar e entrar em sala existente por código
+  const handleJoinRoomDuel = async () => {
+    await handleJoinRoomDuelByCode(roomCodeInput);
   };
 
   const handleSelectAnswer = async (optIdx: number) => {
@@ -211,7 +232,7 @@ export const PlatoonDuelModal: React.FC<PlatoonDuelModalProps> = ({
         const chosen = updatedAnswers[idx];
         const isCorrect = chosen === q.correctIndex;
         if (isCorrect) score++;
-        onQuestionAnswered?.(isCorrect, isCorrect ? 25 : 0);
+        onQuestionAnswered?.(isCorrect, isCorrect ? 25 : 0, q.id, q.categoryId);
       });
 
       if (activeDuelToPlay.isRoomCreation) {
@@ -231,7 +252,7 @@ export const PlatoonDuelModal: React.FC<PlatoonDuelModalProps> = ({
             particleCount: 100,
             spread: 70,
             origin: { y: 0.4 },
-            colors: ['#22c55e', '#fbbf24', '#3b82f6']
+            colors: ['#22c55e', '#e2c396', '#3b82f6']
           });
         } else {
           sound.playMilitaryAchievement();
@@ -258,7 +279,7 @@ export const PlatoonDuelModal: React.FC<PlatoonDuelModalProps> = ({
             particleCount: 100,
             spread: 70,
             origin: { y: 0.4 },
-            colors: ['#22c55e', '#fbbf24', '#3b82f6']
+            colors: ['#22c55e', '#e2c396', '#3b82f6']
           });
         } else {
           sound.playMilitaryAchievement();
@@ -299,10 +320,10 @@ export const PlatoonDuelModal: React.FC<PlatoonDuelModalProps> = ({
           width: '100%',
           maxWidth: '960px',
           maxHeight: '92vh',
-          background: 'linear-gradient(180deg, #0e172a 0%, #060b17 100%)',
-          border: '1.5px solid rgba(245, 158, 11, 0.45)',
+          background: 'linear-gradient(180deg, #0e172a 0%, #0a0b0e 100%)',
+          border: '1.5px solid rgba(201, 162, 107, 0.45)',
           borderRadius: '20px',
-          boxShadow: '0 0 50px rgba(0, 0, 0, 0.8), 0 0 30px rgba(245, 158, 11, 0.2)',
+          boxShadow: '0 0 50px rgba(0, 0, 0, 0.8), 0 0 30px rgba(201, 162, 107, 0.2)',
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden'
@@ -312,8 +333,8 @@ export const PlatoonDuelModal: React.FC<PlatoonDuelModalProps> = ({
         <div
           style={{
             padding: '1.25rem 1.5rem',
-            background: 'linear-gradient(90deg, rgba(180, 83, 9, 0.3) 0%, rgba(10, 17, 32, 0.98) 100%)',
-            borderBottom: '1px solid rgba(245, 158, 11, 0.35)',
+            background: 'linear-gradient(90deg, rgba(180, 83, 9, 0.3) 0%, rgba(12, 13, 16, 0.98) 100%)',
+            borderBottom: '1px solid rgba(201, 162, 107, 0.35)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -326,11 +347,11 @@ export const PlatoonDuelModal: React.FC<PlatoonDuelModalProps> = ({
                 width: '44px',
                 height: '44px',
                 borderRadius: '12px',
-                background: 'linear-gradient(135deg, #f59e0b, #d97706)',
+                background: 'linear-gradient(135deg, #c9a26b, #d97706)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                boxShadow: '0 0 16px rgba(245, 158, 11, 0.5)',
+                boxShadow: '0 0 16px rgba(201, 162, 107, 0.5)',
                 color: '#ffffff'
               }}
             >
@@ -344,9 +365,9 @@ export const PlatoonDuelModal: React.FC<PlatoonDuelModalProps> = ({
                 </h2>
                 <span
                   style={{
-                    background: 'rgba(245, 158, 11, 0.25)',
-                    border: '1px solid #f59e0b',
-                    color: '#fbbf24',
+                    background: 'rgba(201, 162, 107, 0.25)',
+                    border: '1px solid #c9a26b',
+                    color: '#e2c396',
                     padding: '0.15rem 0.55rem',
                     borderRadius: '6px',
                     fontSize: '0.72rem',
@@ -406,61 +427,78 @@ export const PlatoonDuelModal: React.FC<PlatoonDuelModalProps> = ({
                 <p style={{ color: '#cbd5e1', fontSize: '0.95rem', margin: '0.75rem auto 1.5rem', maxWidth: '580px' }}>
                   {activeDuelToPlay.isRoomCreation ? (
                     <>
-                      Você acertou <strong>{combatFinishedResult.score}/5 questões</strong> em{' '}
-                      <strong>{combatFinishedResult.timeSeconds}s</strong>. Envie o código abaixo para qualquer concurseiro ou no grupo de estudos!
+                      Você acertou <strong>{combatFinishedResult.score}/{activeDuelToPlay.questions.length} questões</strong> em{' '}
+                      <strong>{combatFinishedResult.timeSeconds}s</strong>. Envie o link direto abaixo para um amigo ou grupo de estudos — mesmo quem não é aluno pode aceitar no Teste Grátis de 2 Dias!
                     </>
                   ) : activeDuelToPlay.isChallenger ? (
                     <>
-                      Você acertou <strong>{combatFinishedResult.score}/5 questões</strong> em{' '}
+                      Você acertou <strong>{combatFinishedResult.score}/{activeDuelToPlay.questions.length} questões</strong> em{' '}
                       <strong>{combatFinishedResult.timeSeconds}s</strong>. O desafio foi enviado para{' '}
                       <strong>{activeDuelToPlay.opponentName}</strong> responder!
                     </>
                   ) : (
                     <>
-                      Seu resultado: <strong>{combatFinishedResult.score}/5 acertos</strong> em{' '}
+                      Seu resultado: <strong>{combatFinishedResult.score}/{activeDuelToPlay.questions.length} acertos</strong> em{' '}
                       <strong>{combatFinishedResult.timeSeconds}s</strong>.
                     </>
                   )}
                 </p>
 
-                {/* CARD DE DESTAQUE DO CÓDIGO DA SALA GERADA */}
-                {createdRoomCode && (
+                {/* CARD DE DESTAQUE DO CÓDIGO + LINK DIRETO DA SALA GERADA */}
+                {createdRoomCode && (() => {
+                  const refCode = buildUserReferralCode(userName);
+                  const baseUrl = typeof window !== 'undefined'
+                    ? `${window.location.origin}${window.location.pathname}`
+                    : 'https://geangouveia.github.io/missao-pmpe-2026/';
+                  const directChallengeUrl = `${baseUrl}?desafio=${encodeURIComponent(createdRoomCode)}&ref=${encodeURIComponent(refCode)}`;
+                  const totalQ = activeDuelToPlay.questions.length;
+
+                  return (
                   <div
                     style={{
-                      maxWidth: '460px',
+                      maxWidth: '520px',
                       margin: '0 auto 1.5rem',
-                      background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.15) 0%, rgba(220, 38, 38, 0.15) 100%)',
-                      border: '2px dashed #f59e0b',
+                      background: 'linear-gradient(135deg, rgba(201, 162, 107, 0.15) 0%, rgba(220, 38, 38, 0.15) 100%)',
+                      border: '2px dashed #c9a26b',
                       borderRadius: '16px',
                       padding: '1.25rem',
                       textAlign: 'center',
-                      boxShadow: '0 0 25px rgba(245, 158, 11, 0.25)'
+                      boxShadow: '0 0 25px rgba(201, 162, 107, 0.25)'
                     }}
                   >
-                    <div style={{ fontSize: '0.75rem', fontWeight: 900, color: '#fbbf24', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
-                      CÓDIGO EXCLUSIVO DA SUA SALA
+                    <div style={{ fontSize: '0.75rem', fontWeight: 900, color: '#e2c396', textTransform: 'uppercase', letterSpacing: '0.08em' }}>
+                      LINK & CÓDIGO EXCLUSIVO DO DESAFIO 1x1 ({totalQ} QUESTÕES)
                     </div>
                     <div
                       style={{
-                        fontSize: '2.5rem',
+                        fontSize: '2.3rem',
                         fontWeight: 900,
                         color: '#ffffff',
                         letterSpacing: '0.12em',
                         fontFamily: 'monospace',
-                        margin: '0.4rem 0'
+                        margin: '0.35rem 0'
                       }}
                     >
                       {createdRoomCode}
                     </div>
-                    <div style={{ fontSize: '0.75rem', color: '#cbd5e1', marginBottom: '1rem' }}>
-                      Quem inserir este código jogará as mesmas 5 questões para tentar bater seu tempo e acertos!
+                    <div style={{
+                      fontSize: '0.72rem',
+                      color: '#93c5fd',
+                      background: 'rgba(0,0,0,0.45)',
+                      padding: '0.45rem 0.65rem',
+                      borderRadius: '8px',
+                      wordBreak: 'break-all',
+                      marginBottom: '0.85rem',
+                      border: '1px solid rgba(255,255,255,0.1)'
+                    }}>
+                      {directChallengeUrl}
                     </div>
 
                     <div style={{ display: 'flex', gap: '0.65rem', justifyContent: 'center', flexWrap: 'wrap' }}>
                       <button
                         onClick={() => {
                           sound.playClick();
-                          navigator.clipboard.writeText(createdRoomCode);
+                          navigator.clipboard.writeText(directChallengeUrl);
                           setCopiedCodeSuccess(true);
                           setTimeout(() => setCopiedCodeSuccess(false), 2500);
                         }}
@@ -479,12 +517,12 @@ export const PlatoonDuelModal: React.FC<PlatoonDuelModalProps> = ({
                         }}
                       >
                         {copiedCodeSuccess ? <CheckCircle2 size={16} color="#22c55e" /> : <Copy size={16} />}
-                        <span>{copiedCodeSuccess ? 'Código Copiado!' : 'Copiar Código'}</span>
+                        <span>{copiedCodeSuccess ? 'Link Copiado!' : 'Copiar Link Direto'}</span>
                       </button>
 
                       <a
                         href={`https://api.whatsapp.com/send?text=${encodeURIComponent(
-                          `🔥 [DESAFIO PMPE 2026] Te desafio para um combate tático 1v1 no simulador Missão PMPE! 🎯 Minha pontuação foi ${combatFinishedResult.score}/5 em ${combatFinishedResult.timeSeconds}s. Entre no app e digite o código de sala: *${createdRoomCode}* para tentar me vencer!`
+                          `⚔️ [DESAFIO 1x1 • BASE 35 PMPE] Te desafio nas mesmas ${totalQ} questões oficiais do edital! 🎯 Fiz ${combatFinishedResult.score}/${totalQ} em ${combatFinishedResult.timeSeconds}s.\n\nAceita o combate clicando no link (quem não é aluno pode entrar nos 2 dias grátis na hora!):\n${directChallengeUrl}\n\nCódigo da sala: *${createdRoomCode}*`
                         )}`}
                         target="_blank"
                         rel="noreferrer"
@@ -506,11 +544,12 @@ export const PlatoonDuelModal: React.FC<PlatoonDuelModalProps> = ({
                         }}
                       >
                         <Share2 size={16} />
-                        <span>Desafiar no WhatsApp</span>
+                        <span>Enviar Link no WhatsApp</span>
                       </a>
                     </div>
                   </div>
-                )}
+                  );
+                })()}
 
                 <button
                   onClick={() => {
@@ -520,8 +559,8 @@ export const PlatoonDuelModal: React.FC<PlatoonDuelModalProps> = ({
                     setCreatedRoomCode(null);
                   }}
                   style={{
-                    background: 'linear-gradient(135deg, #f59e0b, #d97706)',
-                    color: '#060b17',
+                    background: 'linear-gradient(135deg, #c9a26b, #d97706)',
+                    color: '#0a0b0e',
                     border: 'none',
                     padding: '0.75rem 1.6rem',
                     borderRadius: '12px',
@@ -546,7 +585,7 @@ export const PlatoonDuelModal: React.FC<PlatoonDuelModalProps> = ({
                     border: '1px solid rgba(255, 255, 255, 0.08)'
                   }}
                 >
-                  <span style={{ color: '#fbbf24', fontWeight: 900 }}>
+                  <span style={{ color: '#e2c396', fontWeight: 900 }}>
                     Combate vs {activeDuelToPlay.opponentName} • Questão {currentQIdx + 1} de 5
                   </span>
                   <span style={{ color: '#93c5fd', fontSize: '0.82rem' }}>
@@ -558,7 +597,7 @@ export const PlatoonDuelModal: React.FC<PlatoonDuelModalProps> = ({
                   <>
                     <div
                       style={{
-                        background: 'rgba(10, 17, 32, 0.95)',
+                        background: 'rgba(12, 13, 16, 0.97)',
                         border: '1px solid rgba(255, 255, 255, 0.1)',
                         borderRadius: '16px',
                         padding: '1.25rem',
@@ -596,7 +635,7 @@ export const PlatoonDuelModal: React.FC<PlatoonDuelModalProps> = ({
                               height: '30px',
                               borderRadius: '8px',
                               background: 'rgba(255, 255, 255, 0.08)',
-                              color: '#fbbf24',
+                              color: '#e2c396',
                               display: 'flex',
                               alignItems: 'center',
                               justifyContent: 'center',
@@ -623,10 +662,10 @@ export const PlatoonDuelModal: React.FC<PlatoonDuelModalProps> = ({
                   style={{
                     padding: '0.65rem 1.25rem',
                     borderRadius: '10px 10px 0 0',
-                    background: activeTab === 'duelos' ? 'rgba(245, 158, 11, 0.15)' : 'transparent',
+                    background: activeTab === 'duelos' ? 'rgba(201, 162, 107, 0.15)' : 'transparent',
                     border: 'none',
-                    borderBottom: activeTab === 'duelos' ? '3px solid #f59e0b' : '3px solid transparent',
-                    color: activeTab === 'duelos' ? '#fbbf24' : '#94a3b8',
+                    borderBottom: activeTab === 'duelos' ? '3px solid #c9a26b' : '3px solid transparent',
+                    color: activeTab === 'duelos' ? '#e2c396' : '#94a3b8',
                     fontWeight: 900,
                     cursor: 'pointer'
                   }}
@@ -659,10 +698,10 @@ export const PlatoonDuelModal: React.FC<PlatoonDuelModalProps> = ({
                   style={{
                     padding: '0.65rem 1.25rem',
                     borderRadius: '10px 10px 0 0',
-                    background: activeTab === 'novo' ? 'rgba(245, 158, 11, 0.15)' : 'transparent',
+                    background: activeTab === 'novo' ? 'rgba(201, 162, 107, 0.15)' : 'transparent',
                     border: 'none',
-                    borderBottom: activeTab === 'novo' ? '3px solid #f59e0b' : '3px solid transparent',
-                    color: activeTab === 'novo' ? '#fbbf24' : '#94a3b8',
+                    borderBottom: activeTab === 'novo' ? '3px solid #c9a26b' : '3px solid transparent',
+                    color: activeTab === 'novo' ? '#e2c396' : '#94a3b8',
                     fontWeight: 900,
                     cursor: 'pointer'
                   }}
@@ -682,8 +721,8 @@ export const PlatoonDuelModal: React.FC<PlatoonDuelModalProps> = ({
                     <button
                       onClick={() => setActiveTab('novo')}
                       style={{
-                        background: 'linear-gradient(135deg, #f59e0b, #d97706)',
-                        color: '#060b17',
+                        background: 'linear-gradient(135deg, #c9a26b, #d97706)',
+                        color: '#0a0b0e',
                         border: 'none',
                         padding: '0.65rem 1.4rem',
                         borderRadius: '10px',
@@ -706,8 +745,8 @@ export const PlatoonDuelModal: React.FC<PlatoonDuelModalProps> = ({
                         <div
                           key={d.id}
                           style={{
-                            background: isIncoming ? 'rgba(245, 158, 11, 0.12)' : 'rgba(255, 255, 255, 0.03)',
-                            border: isIncoming ? '1.5px solid #f59e0b' : '1px solid rgba(255, 255, 255, 0.08)',
+                            background: isIncoming ? 'rgba(201, 162, 107, 0.12)' : 'rgba(255, 255, 255, 0.03)',
+                            border: isIncoming ? '1.5px solid #c9a26b' : '1px solid rgba(255, 255, 255, 0.08)',
                             borderRadius: '14px',
                             padding: '1rem 1.25rem',
                             display: 'flex',
@@ -741,7 +780,7 @@ export const PlatoonDuelModal: React.FC<PlatoonDuelModalProps> = ({
 
                             <div style={{ fontSize: '0.78rem', color: '#94a3b8', marginTop: '0.2rem' }}>
                               {isIncoming ? (
-                                <span style={{ color: '#fbbf24', fontWeight: 800 }}>⚡ Desafio recebido! Aceite para combater.</span>
+                                <span style={{ color: '#e2c396', fontWeight: 800 }}>⚡ Desafio recebido! Aceite para combater.</span>
                               ) : isWaiting ? (
                                 <span style={{ color: '#67e8f9' }}>⏳ Aguardando {d.opponentName} responder...</span>
                               ) : (
@@ -785,8 +824,8 @@ export const PlatoonDuelModal: React.FC<PlatoonDuelModalProps> = ({
                   {/* CARD 1: CRIAR SALA */}
                   <div
                     style={{
-                      background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.1) 0%, rgba(15, 23, 42, 0.8) 100%)',
-                      border: '1.5px solid rgba(245, 158, 11, 0.4)',
+                      background: 'linear-gradient(135deg, rgba(201, 162, 107, 0.1) 0%, rgba(15, 23, 42, 0.8) 100%)',
+                      border: '1.5px solid rgba(201, 162, 107, 0.4)',
                       borderRadius: '16px',
                       padding: '1.4rem',
                       display: 'flex',
@@ -798,7 +837,7 @@ export const PlatoonDuelModal: React.FC<PlatoonDuelModalProps> = ({
                   >
                     <div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
-                        <div style={{ background: '#f59e0b', color: '#000', borderRadius: '8px', padding: '0.35rem', display: 'flex' }}>
+                        <div style={{ background: '#c9a26b', color: '#000', borderRadius: '8px', padding: '0.35rem', display: 'flex' }}>
                           <Sparkles size={18} />
                         </div>
                         <h3 style={{ margin: 0, color: '#ffffff', fontSize: '1.15rem', fontWeight: 900 }}>
@@ -810,11 +849,37 @@ export const PlatoonDuelModal: React.FC<PlatoonDuelModalProps> = ({
                       </p>
                     </div>
 
+                    <div style={{ display: 'flex', gap: '0.45rem', marginBottom: '0.2rem' }}>
+                      {([5, 10] as const).map((qty) => (
+                        <button
+                          key={qty}
+                          type="button"
+                          onClick={() => {
+                            sound.playClick();
+                            setDuelQuestionCount(qty);
+                          }}
+                          style={{
+                            flex: 1,
+                            padding: '0.45rem',
+                            borderRadius: '9px',
+                            border: duelQuestionCount === qty ? '1.5px solid #e2c396' : '1px solid rgba(255,255,255,0.14)',
+                            background: duelQuestionCount === qty ? 'rgba(201,162,107,0.22)' : 'rgba(255,255,255,0.04)',
+                            color: duelQuestionCount === qty ? '#fde68a' : '#cbd5e1',
+                            fontWeight: 900,
+                            fontSize: '0.78rem',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          {qty} Questões {qty === 10 ? '🔥' : '⚡'}
+                        </button>
+                      ))}
+                    </div>
+
                     <button
-                      onClick={handleStartRoomCreation}
+                      onClick={() => handleStartRoomCreation(duelQuestionCount)}
                       style={{
-                        background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
-                        color: '#060b17',
+                        background: 'linear-gradient(135deg, #c9a26b 0%, #d97706 100%)',
+                        color: '#0a0b0e',
                         border: 'none',
                         padding: '0.75rem 1.25rem',
                         borderRadius: '12px',
@@ -825,11 +890,11 @@ export const PlatoonDuelModal: React.FC<PlatoonDuelModalProps> = ({
                         alignItems: 'center',
                         justifyContent: 'center',
                         gap: '0.5rem',
-                        boxShadow: '0 0 20px rgba(245, 158, 11, 0.35)'
+                        boxShadow: '0 0 20px rgba(201, 162, 107, 0.35)'
                       }}
                     >
                       <Zap size={18} />
-                      <span>Gerar Sala & Jogar 5 Questões</span>
+                      <span>Gerar Link & Jogar {duelQuestionCount} Questões</span>
                     </button>
                   </div>
 
@@ -942,8 +1007,8 @@ export const PlatoonDuelModal: React.FC<PlatoonDuelModalProps> = ({
                         <button
                           onClick={() => handleStartNewDuel(name)}
                           style={{
-                            background: 'linear-gradient(135deg, #f59e0b, #d97706)',
-                            color: '#060b17',
+                            background: 'linear-gradient(135deg, #c9a26b, #d97706)',
+                            color: '#0a0b0e',
                             border: 'none',
                             padding: '0.45rem 0.95rem',
                             borderRadius: '8px',

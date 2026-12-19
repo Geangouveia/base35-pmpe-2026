@@ -252,9 +252,9 @@ export const CommanderAccessModal: React.FC<CommanderAccessModalProps> = ({
           maxWidth: '960px',
           maxHeight: '92vh',
           background: 'linear-gradient(180deg, #132216 0%, #0c140d 60%, #060a07 100%)',
-          border: '2px solid rgba(245, 158, 11, 0.65)',
+          border: '2px solid rgba(201, 162, 107, 0.65)',
           borderRadius: '24px',
-          boxShadow: '0 25px 80px rgba(0, 0, 0, 0.95), 0 0 50px rgba(245, 158, 11, 0.25)',
+          boxShadow: '0 25px 80px rgba(0, 0, 0, 0.95), 0 0 50px rgba(201, 162, 107, 0.25)',
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden',
@@ -265,7 +265,7 @@ export const CommanderAccessModal: React.FC<CommanderAccessModalProps> = ({
         {/* CABEÇALHO TÁTICO EXPANDIDO */}
         <div style={{
           padding: '1.4rem 1.75rem',
-          borderBottom: '1px solid rgba(245, 158, 11, 0.25)',
+          borderBottom: '1px solid rgba(201, 162, 107, 0.25)',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
@@ -278,11 +278,11 @@ export const CommanderAccessModal: React.FC<CommanderAccessModalProps> = ({
               width: '46px',
               height: '46px',
               borderRadius: '12px',
-              background: 'linear-gradient(135deg, #b45309, #f59e0b)',
+              background: 'linear-gradient(135deg, #b45309, #c9a26b)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              boxShadow: '0 0 15px rgba(245, 158, 11, 0.6)',
+              boxShadow: '0 0 15px rgba(201, 162, 107, 0.6)',
               flexShrink: 0
             }}>
               <ShieldCheck size={28} color="#ffffff" />
@@ -297,7 +297,7 @@ export const CommanderAccessModal: React.FC<CommanderAccessModalProps> = ({
                   fontWeight: 900,
                   padding: '0.2rem 0.6rem',
                   borderRadius: '6px',
-                  background: '#f59e0b',
+                  background: '#c9a26b',
                   color: '#000000',
                   letterSpacing: '0.04em'
                 }}>
@@ -391,9 +391,9 @@ export const CommanderAccessModal: React.FC<CommanderAccessModalProps> = ({
             background: 'rgba(20, 32, 24, 0.8)',
             padding: '0.95rem 1.15rem',
             borderRadius: '14px',
-            border: '1px solid rgba(245, 158, 11, 0.35)'
+            border: '1px solid rgba(201, 162, 107, 0.35)'
           }}>
-            <div style={{ fontSize: '0.74rem', color: '#fbbf24', fontWeight: 800, textTransform: 'uppercase' }}>
+            <div style={{ fontSize: '0.74rem', color: '#e2c396', fontWeight: 800, textTransform: 'uppercase' }}>
               Alunos Cadastrados
             </div>
             <div style={{ fontSize: '1.6rem', fontWeight: 900, color: '#ffffff', marginTop: '0.2rem' }}>
@@ -436,7 +436,7 @@ export const CommanderAccessModal: React.FC<CommanderAccessModalProps> = ({
         {/* SEGURANÇA DA CONTA TITULAR DO COMANDANTE GEAN */}
         <div style={{
           padding: '0.85rem 1.75rem',
-          background: showMasterPassSection ? 'rgba(245, 158, 11, 0.15)' : 'rgba(0, 0, 0, 0.2)',
+          background: showMasterPassSection ? 'rgba(201, 162, 107, 0.15)' : 'rgba(0, 0, 0, 0.2)',
           borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
           transition: 'all 0.2s ease'
         }}>
@@ -446,12 +446,12 @@ export const CommanderAccessModal: React.FC<CommanderAccessModalProps> = ({
                 width: '32px',
                 height: '32px',
                 borderRadius: '8px',
-                background: 'rgba(245, 158, 11, 0.25)',
-                border: '1px solid #f59e0b',
+                background: 'rgba(201, 162, 107, 0.25)',
+                border: '1px solid #c9a26b',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                color: '#fbbf24'
+                color: '#e2c396'
               }}>
                 <KeyRound size={16} />
               </div>
@@ -475,8 +475,8 @@ export const CommanderAccessModal: React.FC<CommanderAccessModalProps> = ({
               style={{
                 padding: '0.4rem 0.85rem',
                 borderRadius: '8px',
-                background: showMasterPassSection ? 'rgba(239, 68, 68, 0.2)' : 'linear-gradient(135deg, #d97706, #f59e0b)',
-                border: showMasterPassSection ? '1px solid #ef4444' : '1px solid #fbbf24',
+                background: showMasterPassSection ? 'rgba(239, 68, 68, 0.2)' : 'linear-gradient(135deg, #d97706, #c9a26b)',
+                border: showMasterPassSection ? '1px solid #ef4444' : '1px solid #e2c396',
                 color: showMasterPassSection ? '#fca5a5' : '#000000',
                 fontWeight: 800,
                 fontSize: '0.78rem',
@@ -517,7 +517,7 @@ export const CommanderAccessModal: React.FC<CommanderAccessModalProps> = ({
                     padding: '0.55rem 0.85rem',
                     borderRadius: '8px',
                     background: 'rgba(0,0,0,0.4)',
-                    border: '1px solid rgba(245, 158, 11, 0.4)',
+                    border: '1px solid rgba(201, 162, 107, 0.4)',
                     color: '#ffffff',
                     fontSize: '0.85rem'
                   }}
@@ -531,7 +531,7 @@ export const CommanderAccessModal: React.FC<CommanderAccessModalProps> = ({
                     padding: '0.55rem 0.85rem',
                     borderRadius: '8px',
                     background: 'rgba(0,0,0,0.4)',
-                    border: '1px solid rgba(245, 158, 11, 0.4)',
+                    border: '1px solid rgba(201, 162, 107, 0.4)',
                     color: '#ffffff',
                     fontSize: '0.85rem'
                   }}
@@ -586,7 +586,7 @@ export const CommanderAccessModal: React.FC<CommanderAccessModalProps> = ({
           {/* Card Especial da Conta Gean */}
           <div style={{
             background: 'linear-gradient(135deg, rgba(30, 42, 26, 0.95) 0%, rgba(16, 26, 18, 0.98) 100%)',
-            border: '2px solid #f59e0b',
+            border: '2px solid #c9a26b',
             borderRadius: '16px',
             padding: '1rem 1.25rem',
             display: 'flex',
@@ -594,14 +594,14 @@ export const CommanderAccessModal: React.FC<CommanderAccessModalProps> = ({
             justifyContent: 'space-between',
             flexWrap: 'wrap',
             gap: '0.85rem',
-            boxShadow: '0 0 20px rgba(245, 158, 11, 0.2)'
+            boxShadow: '0 0 20px rgba(201, 162, 107, 0.2)'
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
               <div style={{
                 width: '42px',
                 height: '42px',
                 borderRadius: '12px',
-                background: 'linear-gradient(135deg, #b45309, #f59e0b)',
+                background: 'linear-gradient(135deg, #b45309, #c9a26b)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
@@ -619,7 +619,7 @@ export const CommanderAccessModal: React.FC<CommanderAccessModalProps> = ({
                     CONTA PRINCIPAL
                   </span>
                 </div>
-                <div style={{ fontSize: '0.74rem', color: '#fbbf24', marginTop: '0.15rem' }}>
+                <div style={{ fontSize: '0.74rem', color: '#e2c396', marginTop: '0.15rem' }}>
                   🛡️ Acesso Master Permanente • Administrador Geral da Plataforma
                 </div>
               </div>
@@ -631,7 +631,7 @@ export const CommanderAccessModal: React.FC<CommanderAccessModalProps> = ({
           </div>
 
           {/* LISTAGEM DOS ALUNOS */}
-          <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#fbbf24', marginTop: '0.5rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+          <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#e2c396', marginTop: '0.5rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
             <Users size={16} />
             <span>ALUNOS CADASTRADOS NA PLATAFORMA ({studentsOnly.length}):</span>
           </div>
@@ -777,9 +777,9 @@ export const CommanderAccessModal: React.FC<CommanderAccessModalProps> = ({
                       style={{
                         padding: '0.5rem 0.85rem',
                         borderRadius: '8px',
-                        background: 'rgba(245, 158, 11, 0.15)',
-                        border: '1px solid rgba(245, 158, 11, 0.4)',
-                        color: '#fbbf24',
+                        background: 'rgba(201, 162, 107, 0.15)',
+                        border: '1px solid rgba(201, 162, 107, 0.4)',
+                        color: '#e2c396',
                         fontWeight: 800,
                         fontSize: '0.78rem',
                         cursor: 'pointer',
@@ -870,7 +870,7 @@ export const CommanderAccessModal: React.FC<CommanderAccessModalProps> = ({
           gap: '0.5rem'
         }}>
           <div style={{ fontSize: '0.78rem', color: '#94a3b8', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-            <ShieldAlert size={14} color="#f59e0b" />
+            <ShieldAlert size={14} color="#c9a26b" />
             <span>Doutrina de Comando: O Comandante Gean tem o poder exclusivo de cancelar acessos e gerenciar o efetivo.</span>
           </div>
 

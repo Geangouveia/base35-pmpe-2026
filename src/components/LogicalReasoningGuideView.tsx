@@ -247,11 +247,11 @@ export const LogicalReasoningGuideView: React.FC<LogicalReasoningGuideViewProps>
                 padding: '1.15rem',
                 borderRadius: '14px',
                 background: 'rgba(15, 23, 42, 0.75)',
-                border: '1px solid rgba(245, 158, 11, 0.3)'
+                border: '1px solid rgba(201, 162, 107, 0.3)'
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
                   <span style={{ fontSize: '1.2rem' }}>2️⃣</span>
-                  <h3 style={{ fontSize: '0.95rem', fontWeight: 800, color: '#fbbf24', margin: 0 }}>
+                  <h3 style={{ fontSize: '0.95rem', fontWeight: 800, color: '#e2c396', margin: 0 }}>
                     Princípio da Não-Contradição
                   </h3>
                 </div>
@@ -459,7 +459,7 @@ export const LogicalReasoningGuideView: React.FC<LogicalReasoningGuideViewProps>
                     </div>
                   </div>
                   <div style={{ padding: '0.75rem', borderRadius: '8px', background: 'rgba(0, 0, 0, 0.35)' }}>
-                    <div style={{ fontSize: '0.76rem', color: '#fbbf24', fontWeight: 800 }}>EXEMPLO TÁTICO:</div>
+                    <div style={{ fontSize: '0.76rem', color: '#e2c396', fontWeight: 800 }}>EXEMPLO TÁTICO:</div>
                     <div style={{ fontSize: '0.85rem', color: '#cbd5e1', marginTop: '0.25rem' }}>
                       "Passei no TAF <strong>E</strong> fui aprovado na prova médica." (Se reprovou em um, a frase inteira é FALSA).
                     </div>
@@ -505,7 +505,7 @@ export const LogicalReasoningGuideView: React.FC<LogicalReasoningGuideViewProps>
                     </div>
                   </div>
                   <div style={{ padding: '0.75rem', borderRadius: '8px', background: 'rgba(0, 0, 0, 0.35)' }}>
-                    <div style={{ fontSize: '0.76rem', color: '#fbbf24', fontWeight: 800 }}>EXEMPLO TÁTICO:</div>
+                    <div style={{ fontSize: '0.76rem', color: '#e2c396', fontWeight: 800 }}>EXEMPLO TÁTICO:</div>
                     <div style={{ fontSize: '0.85rem', color: '#cbd5e1', marginTop: '0.25rem' }}>
                       "Estudei Constitucional <strong>OU</strong> estudei História de Pernambuco." (Se estudou qualquer um dos dois, a frase é VERDADEIRA).
                     </div>
@@ -517,9 +517,9 @@ export const LogicalReasoningGuideView: React.FC<LogicalReasoningGuideViewProps>
               <div style={{
                 padding: '1.25rem',
                 borderRadius: '14px',
-                background: 'rgba(234, 179, 8, 0.08)',
-                border: '2px solid rgba(234, 179, 8, 0.55)',
-                boxShadow: '0 4px 25px rgba(234, 179, 8, 0.15)'
+                background: 'rgba(201, 162, 107, 0.08)',
+                border: '2px solid rgba(201, 162, 107, 0.55)',
+                boxShadow: '0 4px 25px rgba(201, 162, 107, 0.15)'
               }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.5rem' }}>
                   <div>
@@ -533,7 +533,7 @@ export const LogicalReasoningGuideView: React.FC<LogicalReasoningGuideViewProps>
                   <div style={{
                     padding: '0.4rem 0.85rem',
                     borderRadius: '8px',
-                    background: 'rgba(234, 179, 8, 0.2)',
+                    background: 'rgba(201, 162, 107, 0.2)',
                     border: '1px solid #eab308',
                     color: '#facc15',
                     fontWeight: 900,
@@ -601,7 +601,7 @@ export const LogicalReasoningGuideView: React.FC<LogicalReasoningGuideViewProps>
                     </div>
                   </div>
                   <div style={{ padding: '0.75rem', borderRadius: '8px', background: 'rgba(0, 0, 0, 0.35)' }}>
-                    <div style={{ fontSize: '0.76rem', color: '#fbbf24', fontWeight: 800 }}>EXEMPLO TÁTICO:</div>
+                    <div style={{ fontSize: '0.76rem', color: '#e2c396', fontWeight: 800 }}>EXEMPLO TÁTICO:</div>
                     <div style={{ fontSize: '0.85rem', color: '#cbd5e1', marginTop: '0.25rem' }}>
                       "<strong>OU</strong> você está em serviço na viatura <strong>OU</strong> você está de folga." (Não pode estar nos dois ao mesmo tempo!).
                     </div>
@@ -647,7 +647,7 @@ export const LogicalReasoningGuideView: React.FC<LogicalReasoningGuideViewProps>
                     </div>
                   </div>
                   <div style={{ padding: '0.75rem', borderRadius: '8px', background: 'rgba(0, 0, 0, 0.35)' }}>
-                    <div style={{ fontSize: '0.76rem', color: '#fbbf24', fontWeight: 800 }}>EXEMPLO TÁTICO:</div>
+                    <div style={{ fontSize: '0.76rem', color: '#e2c396', fontWeight: 800 }}>EXEMPLO TÁTICO:</div>
                     <div style={{ fontSize: '0.85rem', color: '#cbd5e1', marginTop: '0.25rem' }}>
                       "O candidato é convocado <strong>SE E SOMENTE SE</strong> for aprovado em todas as etapas."
                     </div>
@@ -903,7 +903,7 @@ export const LogicalReasoningGuideView: React.FC<LogicalReasoningGuideViewProps>
                     <th style={{ padding: '0.75rem', border: '1px solid rgba(255, 255, 255, 0.1)' }}>P ∧ Q (E)</th>
                     <th style={{ padding: '0.75rem', border: '1px solid rgba(255, 255, 255, 0.1)' }}>P ∨ Q (OU)</th>
                     <th style={{ padding: '0.75rem', border: '1px solid rgba(255, 255, 255, 0.1)' }}>P ⊻ Q (OU..OU)</th>
-                    <th style={{ padding: '0.75rem', border: '1px solid rgba(255, 255, 255, 0.1)', background: 'rgba(234, 179, 8, 0.25)', color: '#facc15' }}>P → Q (SE..ENTÃO)</th>
+                    <th style={{ padding: '0.75rem', border: '1px solid rgba(255, 255, 255, 0.1)', background: 'rgba(201, 162, 107, 0.25)', color: '#facc15' }}>P → Q (SE..ENTÃO)</th>
                     <th style={{ padding: '0.75rem', border: '1px solid rgba(255, 255, 255, 0.1)' }}>P ↔ Q (SE E SOMENTE SE)</th>
                   </tr>
                 </thead>
@@ -959,7 +959,7 @@ export const LogicalReasoningGuideView: React.FC<LogicalReasoningGuideViewProps>
             <div style={{
               padding: '1.35rem',
               borderRadius: '16px',
-              background: 'linear-gradient(135deg, rgba(220, 38, 38, 0.2) 0%, rgba(245, 158, 11, 0.15) 100%)',
+              background: 'linear-gradient(135deg, rgba(220, 38, 38, 0.2) 0%, rgba(201, 162, 107, 0.15) 100%)',
               border: '1.5px solid rgba(239, 68, 68, 0.45)'
             }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.35rem' }}>
@@ -979,7 +979,7 @@ export const LogicalReasoningGuideView: React.FC<LogicalReasoningGuideViewProps>
               borderRadius: '16px',
               background: 'rgba(15, 23, 42, 0.9)',
               border: '2px solid #eab308',
-              boxShadow: '0 0 25px rgba(234, 179, 8, 0.2)'
+              boxShadow: '0 0 25px rgba(201, 162, 107, 0.2)'
             }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
@@ -1002,8 +1002,8 @@ export const LogicalReasoningGuideView: React.FC<LogicalReasoningGuideViewProps>
                     gap: '0.35rem',
                     padding: '0.4rem 0.75rem',
                     borderRadius: '8px',
-                    background: 'rgba(234, 179, 8, 0.15)',
-                    border: '1px solid rgba(234, 179, 8, 0.4)',
+                    background: 'rgba(201, 162, 107, 0.15)',
+                    border: '1px solid rgba(201, 162, 107, 0.4)',
                     color: '#fef08a',
                     fontSize: '0.75rem',
                     fontWeight: 700,
@@ -1256,7 +1256,7 @@ export const LogicalReasoningGuideView: React.FC<LogicalReasoningGuideViewProps>
               <div style={{ marginTop: '1rem', padding: '1rem', borderRadius: '12px', background: 'rgba(0, 0, 0, 0.45)' }}>
                 <div style={{ fontSize: '1.05rem', fontWeight: 900, color: '#ffffff' }}>
                   <span style={{ color: '#ef4444' }}>NE</span>ga a 1ª &nbsp;
-                  <span style={{ color: '#fbbf24' }}>OU</span> &nbsp;
+                  <span style={{ color: '#e2c396' }}>OU</span> &nbsp;
                   <span style={{ color: '#22c55e' }}>Repete a 2ª</span>!
                 </div>
                 <div style={{ fontSize: '0.86rem', color: '#cbd5e1', lineHeight: 1.5, marginTop: '0.5rem' }}>
@@ -1292,8 +1292,8 @@ export const LogicalReasoningGuideView: React.FC<LogicalReasoningGuideViewProps>
             <div style={{
               padding: '1.25rem',
               borderRadius: '16px',
-              background: 'linear-gradient(135deg, rgba(234, 179, 8, 0.18) 0%, rgba(249, 115, 22, 0.15) 100%)',
-              border: '1.5px solid rgba(234, 179, 8, 0.4)'
+              background: 'linear-gradient(135deg, rgba(201, 162, 107, 0.18) 0%, rgba(249, 115, 22, 0.15) 100%)',
+              border: '1.5px solid rgba(201, 162, 107, 0.4)'
             }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.35rem' }}>
                 <Award size={24} color="#facc15" />

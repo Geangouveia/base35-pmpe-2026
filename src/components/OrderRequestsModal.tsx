@@ -75,6 +75,8 @@ export const OrderRequestsModal: React.FC<OrderRequestsModalProps> = ({
   };
 
   const typeLabels: Record<StudentSupportRequest['type'], string> = {
+    teste_gratis_2dias: '🎁 Cadastro Teste Grátis (2 Dias)',
+    atualizacao_base35: '⭐ Liberação da Atualização BASE 35 (WhatsApp)',
     cronograma_vip: '🛡️ Liberação do Cronograma VIP (R$ 4,00)',
     sugestao: '💡 Sugestão de Novos Simulados / Matérias',
     duvida: '❓ Dúvida sobre Conteúdo ou Edital',
@@ -376,8 +378,8 @@ export const OrderRequestsModal: React.FC<OrderRequestsModalProps> = ({
                         fontWeight: 800,
                         padding: '0.2rem 0.5rem',
                         borderRadius: '6px',
-                        background: h.status === 'resolved' ? 'rgba(34, 197, 94, 0.2)' : 'rgba(245, 158, 11, 0.2)',
-                        color: h.status === 'resolved' ? '#4ade80' : '#fbbf24',
+                        background: h.status === 'resolved' ? 'rgba(34, 197, 94, 0.2)' : 'rgba(201, 162, 107, 0.2)',
+                        color: h.status === 'resolved' ? '#4ade80' : '#e2c396',
                       }}
                     >
                       {h.status === 'resolved' ? 'Atendido' : 'Em análise'}

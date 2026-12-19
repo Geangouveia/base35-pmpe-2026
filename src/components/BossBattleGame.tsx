@@ -268,9 +268,9 @@ export const BossBattleGame: React.FC<BossBattleGameProps> = ({
               <div style={{ color: '#e2e8f0', lineHeight: 1.5 }}>{currentQ.explanation}</div>
               {currentQ.passoAPassoConta && currentQ.passoAPassoConta.length > 0 && (
                 <div style={{ marginTop: '0.75rem', paddingTop: '0.5rem', borderTop: '1px solid rgba(255,255,255,0.1)' }}>
-                  <div style={{ color: '#fbbf24', fontWeight: 700, fontSize: '0.82rem', marginBottom: '0.3rem' }}>📐 Passo a Passo Matemático:</div>
+                  <div style={{ color: '#e2c396', fontWeight: 700, fontSize: '0.82rem', marginBottom: '0.3rem' }}>📐 Passo a Passo Matemático:</div>
                   {currentQ.passoAPassoConta.map((step, sIdx) => (
-                    <div key={sIdx} style={{ fontSize: '0.82rem', color: '#cbd5e1', marginBottom: '0.2rem', paddingLeft: '0.5rem', borderLeft: '2px solid #fbbf24' }}>{step}</div>
+                    <div key={sIdx} style={{ fontSize: '0.82rem', color: '#cbd5e1', marginBottom: '0.2rem', paddingLeft: '0.5rem', borderLeft: '2px solid #e2c396' }}>{step}</div>
                   ))}
                 </div>
               )}
@@ -448,8 +448,8 @@ export const BossBattleGame: React.FC<BossBattleGameProps> = ({
                     flexDirection: 'column',
                     alignItems: 'center',
                     gap: '0.3rem',
-                    background: 'rgba(234, 179, 8, 0.15)',
-                    border: '1px solid rgba(234, 179, 8, 0.4)',
+                    background: 'rgba(201, 162, 107, 0.15)',
+                    border: '1px solid rgba(201, 162, 107, 0.4)',
                     color: '#fde047'
                   }}
                 >

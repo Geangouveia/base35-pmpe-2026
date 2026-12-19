@@ -9,6 +9,7 @@ import {
   Ban, 
   KeyRound, 
   Lock, 
+  Unlock,
   RefreshCw, 
   CheckCircle2, 
   Search, 
@@ -35,9 +36,11 @@ import {
   Send,
   PhoneCall,
   Trophy,
-  Award
+  Award,
+  Gift
 } from 'lucide-react';
 import { PelotaoCompetitionView } from './PelotaoCompetitionView';
+import { CommanderGrowthHub } from './CommanderGrowthHub';
 import { 
   fetchRegistryFromCloud, 
   approveUserAccess, 
@@ -54,13 +57,30 @@ import {
   isMasterUser,
   grantScheduleAccess,
   revokeScheduleAccess,
+  grantBase35UpdateAccess,
+  revokeBase35UpdateAccess,
+  convertTrialToFullStudent,
+  computeTrialStatus,
+  getLocalBase35UpdateConfig,
+  fetchBase35UpdateConfigFromCloud,
+  saveBase35UpdateConfig,
   clearActiveSession,
   fetchSupportRequests,
   updateSupportRequestStatus,
   type UserAccessRecord,
-  type StudentSupportRequest
+  type StudentSupportRequest,
+  type Base35UpdateConfig
 } from '../utils/authManager';
 import { sound } from '../utils/sound';
+import {
+  fetchAllLiveTelemetry,
+  formatStudyDuration,
+  formatLastSeen,
+  getLocalTodayDate,
+  isUserOnlineNow,
+  type LiveStudentTelemetryWithPresence
+} from '../utils/platformTracker';
+import { PmpeBrasaoLogo } from './PmpeBrasaoLogo';
 
 interface CommanderDashboardViewProps {
   onBackToApp: () => void;
@@ -74,25 +94,32 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
   onOpenInvestorPitch,
 }) => {
   const [users, setUsers] = useState<Record<string, UserAccessRecord>>(() => getLocalUsersRegistry());
+  const [liveTelemetryMap, setLiveTelemetryMap] = useState<Record<string, LiveStudentTelemetryWithPresence>>({});
+  const [lastLiveSyncLabel, setLastLiveSyncLabel] = useState<string>('Agora');
   const [isLoading, setIsLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
-  const [filterStatus, setFilterStatus] = useState<'all' | 'approved' | 'rejected'>('all');
+  const [filterStatus, setFilterStatus] = useState<'all' | 'approved' | 'rejected' | 'base35_paid' | 'base35_pending' | 'trial'>('all');
   const [actionSuccessMsg, setActionSuccessMsg] = useState<string | null>(null);
   const [processingUserKey, setProcessingUserKey] = useState<string | null>(null);
   const [deleteConfirmKey, setDeleteConfirmKey] = useState<string | null>(null);
   const [selectedReportUser, setSelectedReportUser] = useState<UserAccessRecord | null>(null);
 
+  // Configuração da Trava de Atualização Paga BASE 35 (sincronizada na nuvem)
+  const [base35Config, setBase35Config] = useState<Base35UpdateConfig>(() => getLocalBase35UpdateConfig());
+  const [isSavingBase35Config, setIsSavingBase35Config] = useState(false);
+
   // Cadastro de Novo Aluno pelo Comandante Gean
   const [showAddStudentSection, setShowAddStudentSection] = useState(false);
   const [newStudentName, setNewStudentName] = useState('');
   const [newStudentPass, setNewStudentPass] = useState('PMPE2026');
+  const [newStudentGrantBase35, setNewStudentGrantBase35] = useState(true);
   const [isAddingStudent, setIsAddingStudent] = useState(false);
   const [addStudentError, setAddStudentError] = useState('');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Aba ativa: Gestão do Efetivo ou Caixa de Pedidos dos Alunos
-  const [activeViewTab, setActiveViewTab] = useState<'efetivo' | 'pedidos'>('efetivo');
+  // Aba ativa: Gestão do Efetivo, Central de Vendas/Alertas/Chaves/Supabase ou Caixa de Pedidos
+  const [activeViewTab, setActiveViewTab] = useState<'efetivo' | 'growth' | 'pedidos'>('efetivo');
   const [supportRequests, setSupportRequests] = useState<StudentSupportRequest[]>([]);
   const [isLoadingRequests, setIsLoadingRequests] = useState(false);
 
@@ -105,13 +132,31 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
   const [isSavingMasterPass, setIsSavingMasterPass] = useState(false);
   const [isCompetitionOpen, setIsCompetitionOpen] = useState(false);
 
-  const loadData = async () => {
-    setIsLoading(true);
-    const registry = await fetchRegistryFromCloud();
-    setUsers(registry);
-    setIsLoading(false);
-    onRefreshPendingCount?.();
-    loadSupportRequests();
+  const loadData = async (silent = false) => {
+    if (!silent) setIsLoading(true);
+    try {
+      const [registry, liveMap, cloudCfg] = await Promise.all([
+        fetchRegistryFromCloud(),
+        fetchAllLiveTelemetry(),
+        fetchBase35UpdateConfigFromCloud()
+      ]);
+      setUsers(registry);
+      setLiveTelemetryMap(liveMap);
+      if (!silent) {
+        setBase35Config(cloudCfg);
+      }
+      setLastLiveSyncLabel(
+        new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+      );
+      onRefreshPendingCount?.();
+      if (!silent) {
+        loadSupportRequests();
+      }
+    } catch {
+      // mantém estado atual em caso de instabilidade
+    } finally {
+      if (!silent) setIsLoading(false);
+    }
   };
 
   const loadSupportRequests = async () => {
@@ -125,8 +170,17 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
   };
 
   useEffect(() => {
-    loadData();
+    loadData(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+
+    // Atualização automática EM TEMPO REAL dos números e tempo online dos alunos a cada 8s
+    const liveInterval = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        loadData(true);
+      }
+    }, 8000);
+
+    return () => clearInterval(liveInterval);
   }, []);
 
   const showFeedback = (msg: string) => {
@@ -237,7 +291,7 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
 
     setIsAddingStudent(true);
     try {
-      const res = await registerStudentByCommander(cleanName, cleanPass);
+      const res = await registerStudentByCommander(cleanName, cleanPass, newStudentGrantBase35);
       if (res.success && res.userRecord) {
         sound.playLevelUp();
         const userKey = normalizeUserName(cleanName);
@@ -245,9 +299,10 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
           ...prev,
           [userKey]: res.userRecord!
         }));
-        showFeedback(`🎖️ Aluno "${cleanName}" matriculado com sucesso! Login: "${cleanName}" | Senha: "${cleanPass}"`);
+        showFeedback(`🎖️ Aluno "${cleanName}" matriculado! Login: "${cleanName}" | Senha: "${cleanPass}" | ${newStudentGrantBase35 ? '⭐ BASE 35 Liberada' : '🔒 Sem Atualização BASE 35'}`);
         setNewStudentName('');
         setNewStudentPass('PMPE2026');
+        setNewStudentGrantBase35(true);
         setShowAddStudentSection(false);
         onRefreshPendingCount?.();
       } else {
@@ -316,6 +371,83 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
       await revokeScheduleAccess(userKey);
     }
     setProcessingUserKey(null);
+  };
+
+  // Efetivar Matrícula Completa de Aluno do Teste Grátis de 2 Dias (após pagamento via WhatsApp)
+  const handleConvertTrialToPaid = async (userKey: string, displayName: string) => {
+    sound.playLevelUp();
+    setProcessingUserKey(userKey);
+    const nowIso = new Date().toISOString();
+    setUsers((prev) => {
+      const u = prev[userKey];
+      if (!u) return prev;
+      return {
+        ...prev,
+        [userKey]: {
+          ...u,
+          status: 'approved',
+          isTrial: false,
+          trialExpiresAt: undefined,
+          convertedFromTrialAt: nowIso,
+          hasBase35Update: true,
+          base35UpdatedAt: nowIso
+        }
+      };
+    });
+    showFeedback(`🎖️ Matrícula Completa BASE 35 EFETIVADA para "${displayName}"! O acesso total destrava em segundos.`);
+    await convertTrialToFullStudent(userKey, true);
+    setProcessingUserKey(null);
+  };
+
+  // Liberar / Revogar Atualização Paga BASE 35 (pagamento via WhatsApp)
+  const handleToggleBase35Update = async (userKey: string, displayName: string, grant: boolean) => {
+    sound.playClick();
+    setProcessingUserKey(userKey);
+    setUsers((prev) => {
+      const u = prev[userKey];
+      if (!u) return prev;
+      return {
+        ...prev,
+        [userKey]: {
+          ...u,
+          hasBase35Update: grant,
+          base35UpdatedAt: grant ? new Date().toISOString() : u.base35UpdatedAt
+        }
+      };
+    });
+
+    if (grant) {
+      sound.playLevelUp();
+      showFeedback(`⭐ Atualização BASE 35 LIBERADA na nuvem para "${displayName}"! O acesso destrava em segundos no celular dele.`);
+      await grantBase35UpdateAccess(userKey);
+    } else {
+      sound.playError();
+      showFeedback(`🔒 Atualização BASE 35 TRAVADA para "${displayName}" (voltou para a versão anterior).`);
+      await revokeBase35UpdateAccess(userKey);
+    }
+    setProcessingUserKey(null);
+  };
+
+  // Salvar configuração global da trava BASE 35 na nuvem
+  const handleSaveBase35Config = async () => {
+    setIsSavingBase35Config(true);
+    sound.playClick();
+    try {
+      const ok = await saveBase35UpdateConfig(base35Config);
+      if (ok) {
+        sound.playLevelUp();
+        showFeedback(
+          `✅ Configuração da Atualização Paga BASE 35 salva na nuvem! Modo ativo: ${
+            base35Config.lockMode === 'full' ? 'Bloqueio Total da Versão Nova' : 'Travar só as Novidades'
+          }`
+        );
+      } else {
+        sound.playError();
+        showFeedback('⚠️ Salvo localmente — verifique a conexão para sincronizar com a nuvem.');
+      }
+    } finally {
+      setIsSavingBase35Config(false);
+    }
   };
 
   // Atualizar Status do Pedido no Canal de Suporte
@@ -422,6 +554,9 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
       // Filtro status
       if (filterStatus === 'approved' && u.status === 'rejected') return false;
       if (filterStatus === 'rejected' && u.status !== 'rejected') return false;
+      if (filterStatus === 'base35_paid' && u.hasBase35Update !== true) return false;
+      if (filterStatus === 'base35_pending' && (u.hasBase35Update === true || u.isTrial)) return false;
+      if (filterStatus === 'trial' && !u.isTrial) return false;
 
       // Filtro busca
       if (!searchTerm.trim()) return true;
@@ -432,6 +567,85 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
 
   const approvedCount = studentsOnly.filter(u => u.status !== 'rejected').length;
   const blockedCount = studentsOnly.filter(u => u.status === 'rejected').length;
+  const base35PaidCount = studentsOnly.filter(u => u.hasBase35Update === true).length;
+  const base35PendingCount = studentsOnly.filter(u => u.hasBase35Update !== true && !u.isTrial).length;
+  const trialUsersCount = studentsOnly.filter(u => Boolean(u.isTrial)).length;
+
+  // Helper para consolidar estatísticas em tempo real de qualquer aluno (Live KVdb + AuthRegistry)
+  const getStudentLiveStats = (u: UserAccessRecord) => {
+    const key = normalizeUserName(u.name);
+    const live = liveTelemetryMap[key];
+    const lastIso = live?.lastHeartbeatIso || u.lastHeartbeatIso || u.lastActiveTime;
+    const isOnline = live ? live.isOnline : isUserOnlineNow(lastIso);
+    const questionsToday = Math.max(live?.questionsToday || 0, u.questionsTodayCount || 0);
+    const correctToday = Math.max(live?.correctToday || 0, u.correctTodayCount || 0);
+    const questionsTotal = Math.max(live?.questionsTotal || 0, u.questionsTotalCount || 0);
+    const correctTotal = Math.max(live?.correctTotal || 0, u.correctTotalCount || 0);
+    const wrongTotal = Math.max(0, questionsTotal - correctTotal);
+    const overallAccuracy = questionsTotal > 0
+      ? Math.round((correctTotal / questionsTotal) * 100)
+      : (live?.overallAccuracy || u.overallAccuracy || 0);
+    const timeTodaySeconds = Math.max(live?.timeTodaySeconds || 0, u.timeTodaySeconds || 0);
+    const totalTimeSeconds = Math.max(timeTodaySeconds, live?.totalTimeSeconds || 0, u.totalTimeSeconds || 0);
+    const currentActivity = live?.currentActivity || u.currentActivity || 'Menu Principal';
+    const subjectStats = live?.subjectStats || {};
+    const sessionLogs = live?.sessionLogs || [];
+    const moduleTimeSeconds = live?.moduleTimeSeconds || {};
+    const totalLoginsCount = Math.max(live?.totalLoginsCount || 0, sessionLogs.length);
+    const todayLocal = getLocalTodayDate();
+    const lastLocalDate = lastIso ? getLocalTodayDate(new Date(lastIso)) : '';
+    const accessedToday = isOnline || lastLocalDate === todayLocal || questionsToday > 0 || timeTodaySeconds > 0;
+
+    return {
+      isOnline,
+      lastSeenLabel: formatLastSeen(lastIso),
+      lastIso,
+      accessedToday,
+      questionsToday,
+      correctToday,
+      questionsTotal,
+      correctTotal,
+      wrongTotal,
+      overallAccuracy,
+      timeTodaySeconds,
+      totalTimeSeconds,
+      currentActivity,
+      subjectStats,
+      sessionLogs,
+      moduleTimeSeconds,
+      totalLoginsCount
+    };
+  };
+
+  // KPIs agregados em tempo real de TODO o Pelotão BASE 35
+  const liveCohortTotals = useMemo(() => {
+    let onlineNow = 0;
+    let questionsToday = 0;
+    let questionsTotal = 0;
+    let correctTotal = 0;
+    let timeTodaySeconds = 0;
+    let totalTimeSeconds = 0;
+
+    for (const st of studentsOnly) {
+      const m = getStudentLiveStats(st);
+      if (m.isOnline) onlineNow += 1;
+      questionsToday += m.questionsToday;
+      questionsTotal += m.questionsTotal;
+      correctTotal += m.correctTotal;
+      timeTodaySeconds += m.timeTodaySeconds;
+      totalTimeSeconds += m.totalTimeSeconds;
+    }
+
+    return {
+      onlineNow,
+      questionsToday,
+      questionsTotal,
+      correctTotal,
+      avgAccuracy: questionsTotal > 0 ? Math.round((correctTotal / questionsTotal) * 100) : 0,
+      timeTodaySeconds,
+      totalTimeSeconds
+    };
+  }, [studentsOnly, liveTelemetryMap]);
 
   // TELA DEDICADA DE COMPETIÇÃO E PREMIAÇÃO (PÁGINA INTEIRA)
   if (isCompetitionOpen) {
@@ -449,19 +663,19 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
   return (
     <div style={{
       minHeight: '100vh',
-      background: 'radial-gradient(ellipse at top, #0d1b10 0%, #080f0a 60%, #030704 100%)',
-      color: '#f8fafc',
+      background: 'radial-gradient(ellipse at top, #15161b 0%, #090a0d 55%, #050507 100%)',
+      color: '#f5f6f8',
       paddingBottom: '4rem'
     }}>
-      {/* BARRA SUPERIOR DE COMANDO */}
+      {/* BARRA SUPERIOR DE COMANDO BASE 35 */}
       <header style={{
-        background: 'linear-gradient(180deg, rgba(16, 32, 20, 0.98) 0%, rgba(10, 20, 13, 0.98) 100%)',
-        borderBottom: '1px solid rgba(245, 158, 11, 0.35)',
+        background: 'linear-gradient(180deg, rgba(18, 19, 24, 0.98) 0%, rgba(10, 11, 14, 0.99) 100%)',
+        borderBottom: '1px solid rgba(201, 162, 107, 0.35)',
         position: 'sticky',
         top: 0,
         zIndex: 40,
-        backdropFilter: 'blur(10px)',
-        boxShadow: '0 4px 20px rgba(0, 0, 0, 0.6)'
+        backdropFilter: 'blur(12px)',
+        boxShadow: '0 6px 24px rgba(0, 0, 0, 0.72)'
       }}>
         <div style={{
           maxWidth: '1240px',
@@ -486,8 +700,8 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
                 gap: '0.45rem',
                 padding: '0.6rem 1.15rem',
                 borderRadius: '12px',
-                background: 'rgba(255, 255, 255, 0.08)',
-                border: '1px solid rgba(255, 255, 255, 0.2)',
+                background: 'rgba(197, 202, 210, 0.08)',
+                border: '1px solid rgba(201, 162, 107, 0.3)',
                 color: '#ffffff',
                 fontWeight: 800,
                 fontSize: '0.86rem',
@@ -500,66 +714,45 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
               <span>Voltar ao Treinamento</span>
             </button>
 
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                <span style={{
-                  fontSize: '0.68rem',
-                  padding: '0.15rem 0.6rem',
-                  borderRadius: '999px',
-                  background: 'linear-gradient(90deg, #b45309, #f59e0b)',
-                  color: '#ffffff',
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+              <PmpeBrasaoLogo size={42} showText={false} />
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  <span style={{
+                    fontSize: '0.68rem',
+                    padding: '0.15rem 0.6rem',
+                    borderRadius: '999px',
+                    background: 'linear-gradient(90deg, #946f40, #c9a26b)',
+                    color: '#080809',
+                    fontWeight: 900,
+                    letterSpacing: '0.05em',
+                    textTransform: 'uppercase'
+                  }}>
+                    BASE 35 • COMANDANTE GEAN
+                  </span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', fontSize: '0.74rem', color: '#4ade80', fontWeight: 800 }}>
+                    <span className="live-pulse-dot" style={{ width: '7px', height: '7px' }} />
+                    AO VIVO ({lastLiveSyncLabel})
+                  </span>
+                </div>
+                <h1 style={{
+                  margin: '0.2rem 0 0',
+                  fontSize: '1.35rem',
                   fontWeight: 900,
-                  letterSpacing: '0.05em',
-                  textTransform: 'uppercase'
+                  color: '#ffffff',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '0.5rem'
                 }}>
-                  COMANDANTE TITULAR: GEAN
-                </span>
-                <span style={{ fontSize: '0.74rem', color: '#4ade80', fontWeight: 800 }}>
-                  ● Sistema 100% Online
-                </span>
+                  <Shield color="#c9a26b" size={22} />
+                  Sala de Comando & Telemetria em Tempo Real
+                </h1>
               </div>
-              <h1 style={{
-                margin: '0.2rem 0 0',
-                fontSize: '1.4rem',
-                fontWeight: 900,
-                color: '#ffffff',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.5rem'
-              }}>
-                <Shield color="#f59e0b" size={24} />
-                Comando Geral de Acessos • PMPE 2026
-              </h1>
             </div>
           </div>
 
           {/* Lado Direito: Ações */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
-            <button
-              onClick={() => {
-                sound.playLevelUp();
-                setIsCompetitionOpen(true);
-              }}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.45rem',
-                padding: '0.6rem 1.15rem',
-                borderRadius: '12px',
-                background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.3) 0%, rgba(217, 119, 6, 0.35) 100%)',
-                border: '1px solid #f59e0b',
-                color: '#fbbf24',
-                fontWeight: 900,
-                fontSize: '0.86rem',
-                cursor: 'pointer',
-                boxShadow: '0 0 15px rgba(245, 158, 11, 0.3)'
-              }}
-              title="Abrir Painel Oficial de Competição do Pelotão e Premiação"
-            >
-              <Trophy size={16} color="#fbbf24" />
-              <span>🏆 Competição & Premiação</span>
-            </button>
-
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
             {onOpenInvestorPitch && (
               <button
                 onClick={() => {
@@ -572,25 +765,24 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
                   gap: '0.45rem',
                   padding: '0.6rem 1.15rem',
                   borderRadius: '12px',
-                  background: 'linear-gradient(135deg, rgba(56, 189, 248, 0.25) 0%, rgba(37, 99, 235, 0.3) 100%)',
-                  border: '1.5px solid #38bdf8',
-                  color: '#bae6fd',
+                  background: 'rgba(197, 202, 210, 0.1)',
+                  border: '1px solid rgba(197, 202, 210, 0.35)',
+                  color: '#e5e7eb',
                   fontWeight: 900,
                   fontSize: '0.86rem',
-                  cursor: 'pointer',
-                  boxShadow: '0 0 15px rgba(56, 189, 248, 0.3)'
+                  cursor: 'pointer'
                 }}
-                title="Abrir Apresentação Interativa para Investidores 2026 (Slides & Simulador SaaS)"
+                title="Abrir Apresentação Interativa para Investidores 2026"
               >
-                <Award size={16} color="#38bdf8" />
-                <span>Pitch do Investidor 2026</span>
+                <Award size={16} color="#c5cad2" />
+                <span>Pitch Investidores</span>
               </button>
             )}
 
             <button
               onClick={() => {
                 sound.playClick();
-                loadData();
+                loadData(false);
               }}
               disabled={isLoading}
               style={{
@@ -599,17 +791,17 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
                 gap: '0.45rem',
                 padding: '0.6rem 1rem',
                 borderRadius: '12px',
-                background: 'rgba(245, 158, 11, 0.15)',
-                border: '1px solid rgba(245, 158, 11, 0.4)',
-                color: '#fbbf24',
+                background: 'rgba(201, 162, 107, 0.14)',
+                border: '1px solid rgba(201, 162, 107, 0.42)',
+                color: '#e2c396',
                 fontWeight: 800,
                 fontSize: '0.84rem',
                 cursor: 'pointer'
               }}
-              title="Atualizar lista de alunos da nuvem"
+              title="Atualizar dados agora (atualização automática a cada 8s)"
             >
               <RefreshCw size={15} className={isLoading ? 'animate-spin' : ''} />
-              <span>{isLoading ? 'Sincronizando...' : 'Atualizar Dados'}</span>
+              <span>{isLoading ? 'Sincronizando...' : 'Atualizar Agora'}</span>
             </button>
           </div>
         </div>
@@ -624,12 +816,12 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
         {/* MENSAGEM DE SUCESSO FLUTUANTE */}
         {actionSuccessMsg && (
           <div style={{
-            background: 'linear-gradient(90deg, rgba(34, 197, 94, 0.95) 0%, rgba(21, 128, 61, 0.98) 100%)',
+            background: 'linear-gradient(90deg, rgba(16, 185, 129, 0.92) 0%, rgba(5, 150, 105, 0.96) 100%)',
             color: '#ffffff',
             padding: '1rem 1.5rem',
             borderRadius: '14px',
             marginBottom: '1.5rem',
-            boxShadow: '0 8px 25px rgba(34, 197, 94, 0.35)',
+            boxShadow: '0 8px 25px rgba(16, 185, 129, 0.3)',
             display: 'flex',
             alignItems: 'center',
             gap: '0.75rem',
@@ -641,87 +833,307 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
           </div>
         )}
 
-        {/* CARDS DE ESTATÍSTICA DO EFETIVO (KPIs) */}
+        {/* CARDS DE TELEMETRIA AO VIVO DO EFETIVO (KPIs EM TEMPO REAL) */}
         <div style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
-          gap: '1.25rem',
-          marginBottom: '2rem'
+          gridTemplateColumns: 'repeat(auto-fit, minmax(215px, 1fr))',
+          gap: '1rem',
+          marginBottom: '1.75rem'
         }}>
-          {/* Card 1: Total Alunos */}
+          {/* Card 1: Online Agora */}
           <div style={{
-            background: 'linear-gradient(135deg, rgba(20, 35, 24, 0.9) 0%, rgba(12, 22, 15, 0.95) 100%)',
-            padding: '1.35rem 1.5rem',
-            borderRadius: '18px',
-            border: '1px solid rgba(245, 158, 11, 0.3)',
-            boxShadow: '0 6px 20px rgba(0, 0, 0, 0.4)'
+            background: 'linear-gradient(145deg, rgba(20, 22, 27, 0.96) 0%, rgba(11, 12, 15, 0.98) 100%)',
+            padding: '1.2rem 1.35rem',
+            borderRadius: '16px',
+            border: '1px solid rgba(34, 197, 94, 0.45)',
+            boxShadow: '0 8px 22px rgba(0, 0, 0, 0.55)'
           }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: '0.8rem', color: '#fbbf24', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                Total de Cadastros
+              <span style={{ fontSize: '0.74rem', color: '#86efac', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                Online Agora
               </span>
-              <Users size={20} color="#fbbf24" />
+              <span className="live-pulse-dot" />
             </div>
-            <div style={{ fontSize: '2.4rem', fontWeight: 900, color: '#ffffff', margin: '0.35rem 0' }}>
-              {studentsOnly.length} <span style={{ fontSize: '1rem', color: '#94a3b8', fontWeight: 600 }}>Alunos</span>
+            <div style={{ fontSize: '2.1rem', fontWeight: 900, color: '#4ade80', margin: '0.25rem 0' }}>
+              {liveCohortTotals.onlineNow} <span style={{ fontSize: '0.9rem', color: '#9ca3af', fontWeight: 600 }}>/ {approvedCount} ativos</span>
             </div>
-            <div style={{ fontSize: '0.78rem', color: '#94a3b8' }}>
-              Capacidade recomendada: até 20 alunos simultâneos
+            <div style={{ fontSize: '0.74rem', color: '#9ca3af' }}>
+              {studentsOnly.length} matriculados • {blockedCount} bloqueados
             </div>
           </div>
 
-          {/* Card 2: Acessos Ativos */}
+          {/* Card 2: Questões Hoje & Geral */}
           <div style={{
-            background: 'linear-gradient(135deg, rgba(16, 52, 28, 0.9) 0%, rgba(9, 32, 17, 0.95) 100%)',
-            padding: '1.35rem 1.5rem',
-            borderRadius: '18px',
-            border: '1px solid rgba(34, 197, 94, 0.5)',
-            boxShadow: '0 6px 20px rgba(0, 0, 0, 0.4)'
+            background: 'linear-gradient(145deg, rgba(20, 22, 27, 0.96) 0%, rgba(11, 12, 15, 0.98) 100%)',
+            padding: '1.2rem 1.35rem',
+            borderRadius: '16px',
+            border: '1px solid rgba(201, 162, 107, 0.35)',
+            boxShadow: '0 8px 22px rgba(0, 0, 0, 0.55)'
           }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: '0.8rem', color: '#86efac', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                Acessos Liberados (Ativos)
+              <span style={{ fontSize: '0.74rem', color: '#e2c396', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                Questões do Pelotão
               </span>
-              <CheckCircle2 size={20} color="#22c55e" />
+              <Users size={18} color="#c9a26b" />
             </div>
-            <div style={{ fontSize: '2.4rem', fontWeight: 900, color: '#4ade80', margin: '0.35rem 0' }}>
-              {approvedCount} <span style={{ fontSize: '1rem', color: '#86efac', fontWeight: 600 }}>Ativos</span>
+            <div style={{ fontSize: '2.1rem', fontWeight: 900, color: '#ffffff', margin: '0.25rem 0' }}>
+              {liveCohortTotals.questionsToday} <span style={{ fontSize: '0.9rem', color: '#c9a26b', fontWeight: 700 }}>hoje</span>
             </div>
-            <div style={{ fontSize: '0.78rem', color: '#86efac' }}>
-              Podem entrar, treinar e disputar o ranking livremente
+            <div style={{ fontSize: '0.74rem', color: '#9ca3af' }}>
+              Acumulado geral: <strong style={{ color: '#e5e7eb' }}>{liveCohortTotals.questionsTotal}</strong> questões
             </div>
           </div>
 
-          {/* Card 3: Acessos Bloqueados */}
+          {/* Card 3: Taxa Média de Acertos */}
           <div style={{
-            background: blockedCount > 0 
-              ? 'linear-gradient(135deg, rgba(69, 10, 10, 0.9) 0%, rgba(41, 6, 6, 0.95) 100%)'
-              : 'linear-gradient(135deg, rgba(20, 24, 30, 0.7) 0%, rgba(12, 15, 20, 0.8) 100%)',
-            padding: '1.35rem 1.5rem',
-            borderRadius: '18px',
-            border: blockedCount > 0 ? '1px solid rgba(239, 68, 68, 0.6)' : '1px solid rgba(255, 255, 255, 0.1)',
-            boxShadow: '0 6px 20px rgba(0, 0, 0, 0.4)'
+            background: 'linear-gradient(145deg, rgba(20, 22, 27, 0.96) 0%, rgba(11, 12, 15, 0.98) 100%)',
+            padding: '1.2rem 1.35rem',
+            borderRadius: '16px',
+            border: '1px solid rgba(201, 162, 107, 0.35)',
+            boxShadow: '0 8px 22px rgba(0, 0, 0, 0.55)'
           }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: '0.8rem', color: blockedCount > 0 ? '#fca5a5' : '#94a3b8', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                Acessos Cancelados / Bloqueados
+              <span style={{ fontSize: '0.74rem', color: '#e2c396', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                Acertos Médios (Ao Vivo)
               </span>
-              <Ban size={20} color={blockedCount > 0 ? '#ef4444' : '#64748b'} />
+              <CheckCircle2 size={18} color="#34d399" />
             </div>
-            <div style={{ fontSize: '2.4rem', fontWeight: 900, color: blockedCount > 0 ? '#f87171' : '#94a3b8', margin: '0.35rem 0' }}>
-              {blockedCount} <span style={{ fontSize: '1rem', color: '#94a3b8', fontWeight: 600 }}>Cancelados</span>
+            <div style={{ fontSize: '2.1rem', fontWeight: 900, color: liveCohortTotals.avgAccuracy >= 70 ? '#34d399' : '#e2c396', margin: '0.25rem 0' }}>
+              {liveCohortTotals.avgAccuracy}%
             </div>
-            <div style={{ fontSize: '0.78rem', color: blockedCount > 0 ? '#fca5a5' : '#64748b' }}>
-              Bloqueados pelo Comandante com mensagem informativa
+            <div style={{ fontSize: '0.74rem', color: '#9ca3af' }}>
+              {liveCohortTotals.correctTotal} acertos de {liveCohortTotals.questionsTotal} respostas
+            </div>
+          </div>
+
+          {/* Card 4: Tempo na Plataforma */}
+          <div style={{
+            background: 'linear-gradient(145deg, rgba(20, 22, 27, 0.96) 0%, rgba(11, 12, 15, 0.98) 100%)',
+            padding: '1.2rem 1.35rem',
+            borderRadius: '16px',
+            border: '1px solid rgba(197, 202, 210, 0.25)',
+            boxShadow: '0 8px 22px rgba(0, 0, 0, 0.55)'
+          }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ fontSize: '0.74rem', color: '#c5cad2', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                Tempo na Plataforma
+              </span>
+              <Clock size={18} color="#c9a26b" />
+            </div>
+            <div style={{ fontSize: '2rem', fontWeight: 900, color: '#ffffff', margin: '0.25rem 0', fontFamily: 'var(--font-mono)' }}>
+              {formatStudyDuration(liveCohortTotals.timeTodaySeconds)}
+            </div>
+            <div style={{ fontSize: '0.74rem', color: '#9ca3af' }}>
+              Hoje • Total pelotão: <strong style={{ color: '#e2c396' }}>{formatStudyDuration(liveCohortTotals.totalTimeSeconds)}</strong>
             </div>
           </div>
         </div>
 
+        {/* CONTROLE DA ATUALIZAÇÃO PAGA BASE 35 (LIBERAÇÃO VIA WHATSAPP) */}
+        <section style={{
+          background: 'linear-gradient(135deg, rgba(26, 21, 14, 0.96) 0%, rgba(12, 13, 18, 0.99) 100%)',
+          borderRadius: '18px',
+          border: '1.5px solid rgba(201, 162, 107, 0.52)',
+          padding: '1.3rem 1.5rem',
+          marginBottom: '1.5rem',
+          boxShadow: '0 8px 26px rgba(0, 0, 0, 0.5)'
+        }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.85rem', marginBottom: '1rem' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
+              <div style={{
+                width: '44px',
+                height: '44px',
+                borderRadius: '13px',
+                background: 'linear-gradient(135deg, #c9a26b, #8a6539)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                color: '#07080a',
+                boxShadow: '0 0 16px rgba(201, 162, 107, 0.35)'
+              }}>
+                <Lock size={21} />
+              </div>
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: '1.08rem', fontWeight: 900, color: '#ffffff' }}>
+                    Controle de Atualização Paga BASE 35 (WhatsApp)
+                  </span>
+                  <span style={{ fontSize: '0.68rem', padding: '0.15rem 0.55rem', borderRadius: '6px', background: 'rgba(34, 197, 94, 0.2)', border: '1px solid rgba(34, 197, 94, 0.5)', color: '#86efac', fontWeight: 900 }}>
+                    ⭐ {base35PaidCount} Liberados
+                  </span>
+                  <span style={{ fontSize: '0.68rem', padding: '0.15rem 0.55rem', borderRadius: '6px', background: 'rgba(239, 68, 68, 0.18)', border: '1px solid rgba(239, 68, 68, 0.45)', color: '#fca5a5', fontWeight: 900 }}>
+                    🔒 {base35PendingCount} Sem Atualização
+                  </span>
+                  <span style={{ fontSize: '0.68rem', padding: '0.15rem 0.55rem', borderRadius: '6px', background: 'rgba(56, 189, 248, 0.18)', border: '1px solid rgba(56, 189, 248, 0.48)', color: '#7dd3fc', fontWeight: 900 }}>
+                    🎁 {trialUsersCount} Teste 2 Dias
+                  </span>
+                </div>
+                <div style={{ fontSize: '0.79rem', color: '#cbd5e1', marginTop: '0.15rem' }}>
+                  Alunos antigos já matriculados começam <strong>TRAVADOS</strong> nesta atualização. Só libera quando eles pagarem no seu WhatsApp e você clicar em <strong>"Liberar BASE 35"</strong> no nome do aluno abaixo.
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+            gap: '0.85rem',
+            alignItems: 'end',
+            background: 'rgba(0, 0, 0, 0.32)',
+            padding: '1rem',
+            borderRadius: '13px',
+            border: '1px solid rgba(255, 255, 255, 0.08)'
+          }}>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.73rem', color: '#e2c396', fontWeight: 900, marginBottom: '0.35rem', textTransform: 'uppercase' }}>
+                Modo da Trava para Quem Não Pagou:
+              </label>
+              <div style={{ display: 'flex', gap: '0.4rem' }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    setBase35Config((prev) => ({ ...prev, lockMode: 'features' }));
+                  }}
+                  style={{
+                    flex: 1,
+                    padding: '0.55rem 0.6rem',
+                    borderRadius: '9px',
+                    background: base35Config.lockMode === 'features' ? 'rgba(201, 162, 107, 0.25)' : 'rgba(255,255,255,0.04)',
+                    border: base35Config.lockMode === 'features' ? '1.5px solid #e2c396' : '1px solid rgba(255,255,255,0.12)',
+                    color: base35Config.lockMode === 'features' ? '#ffffff' : '#94a3b8',
+                    fontSize: '0.74rem',
+                    fontWeight: 900,
+                    cursor: 'pointer'
+                  }}
+                >
+                  🔓 Travar só Novidades
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    sound.playClick();
+                    setBase35Config((prev) => ({ ...prev, lockMode: 'full' }));
+                  }}
+                  style={{
+                    flex: 1,
+                    padding: '0.55rem 0.6rem',
+                    borderRadius: '9px',
+                    background: base35Config.lockMode === 'full' ? 'rgba(220, 38, 38, 0.28)' : 'rgba(255,255,255,0.04)',
+                    border: base35Config.lockMode === 'full' ? '1.5px solid #ef4444' : '1px solid rgba(255,255,255,0.12)',
+                    color: base35Config.lockMode === 'full' ? '#ffffff' : '#94a3b8',
+                    fontSize: '0.74rem',
+                    fontWeight: 900,
+                    cursor: 'pointer'
+                  }}
+                >
+                  🔒 Bloqueio Total
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: '0.73rem', color: '#e2c396', fontWeight: 900, marginBottom: '0.35rem', textTransform: 'uppercase' }}>
+                Seu WhatsApp (com 55 + DDD):
+              </label>
+              <input
+                type="text"
+                value={base35Config.whatsappNumber}
+                onChange={(e) => setBase35Config((prev) => ({ ...prev, whatsappNumber: e.target.value }))}
+                placeholder="5581987960927"
+                style={{
+                  width: '100%',
+                  padding: '0.55rem 0.75rem',
+                  borderRadius: '9px',
+                  background: 'rgba(0,0,0,0.55)',
+                  border: '1px solid rgba(201, 162, 107, 0.4)',
+                  color: '#ffffff',
+                  fontSize: '0.84rem',
+                  outline: 'none',
+                  boxSizing: 'border-box'
+                }}
+              />
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: '0.73rem', color: '#e2c396', fontWeight: 900, marginBottom: '0.35rem', textTransform: 'uppercase' }}>
+                Valor na Tela (Opcional):
+              </label>
+              <input
+                type="text"
+                value={base35Config.updatePriceLabel}
+                onChange={(e) => setBase35Config((prev) => ({ ...prev, updatePriceLabel: e.target.value }))}
+                placeholder="Ex: R$ 19,90 (ou vazio)"
+                style={{
+                  width: '100%',
+                  padding: '0.55rem 0.75rem',
+                  borderRadius: '9px',
+                  background: 'rgba(0,0,0,0.55)',
+                  border: '1px solid rgba(201, 162, 107, 0.4)',
+                  color: '#ffffff',
+                  fontSize: '0.84rem',
+                  outline: 'none',
+                  boxSizing: 'border-box'
+                }}
+              />
+            </div>
+
+            <div>
+              <label style={{ display: 'block', fontSize: '0.73rem', color: '#e2c396', fontWeight: 900, marginBottom: '0.35rem', textTransform: 'uppercase' }}>
+                Cadastro Teste Grátis (2 Dias):
+              </label>
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playClick();
+                  setBase35Config((prev) => ({ ...prev, trialEnabled: prev.trialEnabled === false ? true : false }));
+                }}
+                style={{
+                  width: '100%',
+                  padding: '0.55rem 0.75rem',
+                  borderRadius: '9px',
+                  background: base35Config.trialEnabled !== false ? 'rgba(34, 197, 94, 0.22)' : 'rgba(239, 68, 68, 0.2)',
+                  border: base35Config.trialEnabled !== false ? '1.5px solid #22c55e' : '1.5px solid #ef4444',
+                  color: base35Config.trialEnabled !== false ? '#86efac' : '#fca5a5',
+                  fontSize: '0.78rem',
+                  fontWeight: 900,
+                  cursor: 'pointer'
+                }}
+              >
+                {base35Config.trialEnabled !== false ? '🎁 ATIVO (48h Degustação)' : '🚫 PAUSADO (Somente Matriculados)'}
+              </button>
+            </div>
+
+            <div>
+              <button
+                type="button"
+                onClick={handleSaveBase35Config}
+                disabled={isSavingBase35Config}
+                style={{
+                  width: '100%',
+                  padding: '0.6rem 1rem',
+                  borderRadius: '10px',
+                  background: 'linear-gradient(135deg, #22c55e, #15803d)',
+                  border: '1px solid #4ade80',
+                  color: '#ffffff',
+                  fontWeight: 900,
+                  fontSize: '0.82rem',
+                  cursor: 'pointer',
+                  boxShadow: '0 4px 14px rgba(34, 197, 94, 0.3)'
+                }}
+              >
+                {isSavingBase35Config ? 'Salvando...' : '💾 Salvar Configuração'}
+              </button>
+            </div>
+          </div>
+        </section>
+
         {/* SEGURANÇA DA CONTA TITULAR DO COMANDANTE GEAN */}
         <section style={{
-          background: 'linear-gradient(135deg, rgba(30, 24, 10, 0.85) 0%, rgba(18, 14, 5, 0.95) 100%)',
+          background: 'linear-gradient(135deg, rgba(23, 21, 19, 0.94) 0%, rgba(11, 12, 14, 0.98) 100%)',
           borderRadius: '18px',
-          border: '1px solid rgba(245, 158, 11, 0.4)',
+          border: '1px solid rgba(201, 162, 107, 0.4)',
           padding: '1.25rem 1.5rem',
           marginBottom: '2rem',
           boxShadow: '0 6px 20px rgba(0, 0, 0, 0.4)'
@@ -738,11 +1150,11 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
                 width: '46px',
                 height: '46px',
                 borderRadius: '14px',
-                background: 'linear-gradient(135deg, #b45309, #f59e0b)',
+                background: 'linear-gradient(135deg, #b45309, #c9a26b)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                boxShadow: '0 0 16px rgba(245, 158, 11, 0.4)'
+                boxShadow: '0 0 16px rgba(201, 162, 107, 0.4)'
               }}>
                 <KeyRound size={22} color="#ffffff" />
               </div>
@@ -762,7 +1174,7 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
                     CONECTADO & BLINDADO
                   </span>
                 </div>
-                <div style={{ fontSize: '0.8rem', color: '#fbbf24', marginTop: '0.15rem' }}>
+                <div style={{ fontSize: '0.8rem', color: '#e2c396', marginTop: '0.15rem' }}>
                   Altere e defina sua senha exclusiva de Comandante a qualquer momento com salvamento em nuvem.
                 </div>
               </div>
@@ -777,7 +1189,7 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
                 padding: '0.65rem 1.25rem',
                 borderRadius: '10px',
                 background: showMasterPassSection ? 'rgba(255, 255, 255, 0.1)' : 'linear-gradient(135deg, #d97706, #b45309)',
-                border: '1px solid #f59e0b',
+                border: '1px solid #c9a26b',
                 color: '#ffffff',
                 fontWeight: 900,
                 fontSize: '0.86rem',
@@ -785,7 +1197,7 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
                 display: 'flex',
                 alignItems: 'center',
                 gap: '0.45rem',
-                boxShadow: showMasterPassSection ? 'none' : '0 0 15px rgba(245, 158, 11, 0.35)'
+                boxShadow: showMasterPassSection ? 'none' : '0 0 15px rgba(201, 162, 107, 0.35)'
               }}
             >
               <KeyRound size={16} />
@@ -798,7 +1210,7 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
             <div style={{
               marginTop: '1.25rem',
               paddingTop: '1.25rem',
-              borderTop: '1px solid rgba(245, 158, 11, 0.25)',
+              borderTop: '1px solid rgba(201, 162, 107, 0.25)',
               background: 'rgba(0, 0, 0, 0.3)',
               padding: '1.25rem',
               borderRadius: '14px'
@@ -817,7 +1229,7 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
                 alignItems: 'flex-start'
               }}>
                 <div>
-                  <label style={{ display: 'block', fontSize: '0.76rem', color: '#fbbf24', fontWeight: 800, marginBottom: '0.35rem' }}>
+                  <label style={{ display: 'block', fontSize: '0.76rem', color: '#e2c396', fontWeight: 800, marginBottom: '0.35rem' }}>
                     Nova Senha Master:
                   </label>
                   <div style={{ position: 'relative' }}>
@@ -831,7 +1243,7 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
                         padding: '0.65rem 2.5rem 0.65rem 0.85rem',
                         borderRadius: '10px',
                         background: 'rgba(0, 0, 0, 0.6)',
-                        border: '1px solid rgba(245, 158, 11, 0.4)',
+                        border: '1px solid rgba(201, 162, 107, 0.4)',
                         color: '#ffffff',
                         fontSize: '0.9rem',
                         outline: 'none',
@@ -858,7 +1270,7 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
                 </div>
 
                 <div>
-                  <label style={{ display: 'block', fontSize: '0.76rem', color: '#fbbf24', fontWeight: 800, marginBottom: '0.35rem' }}>
+                  <label style={{ display: 'block', fontSize: '0.76rem', color: '#e2c396', fontWeight: 800, marginBottom: '0.35rem' }}>
                     Confirmar Nova Senha:
                   </label>
                   <input
@@ -871,7 +1283,7 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
                       padding: '0.65rem 0.85rem',
                       borderRadius: '10px',
                       background: 'rgba(0, 0, 0, 0.6)',
-                      border: '1px solid rgba(245, 158, 11, 0.4)',
+                      border: '1px solid rgba(201, 162, 107, 0.4)',
                       color: '#ffffff',
                       fontSize: '0.9rem',
                       outline: 'none',
@@ -942,6 +1354,32 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
           >
             <Users size={18} />
             <span>Gestão do Efetivo ({studentsOnly.length})</span>
+          </button>
+
+          <button
+            onClick={() => {
+              sound.playClick();
+              setActiveViewTab('growth');
+            }}
+            style={{
+              padding: '0.85rem 1.5rem',
+              borderRadius: '14px',
+              background: activeViewTab === 'growth'
+                ? 'linear-gradient(135deg, #c9a26b, #8f6b3a)'
+                : 'rgba(255, 255, 255, 0.05)',
+              border: activeViewTab === 'growth' ? '1px solid #e2c396' : '1px solid rgba(201, 162, 107, 0.35)',
+              color: activeViewTab === 'growth' ? '#090a0d' : '#fde68a',
+              fontWeight: 900,
+              fontSize: '0.92rem',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.5rem',
+              boxShadow: activeViewTab === 'growth' ? '0 0 20px rgba(201, 162, 107, 0.4)' : 'none'
+            }}
+          >
+            <Sparkles size={18} />
+            <span>Alertas, Chaves VIP, Ordens & Supabase</span>
           </button>
 
           <button
@@ -1044,9 +1482,9 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
                   gap: '0.45rem',
                   padding: '0.6rem 1rem',
                   borderRadius: '10px',
-                  background: 'rgba(245, 158, 11, 0.15)',
-                  border: '1px solid rgba(245, 158, 11, 0.4)',
-                  color: '#fbbf24',
+                  background: 'rgba(201, 162, 107, 0.15)',
+                  border: '1px solid rgba(201, 162, 107, 0.4)',
+                  color: '#e2c396',
                   fontWeight: 800,
                   fontSize: '0.84rem',
                   cursor: 'pointer'
@@ -1160,6 +1598,30 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
                   />
                 </div>
 
+                <div style={{ gridColumn: '1 / -1' }}>
+                  <label style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.55rem',
+                    cursor: 'pointer',
+                    padding: '0.55rem 0.85rem',
+                    borderRadius: '10px',
+                    background: newStudentGrantBase35 ? 'rgba(201, 162, 107, 0.18)' : 'rgba(255,255,255,0.04)',
+                    border: newStudentGrantBase35 ? '1px solid rgba(201, 162, 107, 0.5)' : '1px solid rgba(255,255,255,0.12)',
+                    color: '#f8fafc',
+                    fontSize: '0.82rem',
+                    fontWeight: 800
+                  }}>
+                    <input
+                      type="checkbox"
+                      checked={newStudentGrantBase35}
+                      onChange={(e) => setNewStudentGrantBase35(e.target.checked)}
+                      style={{ accentColor: '#c9a26b', width: '16px', height: '16px' }}
+                    />
+                    <span>⭐ Já liberar Atualização BASE 35 para este aluno (marque para novos alunos pagantes)</span>
+                  </label>
+                </div>
+
                 <div>
                   <button
                     type="submit"
@@ -1226,32 +1688,77 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
             </div>
 
             {/* Botões de Filtro */}
-            <div style={{ display: 'flex', background: 'rgba(0, 0, 0, 0.4)', borderRadius: '10px', padding: '0.2rem', border: '1px solid rgba(255, 255, 255, 0.1)' }}>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.2rem', background: 'rgba(0, 0, 0, 0.4)', borderRadius: '10px', padding: '0.25rem', border: '1px solid rgba(255, 255, 255, 0.1)' }}>
               <button
                 onClick={() => setFilterStatus('all')}
                 style={{
-                  padding: '0.4rem 0.85rem',
+                  padding: '0.4rem 0.75rem',
                   borderRadius: '8px',
                   background: filterStatus === 'all' ? 'rgba(255, 255, 255, 0.15)' : 'none',
                   border: 'none',
                   color: filterStatus === 'all' ? '#ffffff' : '#94a3b8',
                   fontWeight: 800,
-                  fontSize: '0.78rem',
+                  fontSize: '0.76rem',
                   cursor: 'pointer'
                 }}
               >
                 Todos ({studentsOnly.length})
               </button>
               <button
+                onClick={() => setFilterStatus('base35_paid')}
+                style={{
+                  padding: '0.4rem 0.75rem',
+                  borderRadius: '8px',
+                  background: filterStatus === 'base35_paid' ? 'rgba(201, 162, 107, 0.28)' : 'none',
+                  border: 'none',
+                  color: filterStatus === 'base35_paid' ? '#e2c396' : '#94a3b8',
+                  fontWeight: 800,
+                  fontSize: '0.76rem',
+                  cursor: 'pointer'
+                }}
+              >
+                ⭐ BASE 35 ({base35PaidCount})
+              </button>
+              <button
+                onClick={() => setFilterStatus('base35_pending')}
+                style={{
+                  padding: '0.4rem 0.75rem',
+                  borderRadius: '8px',
+                  background: filterStatus === 'base35_pending' ? 'rgba(234, 179, 8, 0.22)' : 'none',
+                  border: 'none',
+                  color: filterStatus === 'base35_pending' ? '#fde047' : '#94a3b8',
+                  fontWeight: 800,
+                  fontSize: '0.76rem',
+                  cursor: 'pointer'
+                }}
+              >
+                🔒 Sem Atualização ({base35PendingCount})
+              </button>
+              <button
+                onClick={() => setFilterStatus('trial')}
+                style={{
+                  padding: '0.4rem 0.75rem',
+                  borderRadius: '8px',
+                  background: filterStatus === 'trial' ? 'rgba(56, 189, 248, 0.25)' : 'none',
+                  border: 'none',
+                  color: filterStatus === 'trial' ? '#7dd3fc' : '#94a3b8',
+                  fontWeight: 800,
+                  fontSize: '0.76rem',
+                  cursor: 'pointer'
+                }}
+              >
+                🎁 Teste 2 Dias ({trialUsersCount})
+              </button>
+              <button
                 onClick={() => setFilterStatus('approved')}
                 style={{
-                  padding: '0.4rem 0.85rem',
+                  padding: '0.4rem 0.75rem',
                   borderRadius: '8px',
                   background: filterStatus === 'approved' ? 'rgba(34, 197, 94, 0.25)' : 'none',
                   border: 'none',
                   color: filterStatus === 'approved' ? '#4ade80' : '#94a3b8',
                   fontWeight: 800,
-                  fontSize: '0.78rem',
+                  fontSize: '0.76rem',
                   cursor: 'pointer'
                 }}
               >
@@ -1260,13 +1767,13 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
               <button
                 onClick={() => setFilterStatus('rejected')}
                 style={{
-                  padding: '0.4rem 0.85rem',
+                  padding: '0.4rem 0.75rem',
                   borderRadius: '8px',
                   background: filterStatus === 'rejected' ? 'rgba(239, 68, 68, 0.25)' : 'none',
                   border: 'none',
                   color: filterStatus === 'rejected' ? '#f87171' : '#94a3b8',
                   fontWeight: 800,
-                  fontSize: '0.78rem',
+                  fontSize: '0.76rem',
                   cursor: 'pointer'
                 }}
               >
@@ -1278,7 +1785,7 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
           {/* LISTA AMPLA DE ALUNOS (CARDS GRANDES E CONFORTÁVEIS) */}
           {isLoading ? (
             <div style={{ textAlign: 'center', padding: '3.5rem 1rem', color: '#94a3b8' }}>
-              <RefreshCw size={36} className="animate-spin" style={{ margin: '0 auto 0.75rem', color: '#f59e0b' }} />
+              <RefreshCw size={36} className="animate-spin" style={{ margin: '0 auto 0.75rem', color: '#c9a26b' }} />
               <p style={{ fontWeight: 800 }}>Carregando dados dos alunos direto da nuvem...</p>
             </div>
           ) : filteredStudents.length === 0 ? (
@@ -1318,7 +1825,7 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
                     style={{
                       background: isBlocked 
                         ? 'linear-gradient(135deg, rgba(35, 12, 12, 0.85) 0%, rgba(20, 8, 8, 0.9) 100%)'
-                        : 'linear-gradient(135deg, rgba(16, 28, 20, 0.85) 0%, rgba(10, 18, 13, 0.9) 100%)',
+                        : 'linear-gradient(135deg, rgba(19, 20, 25, 0.95) 0%, rgba(11, 12, 15, 0.97) 100%)',
                       border: isBlocked ? '1px solid rgba(239, 68, 68, 0.5)' : '1px solid rgba(34, 197, 94, 0.35)',
                       borderRadius: '16px',
                       padding: '1.25rem 1.5rem',
@@ -1387,6 +1894,59 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
                               ACESSO ATIVO (LIBERADO)
                             </span>
                           )}
+
+                          {user.isTrial ? (() => {
+                            const tInfo = computeTrialStatus(user);
+                            return (
+                              <span style={{
+                                fontSize: '0.7rem',
+                                padding: '0.2rem 0.6rem',
+                                borderRadius: '6px',
+                                background: tInfo.isExpired ? 'rgba(239, 68, 68, 0.25)' : 'rgba(56, 189, 248, 0.2)',
+                                border: tInfo.isExpired ? '1px solid #ef4444' : '1px solid #38bdf8',
+                                color: tInfo.isExpired ? '#fca5a5' : '#7dd3fc',
+                                fontWeight: 900,
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '0.28rem'
+                              }}>
+                                <Gift size={12} />
+                                {tInfo.isExpired ? '⏰ TESTE 2 DIAS EXPIRADO' : `🎁 TESTE 2 DIAS • RESTAM ${tInfo.remainingLabel.toUpperCase()}`}
+                              </span>
+                            );
+                          })() : user.hasBase35Update ? (
+                            <span style={{
+                              fontSize: '0.7rem',
+                              padding: '0.2rem 0.6rem',
+                              borderRadius: '6px',
+                              background: 'linear-gradient(135deg, rgba(201, 162, 107, 0.28), rgba(148, 111, 64, 0.28))',
+                              border: '1px solid #e2c396',
+                              color: '#fef3c7',
+                              fontWeight: 900,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.28rem'
+                            }}>
+                              <Sparkles size={12} color="#e2c396" />
+                              ATUALIZAÇÃO BASE 35 LIBERADA
+                            </span>
+                          ) : (
+                            <span style={{
+                              fontSize: '0.7rem',
+                              padding: '0.2rem 0.6rem',
+                              borderRadius: '6px',
+                              background: 'rgba(234, 179, 8, 0.14)',
+                              border: '1px solid rgba(234, 179, 8, 0.45)',
+                              color: '#fde047',
+                              fontWeight: 900,
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.28rem'
+                            }}>
+                              <Lock size={11} />
+                              SEM ATUALIZAÇÃO BASE 35
+                            </span>
+                          )}
                         </div>
 
                         <div style={{
@@ -1403,81 +1963,107 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
                             display: 'inline-flex',
                             alignItems: 'center',
                             gap: '0.35rem',
-                            background: 'rgba(245, 158, 11, 0.15)',
+                            background: 'rgba(201, 162, 107, 0.15)',
                             padding: '0.15rem 0.55rem',
                             borderRadius: '6px',
-                            border: '1px solid rgba(245, 158, 11, 0.4)',
-                            color: '#fbbf24',
+                            border: '1px solid rgba(201, 162, 107, 0.4)',
+                            color: '#e2c396',
                             fontWeight: 800,
                             fontSize: '0.74rem'
                           }}>
-                            <MapPin size={12} color="#f59e0b" />
+                            <MapPin size={12} color="#c9a26b" />
                             {user.lastLocationCity ? `📍 ${user.lastLocationCity}` : '📍 Pernambuco, BR'}
                           </span>
 
-                          {/* Indicador de Acesso Hoje em Tempo Real */}
+                          {/* Indicador de Presença em Tempo Real + Acertos + Tempo na Plataforma */}
                           {(() => {
-                            const todayStr = new Date().toISOString().slice(0, 10);
-                            const lastDate = user.lastActiveTime ? user.lastActiveTime.slice(0, 10) : '';
-                            const accessedToday = (lastDate === todayStr) || (typeof user.questionsTodayCount === 'number' && user.questionsTodayCount > 0);
+                            const m = getStudentLiveStats(user);
+                            return (
+                              <>
+                                {m.isOnline ? (
+                                  <span style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '0.35rem',
+                                    background: 'rgba(34, 197, 94, 0.22)',
+                                    padding: '0.2rem 0.65rem',
+                                    borderRadius: '8px',
+                                    border: '1px solid rgba(34, 197, 94, 0.65)',
+                                    color: '#4ade80',
+                                    fontWeight: 900,
+                                    fontSize: '0.74rem',
+                                    boxShadow: '0 0 12px rgba(34, 197, 94, 0.3)'
+                                  }}>
+                                    <span className="live-pulse-dot" style={{ width: '7px', height: '7px' }} />
+                                    ONLINE AGORA • {m.currentActivity}
+                                  </span>
+                                ) : m.accessedToday ? (
+                                  <span style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '0.35rem',
+                                    background: 'rgba(201, 162, 107, 0.16)',
+                                    padding: '0.18rem 0.6rem',
+                                    borderRadius: '7px',
+                                    border: '1px solid rgba(201, 162, 107, 0.42)',
+                                    color: '#e2c396',
+                                    fontWeight: 800,
+                                    fontSize: '0.73rem'
+                                  }}>
+                                    🟢 Acessou hoje ({m.lastSeenLabel})
+                                  </span>
+                                ) : (
+                                  <span style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '0.35rem',
+                                    background: 'rgba(148, 163, 184, 0.1)',
+                                    padding: '0.15rem 0.55rem',
+                                    borderRadius: '6px',
+                                    border: '1px solid rgba(148, 163, 184, 0.2)',
+                                    color: '#9ca3af',
+                                    fontWeight: 700,
+                                    fontSize: '0.73rem'
+                                  }}>
+                                    {m.lastSeenLabel}
+                                  </span>
+                                )}
 
-                            return accessedToday ? (
-                              <span style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '0.35rem',
-                                background: 'rgba(34, 197, 94, 0.25)',
-                                padding: '0.2rem 0.65rem',
-                                borderRadius: '8px',
-                                border: '1px solid rgba(34, 197, 94, 0.6)',
-                                color: '#4ade80',
-                                fontWeight: 900,
-                                fontSize: '0.76rem',
-                                boxShadow: '0 0 10px rgba(34, 197, 94, 0.3)'
-                              }}>
-                                <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: '#22c55e', boxShadow: '0 0 8px #22c55e' }} />
-                                ACESSOU HOJE!
-                              </span>
-                            ) : (
-                              <span style={{
-                                display: 'inline-flex',
-                                alignItems: 'center',
-                                gap: '0.35rem',
-                                background: 'rgba(148, 163, 184, 0.1)',
-                                padding: '0.15rem 0.55rem',
-                                borderRadius: '6px',
-                                border: '1px solid rgba(148, 163, 184, 0.2)',
-                                color: '#94a3b8',
-                                fontWeight: 700,
-                                fontSize: '0.74rem'
-                              }}>
-                                Sem acesso hoje
-                              </span>
+                                {/* Estatística de Acertos em Tempo Real */}
+                                <span style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '0.35rem',
+                                  background: 'rgba(201, 162, 107, 0.14)',
+                                  padding: '0.2rem 0.68rem',
+                                  borderRadius: '8px',
+                                  border: '1px solid rgba(201, 162, 107, 0.42)',
+                                  color: '#f3f4f6',
+                                  fontWeight: 900,
+                                  fontSize: '0.76rem'
+                                }}>
+                                  🎯 Hoje: {m.correctToday}/{m.questionsToday} • Total: {m.correctTotal}/{m.questionsTotal} ({m.overallAccuracy}%)
+                                </span>
+
+                                {/* Tempo Real na Plataforma (Hoje & Total) */}
+                                <span style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '0.35rem',
+                                  background: 'rgba(197, 202, 210, 0.1)',
+                                  padding: '0.2rem 0.68rem',
+                                  borderRadius: '8px',
+                                  border: '1px solid rgba(197, 202, 210, 0.3)',
+                                  color: '#e2c396',
+                                  fontWeight: 800,
+                                  fontSize: '0.75rem'
+                                }}>
+                                  <Clock size={12} color="#c9a26b" />
+                                  Plataforma: {formatStudyDuration(m.timeTodaySeconds)} hoje / {formatStudyDuration(m.totalTimeSeconds)} total
+                                </span>
+                              </>
                             );
                           })()}
-
-                          {/* Questões Feitas Hoje (Destaque Principal em Tempo Real) */}
-                          <span style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '0.35rem',
-                            background: (user.questionsTodayCount && user.questionsTodayCount > 0)
-                              ? 'linear-gradient(135deg, rgba(6, 182, 212, 0.25), rgba(14, 116, 144, 0.3))'
-                              : 'rgba(255, 255, 255, 0.05)',
-                            padding: '0.2rem 0.7rem',
-                            borderRadius: '8px',
-                            border: (user.questionsTodayCount && user.questionsTodayCount > 0)
-                              ? '1px solid rgba(6, 182, 212, 0.55)'
-                              : '1px solid rgba(255, 255, 255, 0.1)',
-                            color: (user.questionsTodayCount && user.questionsTodayCount > 0) ? '#67e8f9' : '#94a3b8',
-                            fontWeight: 900,
-                            fontSize: '0.78rem',
-                            boxShadow: (user.questionsTodayCount && user.questionsTodayCount > 0)
-                              ? '0 0 12px rgba(6, 182, 212, 0.25)'
-                              : 'none'
-                          }}>
-                            🎯 {user.questionsTodayCount || 0} respondidas hoje
-                          </span>
 
                           {/* Telefone / WhatsApp */}
                           {user.phoneNumber && (
@@ -1503,7 +2089,7 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
                               display: 'inline-flex',
                               alignItems: 'center',
                               gap: '0.3rem',
-                              color: '#fbbf24',
+                              color: '#e2c396',
                               fontSize: '0.74rem',
                               fontWeight: 800
                             }}>
@@ -1512,7 +2098,7 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
                           )}
 
                           <span style={{ color: '#64748b' }}>•</span>
-                          <span style={{ color: user.hasChangedPassword ? '#86efac' : '#f59e0b', fontWeight: 700 }}>
+                          <span style={{ color: user.hasChangedPassword ? '#86efac' : '#c9a26b', fontWeight: 700 }}>
                             {user.hasChangedPassword ? '🔒 Senha própria cadastrada' : '🔑 Senha padrão ativa'}
                           </span>
                           <span style={{ color: '#64748b' }}>•</span>
@@ -1547,20 +2133,37 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
                               Aparelho livre (Vincula no 1º login)
                             </span>
                           )}
+                          {typeof user.lastSundayScore === 'number' && (
+                            <span style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.3rem',
+                              color: '#86efac',
+                              background: 'rgba(34, 197, 94, 0.14)',
+                              padding: '0.15rem 0.55rem',
+                              borderRadius: '6px',
+                              border: '1px solid rgba(34, 197, 94, 0.4)',
+                              fontWeight: 800,
+                              fontSize: '0.74rem'
+                            }}>
+                              📝 Sim. Domingo #{user.lastSundayEdition || 1}: {user.lastSundayScore}/{user.lastSundayTotal || 60} ({Math.round((user.lastSundayScore / Math.max(1, user.lastSundayTotal || 60)) * 100)}%) • {user.sundaySimuladosCount || 1} feito(s)
+                            </span>
+                          )}
+
                           {user.hasScheduleAccess && (
                             <span style={{
                               display: 'inline-flex',
                               alignItems: 'center',
                               gap: '0.3rem',
-                              color: '#fbbf24',
-                              background: 'rgba(234, 179, 8, 0.15)',
+                              color: '#e2c396',
+                              background: 'rgba(201, 162, 107, 0.15)',
                               padding: '0.15rem 0.55rem',
                               borderRadius: '6px',
-                              border: '1px solid rgba(234, 179, 8, 0.4)',
+                              border: '1px solid rgba(201, 162, 107, 0.4)',
                               fontWeight: 800,
                               fontSize: '0.74rem'
                             }}>
-                              <Sparkles size={12} color="#fbbf24" />
+                              <Sparkles size={12} color="#e2c396" />
                               CRONOGRAMA VIP ATIVO
                             </span>
                           )}
@@ -1575,6 +2178,105 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
                       gap: '0.65rem',
                       flexWrap: 'wrap'
                     }}>
+                      {/* Botão Principal: Efetivar Matrícula (se Teste 2 Dias) OU Liberar/Travar BASE 35 */}
+                      {user.isTrial ? (
+                        <>
+                          <button
+                            onClick={() => handleConvertTrialToPaid(userKey, user.name)}
+                            disabled={isProcessing}
+                            style={{
+                              padding: '0.6rem 1.05rem',
+                              borderRadius: '10px',
+                              background: 'linear-gradient(135deg, #22c55e, #15803d)',
+                              border: '1px solid #4ade80',
+                              color: '#ffffff',
+                              fontWeight: 900,
+                              fontSize: '0.82rem',
+                              cursor: 'pointer',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '0.4rem',
+                              boxShadow: '0 0 16px rgba(34, 197, 94, 0.4)'
+                            }}
+                            title="Efetivar matrícula definitiva após pagamento — libera 100% da plataforma BASE 35 sem prazo de expiração"
+                          >
+                            <Award size={15} />
+                            <span>Efetivar Matrícula (Pago)</span>
+                          </button>
+
+                          {user.phoneNumber && (
+                            <a
+                              href={`https://wa.me/55${user.phoneNumber.replace(/\D/g, '')}?text=${encodeURIComponent(`Fala ${user.name}! Aqui é o Comandante Gean da BASE 35 PMPE! Vi que você ativou o teste grátis de 2 dias na plataforma. O que achou das questões e da voz do Sargento? Bora garantir sua vaga definitiva na PMPE!`)}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              onClick={() => sound.playClick()}
+                              style={{
+                                padding: '0.6rem 0.95rem',
+                                borderRadius: '10px',
+                                background: 'rgba(37, 211, 102, 0.18)',
+                                border: '1px solid rgba(37, 211, 102, 0.55)',
+                                color: '#4ade80',
+                                fontWeight: 900,
+                                fontSize: '0.82rem',
+                                textDecoration: 'none',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '0.35rem'
+                              }}
+                              title="Chamar este aluno do Teste Grátis no WhatsApp para fechar matrícula"
+                            >
+                              <PhoneCall size={14} />
+                              <span>Chamar Lead</span>
+                            </a>
+                          )}
+                        </>
+                      ) : user.hasBase35Update ? (
+                        <button
+                          onClick={() => handleToggleBase35Update(userKey, user.name, false)}
+                          disabled={isProcessing}
+                          style={{
+                            padding: '0.6rem 0.95rem',
+                            borderRadius: '10px',
+                            background: 'rgba(234, 179, 8, 0.16)',
+                            border: '1px solid rgba(234, 179, 8, 0.5)',
+                            color: '#fde047',
+                            fontWeight: 900,
+                            fontSize: '0.82rem',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '0.4rem'
+                          }}
+                          title="Travar novamente a Atualização BASE 35 para este aluno"
+                        >
+                          <Lock size={15} />
+                          <span>Travar BASE 35</span>
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => handleToggleBase35Update(userKey, user.name, true)}
+                          disabled={isProcessing}
+                          style={{
+                            padding: '0.6rem 1.05rem',
+                            borderRadius: '10px',
+                            background: 'linear-gradient(135deg, #d7b27c 0%, #946f40 100%)',
+                            border: '1px solid #f0d7b0',
+                            color: '#07080a',
+                            fontWeight: 900,
+                            fontSize: '0.82rem',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '0.4rem',
+                            boxShadow: '0 0 16px rgba(201, 162, 107, 0.4)'
+                          }}
+                          title="Clique após o aluno pagar pelo WhatsApp para liberar todas as novidades da BASE 35 na hora"
+                        >
+                          <Unlock size={15} />
+                          <span>Liberar BASE 35</span>
+                        </button>
+                      )}
+
                       {/* Botão Laudo Tático do Aluno */}
                       <button
                         onClick={() => {
@@ -1584,9 +2286,9 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
                         style={{
                           padding: '0.6rem 0.95rem',
                           borderRadius: '10px',
-                          background: 'linear-gradient(135deg, rgba(245, 158, 11, 0.25), rgba(180, 83, 9, 0.35))',
-                          border: '1px solid #f59e0b',
-                          color: '#fbbf24',
+                          background: 'linear-gradient(135deg, rgba(201, 162, 107, 0.25), rgba(180, 83, 9, 0.35))',
+                          border: '1px solid #c9a26b',
+                          color: '#e2c396',
                           fontWeight: 900,
                           fontSize: '0.82rem',
                           cursor: 'pointer',
@@ -1594,7 +2296,7 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
                           alignItems: 'center',
                           gap: '0.4rem',
                           transition: 'all 0.2s',
-                          boxShadow: '0 0 12px rgba(245, 158, 11, 0.3)'
+                          boxShadow: '0 0 12px rgba(201, 162, 107, 0.3)'
                         }}
                         title="Ver o Laudo Tático Completo (Localização, Horário de Alerta, Questões Feitas Hoje)"
                       >
@@ -1624,7 +2326,7 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
 
                       {/* Copiar Credenciais para WhatsApp */}
                       <button
-                        onClick={() => handleCopyCredentials(user.name)}
+                        onClick={() => handleCopyCredentials(user.name, user.personalPassword)}
                         style={{
                           padding: '0.6rem 0.95rem',
                           borderRadius: '10px',
@@ -1724,9 +2426,9 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
                         style={{
                           padding: '0.6rem 1rem',
                           borderRadius: '10px',
-                          background: 'rgba(245, 158, 11, 0.15)',
-                          border: '1px solid rgba(245, 158, 11, 0.4)',
-                          color: '#fbbf24',
+                          background: 'rgba(201, 162, 107, 0.15)',
+                          border: '1px solid rgba(201, 162, 107, 0.4)',
+                          color: '#e2c396',
                           fontWeight: 800,
                           fontSize: '0.84rem',
                           cursor: 'pointer',
@@ -1804,6 +2506,25 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
               })}
             </div>
           )}
+        </section>
+        ) : activeViewTab === 'growth' ? (
+        /* CENTRAL DE VENDAS, ALERTAS WHATSAPP, CHAVES VIP, ORDENS DO DIA, INDICAÇÕES & SUPABASE */
+        <section style={{
+          background: 'linear-gradient(135deg, rgba(16, 18, 25, 0.96) 0%, rgba(9, 10, 14, 0.98) 100%)',
+          borderRadius: '20px',
+          border: '1px solid rgba(201, 162, 107, 0.35)',
+          padding: '1.5rem',
+          boxShadow: '0 20px 50px rgba(0, 0, 0, 0.6)'
+        }}>
+          <CommanderGrowthHub
+            users={users}
+            liveTelemetryMap={liveTelemetryMap}
+            base35Config={base35Config}
+            onNotify={(msg) => {
+              setActionSuccessMsg(msg);
+              setTimeout(() => setActionSuccessMsg(null), 5000);
+            }}
+          />
         </section>
         ) : (
         /* ÁREA DA CAIXA DE PEDIDOS & DÚVIDAS DOS ALUNOS */
@@ -1888,13 +2609,37 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
                       <span style={{
                         padding: '0.2rem 0.6rem',
                         borderRadius: '6px',
-                        background: req.type === 'cronograma_vip' ? 'rgba(234, 179, 8, 0.2)' : 'rgba(56, 189, 248, 0.2)',
-                        border: req.type === 'cronograma_vip' ? '1px solid #eab308' : '1px solid #38bdf8',
-                        color: req.type === 'cronograma_vip' ? '#fbbf24' : '#38bdf8',
+                        background: req.type === 'teste_gratis_2dias'
+                          ? 'rgba(56, 189, 248, 0.22)'
+                          : req.type === 'atualizacao_base35'
+                            ? 'rgba(34, 197, 94, 0.22)'
+                            : req.type === 'cronograma_vip'
+                              ? 'rgba(201, 162, 107, 0.2)'
+                              : 'rgba(56, 189, 248, 0.2)',
+                        border: req.type === 'teste_gratis_2dias'
+                          ? '1px solid #38bdf8'
+                          : req.type === 'atualizacao_base35'
+                            ? '1px solid #22c55e'
+                            : req.type === 'cronograma_vip'
+                              ? '1px solid #eab308'
+                              : '1px solid #38bdf8',
+                        color: req.type === 'teste_gratis_2dias'
+                          ? '#7dd3fc'
+                          : req.type === 'atualizacao_base35'
+                            ? '#86efac'
+                            : req.type === 'cronograma_vip'
+                              ? '#e2c396'
+                              : '#38bdf8',
                         fontSize: '0.74rem',
                         fontWeight: 900
                       }}>
-                        {req.type === 'cronograma_vip' ? '🛡️ PEDIDO CRONOGRAMA VIP (R$ 4,00)' : '💬 DÚVIDA / SUGESTÃO'}
+                        {req.type === 'teste_gratis_2dias'
+                          ? '🎁 NOVO LEAD • TESTE GRÁTIS 2 DIAS'
+                          : req.type === 'atualizacao_base35'
+                            ? '⭐ PEDIDO ATUALIZAÇÃO BASE 35 (WHATSAPP)'
+                            : req.type === 'cronograma_vip'
+                              ? '🛡️ PEDIDO CRONOGRAMA VIP (R$ 4,00)'
+                              : '💬 DÚVIDA / SUGESTÃO'}
                       </span>
                       <strong style={{ fontSize: '0.96rem', color: '#f8fafc' }}>{req.userName}</strong>
                     </div>
@@ -1925,6 +2670,58 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
                     </div>
 
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                      {/* Se for Lead de Teste 2 Dias Grátis, botão direto para efetivar matrícula completa */}
+                      {req.type === 'teste_gratis_2dias' && (
+                        <button
+                          onClick={async () => {
+                            await handleConvertTrialToPaid(normalizeUserName(req.userName), req.userName);
+                            await handleUpdateSupportStatus(req.id, 'resolved');
+                          }}
+                          style={{
+                            padding: '0.55rem 0.95rem',
+                            borderRadius: '8px',
+                            background: 'linear-gradient(135deg, #22c55e, #15803d)',
+                            border: '1px solid #4ade80',
+                            color: '#ffffff',
+                            fontWeight: 900,
+                            fontSize: '0.8rem',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '0.35rem'
+                          }}
+                        >
+                          <Award size={14} />
+                          <span>Efetivar Matrícula Completa</span>
+                        </button>
+                      )}
+
+                      {/* Se for pedido de Atualização BASE 35, botão direto para liberar */}
+                      {req.type === 'atualizacao_base35' && (
+                        <button
+                          onClick={async () => {
+                            await handleToggleBase35Update(normalizeUserName(req.userName), req.userName, true);
+                            await handleUpdateSupportStatus(req.id, 'resolved');
+                          }}
+                          style={{
+                            padding: '0.55rem 0.95rem',
+                            borderRadius: '8px',
+                            background: 'linear-gradient(135deg, #d7b27c, #946f40)',
+                            border: '1px solid #f0d7b0',
+                            color: '#07080a',
+                            fontWeight: 900,
+                            fontSize: '0.8rem',
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '0.35rem'
+                          }}
+                        >
+                          <Unlock size={14} />
+                          <span>Liberar BASE 35 Agora</span>
+                        </button>
+                      )}
+
                       {/* Se for pedido de cronograma VIP, botão direto para liberar */}
                       {req.type === 'cronograma_vip' && (
                         <button
@@ -2010,9 +2807,9 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
           alignItems: 'flex-start',
           gap: '1rem'
         }}>
-          <AlertTriangle size={24} color="#f59e0b" style={{ flexShrink: 0, marginTop: '0.2rem' }} />
+          <AlertTriangle size={24} color="#c9a26b" style={{ flexShrink: 0, marginTop: '0.2rem' }} />
           <div style={{ fontSize: '0.84rem', color: '#cbd5e1', lineHeight: '1.5' }}>
-            <strong style={{ color: '#fbbf24', display: 'block', marginBottom: '0.25rem' }}>
+            <strong style={{ color: '#e2c396', display: 'block', marginBottom: '0.25rem' }}>
               Doutrina de Operação Militar & Comercial (Gestão do Comandante Gean):
             </strong>
             1. <strong>Cadastro Exclusivo:</strong> O auto-cadastro público foi desativado. Apenas você matricula novos alunos no botão <strong>"➕ Matricular Aluno"</strong>.
@@ -2026,184 +2823,285 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
         </section>
       </main>
 
-      {/* MODAL DE LAUDO TÁTICO COMPLETO DO ALUNO */}
-      {selectedReportUser && (
-        <div style={{
-          position: 'fixed',
-          inset: 0,
-          background: 'rgba(0, 0, 0, 0.85)',
-          backdropFilter: 'blur(8px)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 100,
-          padding: '1rem'
-        }}>
+      {/* MODAL DE LAUDO TÁTICO COMPLETO DO ALUNO (TELEMETRIA EM TEMPO REAL) */}
+      {selectedReportUser && (() => {
+        const liveMetrics = getStudentLiveStats(selectedReportUser);
+        const subjectEntries = Object.entries(liveMetrics.subjectStats);
+        return (
           <div style={{
-            maxWidth: '560px',
-            width: '100%',
-            background: 'linear-gradient(135deg, #0d1712 0%, #060b08 100%)',
-            border: '2px solid #f59e0b',
-            borderRadius: '20px',
-            padding: '1.75rem',
-            boxShadow: '0 0 45px rgba(245, 158, 11, 0.4)',
-            position: 'relative',
-            color: '#ffffff'
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0, 0, 0, 0.88)',
+            backdropFilter: 'blur(10px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 100,
+            padding: '1rem'
           }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+            <div style={{
+              maxWidth: '620px',
+              width: '100%',
+              maxHeight: '92vh',
+              overflowY: 'auto',
+              background: 'linear-gradient(145deg, #131419 0%, #090a0d 100%)',
+              border: '1.5px solid rgba(201, 162, 107, 0.55)',
+              borderRadius: '20px',
+              padding: '1.75rem',
+              boxShadow: '0 25px 60px rgba(0, 0, 0, 0.95), 0 0 35px rgba(201, 162, 107, 0.2)',
+              position: 'relative',
+              color: '#ffffff'
+            }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+                  <div style={{
+                    width: '44px',
+                    height: '44px',
+                    borderRadius: '12px',
+                    background: 'linear-gradient(135deg, #d7b27c, #946f40)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    boxShadow: '0 0 15px rgba(201, 162, 107, 0.35)'
+                  }}>
+                    <FileText size={24} color="#080809" />
+                  </div>
+                  <div>
+                    <span style={{ fontSize: '0.68rem', fontWeight: 900, color: '#c9a26b', letterSpacing: '0.1em' }}>
+                      BASE 35 • LAUDO DE TELEMETRIA AO VIVO
+                    </span>
+                    <h3 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 900, color: '#ffffff' }}>
+                      {selectedReportUser.name}
+                    </h3>
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => setSelectedReportUser(null)}
+                  style={{
+                    background: 'rgba(255, 255, 255, 0.08)',
+                    border: '1px solid rgba(197, 202, 210, 0.2)',
+                    color: '#cbd5e1',
+                    borderRadius: '8px',
+                    width: '32px',
+                    height: '32px',
+                    cursor: 'pointer',
+                    fontSize: '1.1rem'
+                  }}
+                >
+                  ✕
+                </button>
+              </div>
+
+              {/* Conteúdo do Laudo em Tempo Real */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', marginBottom: '1.5rem' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+                  <div style={{ background: 'rgba(255, 255, 255, 0.035)', padding: '0.85rem 1rem', borderRadius: '12px', border: '1px solid rgba(201, 162, 107, 0.25)' }}>
+                    <div style={{ fontSize: '0.72rem', color: '#9ca3af' }}>📡 Status & Atividade Atual</div>
+                    <div style={{ fontSize: '0.92rem', fontWeight: 900, color: liveMetrics.isOnline ? '#4ade80' : '#e2c396', marginTop: '0.2rem' }}>
+                      {liveMetrics.isOnline ? `🟢 ONLINE • ${liveMetrics.currentActivity}` : liveMetrics.lastSeenLabel}
+                    </div>
+                  </div>
+
+                  <div style={{ background: 'rgba(255, 255, 255, 0.035)', padding: '0.85rem 1rem', borderRadius: '12px', border: '1px solid rgba(201, 162, 107, 0.25)' }}>
+                    <div style={{ fontSize: '0.72rem', color: '#9ca3af' }}>⏱️ Tempo na Plataforma</div>
+                    <div style={{ fontSize: '0.96rem', fontWeight: 900, color: '#ffffff', marginTop: '0.2rem', fontFamily: 'var(--font-mono)' }}>
+                      {formatStudyDuration(liveMetrics.timeTodaySeconds)} hoje • {formatStudyDuration(liveMetrics.totalTimeSeconds)} total
+                    </div>
+                  </div>
+                </div>
+
+                {/* Bloco de Estatísticas de Acertos de Questões */}
                 <div style={{
-                  width: '44px',
-                  height: '44px',
+                  background: 'rgba(201, 162, 107, 0.08)',
+                  padding: '0.95rem 1rem',
                   borderRadius: '12px',
-                  background: 'linear-gradient(135deg, #b45309, #f59e0b)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  boxShadow: '0 0 15px rgba(245, 158, 11, 0.5)'
+                  border: '1px solid rgba(201, 162, 107, 0.32)'
                 }}>
-                  <FileText size={24} color="#090d0b" />
-                </div>
-                <div>
-                  <span style={{ fontSize: '0.68rem', fontWeight: 900, color: '#f59e0b', letterSpacing: '0.1em' }}>
-                    QG DO COMANDANTE GEAN • LAUDO OFICIAL
-                  </span>
-                  <h3 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 900, color: '#ffffff' }}>
-                    Laudo Tático: {selectedReportUser.name}
-                  </h3>
-                </div>
-              </div>
-
-              <button
-                onClick={() => setSelectedReportUser(null)}
-                style={{
-                  background: 'rgba(255, 255, 255, 0.1)',
-                  border: 'none',
-                  color: '#cbd5e1',
-                  borderRadius: '8px',
-                  width: '32px',
-                  height: '32px',
-                  cursor: 'pointer',
-                  fontSize: '1.1rem'
-                }}
-              >
-                ✕
-              </button>
-            </div>
-
-            {/* Conteúdo do Laudo */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', marginBottom: '1.5rem' }}>
-              <div style={{ background: 'rgba(255, 255, 255, 0.04)', padding: '0.85rem 1rem', borderRadius: '12px', border: '1px solid rgba(255, 255, 255, 0.08)' }}>
-                <div style={{ fontSize: '0.75rem', color: '#94a3b8' }}>📍 Localização / Imediação Estimada</div>
-                <div style={{ fontSize: '1.05rem', fontWeight: 800, color: '#fbbf24', marginTop: '0.15rem' }}>
-                  {selectedReportUser.lastLocationCity ? `📍 ${selectedReportUser.lastLocationCity}` : '📍 Pernambuco, BR (Detectado por IP)'}
-                </div>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
-                <div style={{ background: 'rgba(255, 255, 255, 0.04)', padding: '0.85rem 1rem', borderRadius: '12px', border: '1px solid rgba(255, 255, 255, 0.08)' }}>
-                  <div style={{ fontSize: '0.75rem', color: '#94a3b8' }}>⚡ Último Acesso</div>
-                  <div style={{ fontSize: '0.92rem', fontWeight: 800, color: '#4ade80', marginTop: '0.15rem' }}>
-                    {selectedReportUser.lastActiveTime 
-                      ? new Date(selectedReportUser.lastActiveTime).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
-                      : 'Recente'}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
+                    <span style={{ fontSize: '0.76rem', fontWeight: 900, color: '#e2c396', textTransform: 'uppercase' }}>
+                      🎯 Estatísticas de Acertos de Questões
+                    </span>
+                    <span style={{ fontSize: '1.05rem', fontWeight: 900, color: liveMetrics.overallAccuracy >= 70 ? '#34d399' : '#e2c396' }}>
+                      {liveMetrics.overallAccuracy}% de Acerto
+                    </span>
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '0.5rem', textAlign: 'center' }}>
+                    <div style={{ background: 'rgba(0,0,0,0.4)', padding: '0.5rem', borderRadius: '8px' }}>
+                      <div style={{ fontSize: '0.65rem', color: '#9ca3af' }}>HOJE</div>
+                      <div style={{ fontSize: '1.05rem', fontWeight: 900, color: '#ffffff' }}>{liveMetrics.correctToday}/{liveMetrics.questionsToday}</div>
+                    </div>
+                    <div style={{ background: 'rgba(0,0,0,0.4)', padding: '0.5rem', borderRadius: '8px' }}>
+                      <div style={{ fontSize: '0.65rem', color: '#9ca3af' }}>TOTAL</div>
+                      <div style={{ fontSize: '1.05rem', fontWeight: 900, color: '#e2c396' }}>{liveMetrics.questionsTotal}</div>
+                    </div>
+                    <div style={{ background: 'rgba(16, 185, 129, 0.14)', padding: '0.5rem', borderRadius: '8px' }}>
+                      <div style={{ fontSize: '0.65rem', color: '#6ee7b7' }}>ACERTOS</div>
+                      <div style={{ fontSize: '1.05rem', fontWeight: 900, color: '#34d399' }}>{liveMetrics.correctTotal}</div>
+                    </div>
+                    <div style={{ background: 'rgba(220, 38, 38, 0.14)', padding: '0.5rem', borderRadius: '8px' }}>
+                      <div style={{ fontSize: '0.65rem', color: '#fca5a5' }}>ERROS</div>
+                      <div style={{ fontSize: '1.05rem', fontWeight: 900, color: '#f87171' }}>{liveMetrics.wrongTotal}</div>
+                    </div>
                   </div>
                 </div>
 
-                <div style={{ background: 'rgba(255, 255, 255, 0.04)', padding: '0.85rem 1rem', borderRadius: '12px', border: '1px solid rgba(255, 255, 255, 0.08)' }}>
-                  <div style={{ fontSize: '0.75rem', color: '#94a3b8' }}>🎯 Questões Hoje</div>
-                  <div style={{ fontSize: '1.15rem', fontWeight: 900, color: '#38bdf8', marginTop: '0.15rem' }}>
-                    {selectedReportUser.questionsTodayCount || 0} resolvidas
+                {/* Desempenho por Matéria */}
+                {subjectEntries.length > 0 && (
+                  <div style={{ background: 'rgba(255, 255, 255, 0.03)', padding: '0.85rem 1rem', borderRadius: '12px', border: '1px solid rgba(197, 202, 210, 0.15)' }}>
+                    <div style={{ fontSize: '0.74rem', fontWeight: 800, color: '#c5cad2', marginBottom: '0.55rem' }}>
+                      📊 Precisão por Disciplina
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem' }}>
+                      {subjectEntries.map(([subKey, subStat]) => (
+                        <div key={subKey} style={{ padding: '0.45rem 0.65rem', borderRadius: '8px', background: 'rgba(0,0,0,0.38)' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.72rem' }}>
+                            <span style={{ color: '#e5e7eb', fontWeight: 700, textTransform: 'capitalize' }}>{subKey.replace(/_/g, ' ')}</span>
+                            <strong style={{ color: subStat.accuracy >= 70 ? '#34d399' : subStat.accuracy >= 50 ? '#e2c396' : '#f87171' }}>
+                              {subStat.accuracy}% ({subStat.correct}/{subStat.answered})
+                            </strong>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Histórico de Entradas/Saídas e Tempo por Módulo (Visível no Laudo do Comandante) */}
+                {(liveMetrics.sessionLogs.length > 0 || Object.keys(liveMetrics.moduleTimeSeconds).length > 0) && (
+                  <div style={{ background: 'rgba(255, 255, 255, 0.03)', padding: '0.85rem 1rem', borderRadius: '12px', border: '1px solid rgba(56, 189, 248, 0.25)', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <span style={{ fontSize: '0.74rem', fontWeight: 900, color: '#7dd3fc', textTransform: 'uppercase' }}>
+                        🕒 Histórico de Entradas & Saídas ({liveMetrics.totalLoginsCount} acessos)
+                      </span>
+                    </div>
+
+                    {Object.keys(liveMetrics.moduleTimeSeconds).length > 0 && (
+                      <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                        {Object.entries(liveMetrics.moduleTimeSeconds)
+                          .sort((a, b) => b[1] - a[1])
+                          .slice(0, 4)
+                          .map(([mod, secs]) => (
+                            <span key={mod} style={{ fontSize: '0.68rem', padding: '0.16rem 0.5rem', borderRadius: '6px', background: 'rgba(201, 162, 107, 0.14)', border: '1px solid rgba(201, 162, 107, 0.35)', color: '#e2c396', fontWeight: 800 }}>
+                              {mod}: {formatStudyDuration(secs)}
+                            </span>
+                          ))}
+                      </div>
+                    )}
+
+                    {liveMetrics.sessionLogs.length > 0 && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', maxHeight: '150px', overflowY: 'auto' }}>
+                        {liveMetrics.sessionLogs.slice(0, 6).map((s) => (
+                          <div key={s.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.4rem', padding: '0.42rem 0.6rem', borderRadius: '8px', background: 'rgba(0,0,0,0.4)', fontSize: '0.72rem' }}>
+                            <span style={{ color: '#e5e7eb', fontWeight: 700 }}>
+                              {new Date(s.startedAt).toLocaleDateString('pt-BR')} • {new Date(s.startedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })} → {s.status === 'active' ? '🟢 Agora' : (s.endedAt ? new Date(s.endedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '--:--')}
+                            </span>
+                            <span style={{ color: '#e2c396', fontWeight: 900, fontFamily: 'var(--font-mono)' }}>
+                              {formatStudyDuration(s.durationSeconds)} • {s.correctAnswers}/{s.questionsAnswered}Q
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+                  <div style={{ background: 'rgba(255, 255, 255, 0.035)', padding: '0.85rem 1rem', borderRadius: '12px', border: '1px solid rgba(201, 162, 107, 0.3)' }}>
+                    <div style={{ fontSize: '0.75rem', color: '#94a3b8' }}>⭐ Atualização BASE 35</div>
+                    <div style={{ fontSize: '0.9rem', fontWeight: 900, color: selectedReportUser.hasBase35Update ? '#4ade80' : '#fde047', marginTop: '0.15rem' }}>
+                      {selectedReportUser.hasBase35Update ? '✅ Liberada (Completa)' : '🔒 Sem Atualização (Versão Base)'}
+                    </div>
+                  </div>
+
+                  <div style={{ background: 'rgba(255, 255, 255, 0.035)', padding: '0.85rem 1rem', borderRadius: '12px', border: '1px solid rgba(201, 162, 107, 0.3)' }}>
+                    <div style={{ fontSize: '0.75rem', color: '#94a3b8' }}>📝 Simulado de Domingo</div>
+                    <div style={{ fontSize: '0.9rem', fontWeight: 900, color: '#e2c396', marginTop: '0.15rem' }}>
+                      {typeof selectedReportUser.lastSundayScore === 'number'
+                        ? `Ed. #${selectedReportUser.lastSundayEdition || 1}: ${selectedReportUser.lastSundayScore}/${selectedReportUser.lastSundayTotal || 60} (${selectedReportUser.sundaySimuladosCount || 1} feitos)`
+                        : 'Nenhum simulado entregue ainda'}
+                    </div>
+                  </div>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+                  <div style={{ background: 'rgba(255, 255, 255, 0.035)', padding: '0.85rem 1rem', borderRadius: '12px', border: '1px solid rgba(255, 255, 255, 0.08)' }}>
+                    <div style={{ fontSize: '0.75rem', color: '#94a3b8' }}>📍 Localização Estimada</div>
+                    <div style={{ fontSize: '0.95rem', fontWeight: 800, color: '#e2c396', marginTop: '0.15rem' }}>
+                      {selectedReportUser.lastLocationCity ? `📍 ${selectedReportUser.lastLocationCity}` : '📍 Pernambuco, BR'}
+                    </div>
+                  </div>
+
+                  <div style={{ background: 'rgba(255, 255, 255, 0.035)', padding: '0.85rem 1rem', borderRadius: '12px', border: '1px solid rgba(255, 255, 255, 0.08)' }}>
+                    <div style={{ fontSize: '0.75rem', color: '#94a3b8' }}>📱 WhatsApp / ⏰ Alarme</div>
+                    <div style={{ fontSize: '0.86rem', fontWeight: 800, color: '#f8fafc', marginTop: '0.15rem' }}>
+                      {selectedReportUser.phoneNumber || 'Sem tel.'} • {selectedReportUser.studyAlertTime || 'Sem alarme'}
+                    </div>
                   </div>
                 </div>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
-                <div style={{ background: 'rgba(255, 255, 255, 0.04)', padding: '0.85rem 1rem', borderRadius: '12px', border: '1px solid rgba(255, 255, 255, 0.08)' }}>
-                  <div style={{ fontSize: '0.75rem', color: '#94a3b8' }}>📱 WhatsApp do Aluno</div>
-                  <div style={{ fontSize: '0.92rem', fontWeight: 800, color: '#f8fafc', marginTop: '0.15rem' }}>
-                    {selectedReportUser.phoneNumber || 'Não cadastrado'}
-                  </div>
-                </div>
-
-                <div style={{ background: 'rgba(255, 255, 255, 0.04)', padding: '0.85rem 1rem', borderRadius: '12px', border: '1px solid rgba(255, 255, 255, 0.08)' }}>
-                  <div style={{ fontSize: '0.75rem', color: '#94a3b8' }}>⏰ Alarme de Estudo</div>
-                  <div style={{ fontSize: '0.95rem', fontWeight: 800, color: '#fbbf24', marginTop: '0.15rem' }}>
-                    {selectedReportUser.studyAlertTime ? `${selectedReportUser.studyAlertTime} (Programado)` : 'Não agendado'}
-                  </div>
-                </div>
-              </div>
-
-              <div style={{ background: 'rgba(255, 255, 255, 0.04)', padding: '0.85rem 1rem', borderRadius: '12px', border: '1px solid rgba(255, 255, 255, 0.08)' }}>
-                <div style={{ fontSize: '0.75rem', color: '#94a3b8' }}>🛡️ Aparelho e Trava de Segurança</div>
-                <div style={{ fontSize: '0.82rem', color: '#cbd5e1', marginTop: '0.2rem' }}>
-                  {selectedReportUser.boundDeviceId 
-                    ? `Aparelho Único Vinculado (${selectedReportUser.boundDeviceName || 'Mobile'}). Impede rateio e login compartilhado.`
-                    : 'Aparelho livre para o primeiro acesso do aluno.'}
-                </div>
-              </div>
-            </div>
-
-            {/* Ações do Laudo */}
-            <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
-              <button
-                onClick={() => {
-                  sound.playClick();
-                  const text = `📋 *[LAUDO TÁTICO MILITAR - PMPE 2026]*\n👤 *Aluno:* ${selectedReportUser.name}\n📍 *Imediação:* ${selectedReportUser.lastLocationCity || 'Pernambuco, BR'}\n⚡ *Último Acesso:* ${selectedReportUser.lastActiveTime ? new Date(selectedReportUser.lastActiveTime).toLocaleString('pt-BR') : 'Hoje'}\n🎯 *Questões Resolvidas Hoje:* ${selectedReportUser.questionsTodayCount || 0}\n⏰ *Alarme Agendado:* ${selectedReportUser.studyAlertTime || 'Não agendado'}\n🛡️ *Status de Acesso:* ${selectedReportUser.status === 'approved' ? 'ATIVO (Liberado)' : 'BLOQUEADO'}\n\n*Assinado:* Comandante Gean Gouveia`;
-                  navigator.clipboard.writeText(text);
-                  showFeedback('📋 Laudo Tático copiado com sucesso para a área de transferência!');
-                }}
-                style={{
-                  flex: 1,
-                  padding: '0.85rem',
-                  borderRadius: '12px',
-                  background: 'rgba(255, 255, 255, 0.1)',
-                  border: '1px solid rgba(255, 255, 255, 0.2)',
-                  color: '#ffffff',
-                  fontWeight: 800,
-                  fontSize: '0.86rem',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '0.45rem'
-                }}
-              >
-                <Copy size={16} />
-                <span>Copiar Laudo</span>
-              </button>
-
-              {selectedReportUser.phoneNumber && (
-                <a
-                  href={`https://wa.me/55${selectedReportUser.phoneNumber.replace(/[^0-9]/g, '')}?text=Olá%20${encodeURIComponent(selectedReportUser.name)},%20aqui%20é%20o%20Comandante%20Gean!%20Identifiquei%20sua%20atividade%20no%20app%20Missão%20PMPE%20(${selectedReportUser.questionsTodayCount || 0}%20questões%20feitas%20hoje).%20Mantenha%20o%20foco%20rumo%20à%20aprovação!`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={() => sound.playClick()}
+              {/* Ações do Laudo */}
+              <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+                <button
+                  onClick={() => {
+                    sound.playClick();
+                    const text = `📋 *[LAUDO BASE 35 • TELEMETRIA AO VIVO]*\n👤 *Aluno:* ${selectedReportUser.name}\n📡 *Status:* ${liveMetrics.isOnline ? `ONLINE (${liveMetrics.currentActivity})` : liveMetrics.lastSeenLabel}\n🎯 *Questões Hoje:* ${liveMetrics.correctToday}/${liveMetrics.questionsToday}\n📊 *Total Acertos:* ${liveMetrics.correctTotal}/${liveMetrics.questionsTotal} (${liveMetrics.overallAccuracy}%)\n⏱️ *Tempo na Plataforma:* ${formatStudyDuration(liveMetrics.timeTodaySeconds)} hoje | ${formatStudyDuration(liveMetrics.totalTimeSeconds)} total\n📍 *Localização:* ${selectedReportUser.lastLocationCity || 'Pernambuco, BR'}\n\n*BASE 35 • P. Santos — Comandante Gean*`;
+                    navigator.clipboard.writeText(text);
+                    showFeedback('📋 Laudo Tático ao vivo copiado para a área de transferência!');
+                  }}
                   style={{
                     flex: 1,
                     padding: '0.85rem',
                     borderRadius: '12px',
-                    background: 'linear-gradient(135deg, #16a34a, #15803d)',
-                    border: 'none',
-                    color: '#ffffff',
-                    fontWeight: 900,
+                    background: 'rgba(201, 162, 107, 0.14)',
+                    border: '1px solid rgba(201, 162, 107, 0.45)',
+                    color: '#e2c396',
+                    fontWeight: 800,
                     fontSize: '0.86rem',
                     cursor: 'pointer',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
-                    gap: '0.45rem',
-                    textDecoration: 'none'
+                    gap: '0.45rem'
                   }}
                 >
-                  <Send size={16} />
-                  <span>Notificar no WhatsApp</span>
-                </a>
-              )}
+                  <Copy size={16} />
+                  <span>Copiar Laudo Ao Vivo</span>
+                </button>
+
+                {selectedReportUser.phoneNumber && (
+                  <a
+                    href={`https://wa.me/55${selectedReportUser.phoneNumber.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(`Olá ${selectedReportUser.name}, aqui é o Comandante Gean (BASE 35)! Acompanhei sua telemetria hoje: ${liveMetrics.correctToday}/${liveMetrics.questionsToday} questões e ${formatStudyDuration(liveMetrics.timeTodaySeconds)} na plataforma. Foco total na aprovação!`)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => sound.playClick()}
+                    style={{
+                      flex: 1,
+                      padding: '0.85rem',
+                      borderRadius: '12px',
+                      background: 'linear-gradient(135deg, #d7b27c, #946f40)',
+                      border: 'none',
+                      color: '#080809',
+                      fontWeight: 900,
+                      fontSize: '0.86rem',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '0.45rem',
+                      textDecoration: 'none'
+                    }}
+                  >
+                    <Send size={16} />
+                    <span>Notificar no WhatsApp</span>
+                  </a>
+                )}
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 };

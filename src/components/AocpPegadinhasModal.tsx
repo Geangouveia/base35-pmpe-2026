@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   AlertTriangle,
   Search,
@@ -11,27 +11,124 @@ import {
   X,
   CheckCircle2,
   ChevronRight,
-  Filter
+  Filter,
+  Zap,
+  XCircle,
+  RotateCcw,
+  ArrowRight
 } from 'lucide-react';
 import { PEGADINHAS_AOCP_DATABASE, type PegadinhaItem } from '../data/pegadinhasData';
+import { LEI_SECA_TRAPS, type LeiSecaTrapCard } from '../data/leiSecaTrapsData';
 import { sound } from '../utils/sound';
 import { speakQuestion, stopSpeaking } from '../utils/speechNarrator';
+import { speakIronicMotivation, speakStreakPraise } from '../utils/ironicVoice';
 
 interface AocpPegadinhasModalProps {
   isOpen: boolean;
   onClose: () => void;
+  onTrapAnswered?: (isCorrect: boolean, xpEarned: number) => void;
 }
 
 export const AocpPegadinhasModal: React.FC<AocpPegadinhasModalProps> = ({
   isOpen,
-  onClose
+  onClose,
+  onTrapAnswered
 }) => {
-  if (!isOpen) return null;
-
+  const [modalMode, setModalMode] = useState<'blitz' | 'catalog'>('blitz');
   const [selectedMateria, setSelectedMateria] = useState<string>('all');
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
   const [activeSpeechId, setActiveSpeechId] = useState<string | null>(null);
+
+  // Estado do Bate-Pronto Lei Seca (Certo ou Errado Rápido)
+  const [blitzOrder, setBlitzOrder] = useState<LeiSecaTrapCard[]>(() =>
+    [...LEI_SECA_TRAPS].sort(() => Math.random() - 0.5)
+  );
+  const [blitzIdx, setBlitzIdx] = useState(0);
+  const [blitzChoice, setBlitzChoice] = useState<boolean | null>(null);
+  const [blitzHits, setBlitzHits] = useState(0);
+  const [blitzTotal, setBlitzTotal] = useState(0);
+  const [blitzStreak, setBlitzStreak] = useState(0);
+  const [blitzErrStreak, setBlitzErrStreak] = useState(0);
+
+  const currentTrap = useMemo(() => blitzOrder[blitzIdx] || LEI_SECA_TRAPS[0], [blitzOrder, blitzIdx]);
+
+  const handleBlitzAnswer = (answeredTrue: boolean) => {
+    if (blitzChoice !== null || !currentTrap) return;
+    setBlitzChoice(answeredTrue);
+    const isCorrect = answeredTrue === currentTrap.isTrue;
+    setBlitzTotal((t) => t + 1);
+    if (isCorrect) {
+      sound.playSuccess();
+      const nextStreak = blitzStreak + 1;
+      setBlitzHits((h) => h + 1);
+      setBlitzStreak(nextStreak);
+      setBlitzErrStreak(0);
+      if (nextStreak === 5 || nextStreak === 10 || nextStreak === 15) {
+        speakStreakPraise({ consecutiveHits: nextStreak });
+      }
+      onTrapAnswered?.(true, 20);
+    } else {
+      sound.playError();
+      const nextErr = blitzErrStreak + 1;
+      setBlitzStreak(0);
+      setBlitzErrStreak(nextErr);
+      speakIronicMotivation({ consecutiveErrors: nextErr, subjectName: currentTrap.materia });
+      onTrapAnswered?.(false, 0);
+    }
+  };
+
+  const handleNextTrap = () => {
+    sound.playClick();
+    setBlitzChoice(null);
+    if (blitzIdx + 1 >= blitzOrder.length) {
+      setBlitzOrder([...LEI_SECA_TRAPS].sort(() => Math.random() - 0.5));
+      setBlitzIdx(0);
+    } else {
+      setBlitzIdx((i) => i + 1);
+    }
+  };
+
+  const handleRestartBlitz = () => {
+    sound.playClick();
+    setBlitzOrder([...LEI_SECA_TRAPS].sort(() => Math.random() - 0.5));
+    setBlitzIdx(0);
+    setBlitzChoice(null);
+    setBlitzHits(0);
+    setBlitzTotal(0);
+    setBlitzStreak(0);
+    setBlitzErrStreak(0);
+  };
+
+  const renderHighlightedStatement = (trap: LeiSecaTrapCard, revealed: boolean) => {
+    if (!revealed || !trap.highlightSnippet) return trap.statement;
+    const idx = trap.statement.toLowerCase().indexOf(trap.highlightSnippet.toLowerCase());
+    if (idx === -1) return trap.statement;
+    const before = trap.statement.slice(0, idx);
+    const match = trap.statement.slice(idx, idx + trap.highlightSnippet.length);
+    const after = trap.statement.slice(idx + trap.highlightSnippet.length);
+    return (
+      <>
+        {before}
+        <mark
+          style={{
+            background: trap.isTrue ? 'rgba(34, 197, 94, 0.28)' : 'rgba(239, 68, 68, 0.35)',
+            color: trap.isTrue ? '#86efac' : '#fecaca',
+            border: trap.isTrue ? '1px solid #22c55e' : '1px solid #ef4444',
+            padding: '0.08rem 0.32rem',
+            borderRadius: '6px',
+            fontWeight: 900,
+            textDecoration: trap.isTrue ? 'none' : 'line-through'
+          }}
+        >
+          {match}
+        </mark>
+        {after}
+      </>
+    );
+  };
+
+  if (!isOpen) return null;
 
   const materias = [
     { id: 'all', label: 'Todas as Matérias' },
@@ -97,7 +194,7 @@ export const AocpPegadinhasModal: React.FC<AocpPegadinhasModalProps> = ({
           width: '100%',
           maxWidth: '1050px',
           maxHeight: '94vh',
-          background: 'linear-gradient(180deg, #090e1a 0%, #05070c 100%)',
+          background: 'linear-gradient(180deg, #111216 0%, #08080a 100%)',
           border: '2px solid rgba(239, 68, 68, 0.45)',
           borderRadius: '20px',
           boxShadow: '0 0 50px rgba(0, 0, 0, 0.8), 0 0 30px rgba(239, 68, 68, 0.2)',
@@ -110,7 +207,7 @@ export const AocpPegadinhasModal: React.FC<AocpPegadinhasModalProps> = ({
         <div
           style={{
             padding: '1.25rem 1.5rem',
-            background: 'linear-gradient(90deg, rgba(185, 28, 28, 0.35) 0%, rgba(10, 17, 32, 0.98) 100%)',
+            background: 'linear-gradient(90deg, rgba(185, 28, 28, 0.35) 0%, rgba(12, 13, 16, 0.98) 100%)',
             borderBottom: '1px solid rgba(239, 68, 68, 0.35)',
             display: 'flex',
             alignItems: 'center',
@@ -184,6 +281,229 @@ export const AocpPegadinhasModal: React.FC<AocpPegadinhasModalProps> = ({
           </button>
         </div>
 
+        {/* SELETOR DE MODO: BATE-PRONTO CERTO/ERRADO VS CATÁLOGO */}
+        <div
+          style={{
+            padding: '0.7rem 1.5rem',
+            background: 'rgba(12, 13, 18, 0.98)',
+            borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '0.6rem'
+          }}
+        >
+          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <button
+              onClick={() => {
+                sound.playClick();
+                setModalMode('blitz');
+              }}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.4rem',
+                padding: '0.5rem 0.95rem',
+                borderRadius: '10px',
+                background: modalMode === 'blitz' ? 'linear-gradient(135deg, #dc2626, #991b1b)' : 'rgba(255,255,255,0.05)',
+                border: modalMode === 'blitz' ? '1px solid #f87171' : '1px solid rgba(255,255,255,0.12)',
+                color: '#ffffff',
+                fontWeight: 900,
+                fontSize: '0.8rem',
+                cursor: 'pointer'
+              }}
+            >
+              <Zap size={15} /> Bate-Pronto Lei Seca (Certo ou Errado • {LEI_SECA_TRAPS.length} Cards)
+            </button>
+            <button
+              onClick={() => {
+                sound.playClick();
+                setModalMode('catalog');
+              }}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.4rem',
+                padding: '0.5rem 0.95rem',
+                borderRadius: '10px',
+                background: modalMode === 'catalog' ? 'linear-gradient(135deg, #c9a26b, #8f6b3a)' : 'rgba(255,255,255,0.05)',
+                border: modalMode === 'catalog' ? '1px solid #e2c396' : '1px solid rgba(255,255,255,0.12)',
+                color: modalMode === 'catalog' ? '#090a0d' : '#e4e4e7',
+                fontWeight: 900,
+                fontSize: '0.8rem',
+                cursor: 'pointer'
+              }}
+            >
+              <BookOpen size={15} /> Catálogo Completo de Armadilhas ({PEGADINHAS_AOCP_DATABASE.length})
+            </button>
+          </div>
+
+          {modalMode === 'blitz' && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', fontSize: '0.78rem', fontWeight: 800 }}>
+              <span style={{ color: '#4ade80' }}>Acertos: {blitzHits}/{blitzTotal}</span>
+              <span style={{ color: '#fbbf24' }}>🔥 Combo: {blitzStreak}x</span>
+              <button
+                onClick={handleRestartBlitz}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.25rem',
+                  padding: '0.3rem 0.55rem',
+                  borderRadius: '8px',
+                  background: 'rgba(255,255,255,0.06)',
+                  border: '1px solid rgba(255,255,255,0.14)',
+                  color: '#cbd5e1',
+                  fontSize: '0.72rem',
+                  fontWeight: 800,
+                  cursor: 'pointer'
+                }}
+              >
+                <RotateCcw size={13} /> Embaralhar
+              </button>
+            </div>
+          )}
+        </div>
+
+        {modalMode === 'blitz' && currentTrap ? (
+          <div style={{ flex: 1, overflowY: 'auto', padding: '1.35rem 1.5rem', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+            <div
+              style={{
+                padding: '1.35rem',
+                borderRadius: '16px',
+                background: 'linear-gradient(145deg, rgba(20, 22, 29, 0.98), rgba(10, 11, 16, 0.98))',
+                border: blitzChoice === null
+                  ? '1.5px solid rgba(201, 162, 107, 0.45)'
+                  : blitzChoice === currentTrap.isTrue
+                    ? '1.5px solid rgba(34, 197, 94, 0.7)'
+                    : '1.5px solid rgba(239, 68, 68, 0.75)',
+                boxShadow: '0 12px 34px rgba(0,0,0,0.6)'
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.85rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                  <span style={{
+                    padding: '0.22rem 0.6rem',
+                    borderRadius: '6px',
+                    background: 'rgba(201,162,107,0.18)',
+                    border: '1px solid rgba(201,162,107,0.45)',
+                    color: '#e2c396',
+                    fontSize: '0.72rem',
+                    fontWeight: 900
+                  }}>
+                    {currentTrap.materia}
+                  </span>
+                  <span style={{ fontSize: '0.74rem', color: '#94a3b8', fontWeight: 700 }}>
+                    {currentTrap.artigoRef}
+                  </span>
+                </div>
+                <span style={{ fontSize: '0.75rem', fontWeight: 900, color: '#a1a1aa' }}>
+                  CARD {blitzIdx + 1} DE {blitzOrder.length}
+                </span>
+              </div>
+
+              <p style={{
+                fontSize: '1.08rem',
+                lineHeight: 1.65,
+                color: '#ffffff',
+                fontWeight: 600,
+                margin: '0 0 1.25rem'
+              }}>
+                "{renderHighlightedStatement(currentTrap, blitzChoice !== null)}"
+              </p>
+
+              {blitzChoice === null ? (
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.85rem' }}>
+                  <button
+                    onClick={() => handleBlitzAnswer(true)}
+                    style={{
+                      padding: '0.95rem',
+                      borderRadius: '12px',
+                      background: 'linear-gradient(135deg, rgba(22,163,74,0.22), rgba(21,128,61,0.15))',
+                      border: '1.5px solid rgba(34,197,94,0.55)',
+                      color: '#86efac',
+                      fontWeight: 900,
+                      fontSize: '1rem',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '0.5rem'
+                    }}
+                  >
+                    <CheckCircle2 size={20} /> CERTO (LEI FIEL)
+                  </button>
+                  <button
+                    onClick={() => handleBlitzAnswer(false)}
+                    style={{
+                      padding: '0.95rem',
+                      borderRadius: '12px',
+                      background: 'linear-gradient(135deg, rgba(220,38,38,0.25), rgba(153,27,27,0.15))',
+                      border: '1.5px solid rgba(239,68,68,0.6)',
+                      color: '#fca5a5',
+                      fontWeight: 900,
+                      fontSize: '1rem',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '0.5rem'
+                    }}
+                  >
+                    <XCircle size={20} /> ERRADO (PEGADINHA!)
+                  </button>
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem' }}>
+                  <div style={{
+                    padding: '0.85rem 1rem',
+                    borderRadius: '12px',
+                    background: blitzChoice === currentTrap.isTrue ? 'rgba(22, 101, 52, 0.28)' : 'rgba(153, 27, 27, 0.28)',
+                    border: blitzChoice === currentTrap.isTrue ? '1px solid #22c55e' : '1px solid #ef4444',
+                    color: '#ffffff'
+                  }}>
+                    <div style={{ fontSize: '0.9rem', fontWeight: 900, marginBottom: '0.35rem', color: blitzChoice === currentTrap.isTrue ? '#86efac' : '#fca5a5' }}>
+                      {blitzChoice === currentTrap.isTrue
+                        ? `🎯 NA MOSCA! (+20 XP) — A afirmação está ${currentTrap.isTrue ? 'CERTA' : 'ERRADA (ADULTERADA)'}!`
+                        : `🚨 CAIU NA PEGADINHA! A afirmação estava ${currentTrap.isTrue ? 'CERTA' : 'ERRADA'}!`}
+                    </div>
+                    {!currentTrap.isTrue && (
+                      <div style={{ fontSize: '0.83rem', color: '#86efac', fontWeight: 800, marginBottom: '0.35rem' }}>
+                        ✅ Redação verdadeira da lei: "{currentTrap.correctText}"
+                      </div>
+                    )}
+                    <div style={{ fontSize: '0.82rem', color: '#e4e4e7', lineHeight: 1.5 }}>
+                      {currentTrap.explanation}
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                    <button
+                      onClick={handleNextTrap}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '0.45rem',
+                        padding: '0.75rem 1.35rem',
+                        borderRadius: '11px',
+                        background: 'linear-gradient(135deg, #c9a26b, #8f6b3a)',
+                        border: 'none',
+                        color: '#090a0d',
+                        fontWeight: 900,
+                        fontSize: '0.88rem',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      <span>Próxima Pegadinha de Lei Seca</span>
+                      <ArrowRight size={17} />
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        ) : (
+        <>
         {/* BARRA DE FILTROS & BUSCA */}
         <div
           style={{
@@ -220,7 +540,7 @@ export const AocpPegadinhasModal: React.FC<AocpPegadinhasModalProps> = ({
               />
             </div>
 
-            <div style={{ fontSize: '0.8rem', color: '#fbbf24', fontWeight: 800 }}>
+            <div style={{ fontSize: '0.8rem', color: '#e2c396', fontWeight: 800 }}>
               {filteredItems.length} {filteredItems.length === 1 ? 'armadilha cadastrada' : 'armadilhas cadastradas'}
             </div>
           </div>
@@ -342,7 +662,7 @@ export const AocpPegadinhasModal: React.FC<AocpPegadinhasModalProps> = ({
                     color: '#f8fafc'
                   }}
                 >
-                  <strong style={{ color: '#fbbf24' }}>Como a prova formula: </strong>
+                  <strong style={{ color: '#e2c396' }}>Como a prova formula: </strong>
                   {item.enunciadoFalsoOuCapcioso}
                 </div>
 
@@ -406,7 +726,7 @@ export const AocpPegadinhasModal: React.FC<AocpPegadinhasModalProps> = ({
 
                     {/* Análise da Pegadinha */}
                     <div style={{ fontSize: '0.86rem', color: '#e2e8f0', lineHeight: 1.5 }}>
-                      <strong style={{ color: '#fbbf24' }}>Onde a Banca Tentou te Derrubar: </strong>
+                      <strong style={{ color: '#e2c396' }}>Onde a Banca Tentou te Derrubar: </strong>
                       {item.ondeABancaTentouDerrubar}
                     </div>
 
@@ -435,12 +755,14 @@ export const AocpPegadinhasModal: React.FC<AocpPegadinhasModalProps> = ({
             );
           })}
         </div>
+        </>
+        )}
 
         {/* RODAPÉ */}
         <div
           style={{
             padding: '1rem 1.5rem',
-            background: 'rgba(10, 17, 32, 0.95)',
+            background: 'rgba(12, 13, 16, 0.97)',
             borderTop: '1px solid rgba(255, 255, 255, 0.1)',
             display: 'flex',
             justifyContent: 'space-between',
