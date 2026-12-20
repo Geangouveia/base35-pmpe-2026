@@ -54,6 +54,8 @@ import {
   getLocalUsersRegistry,
   pushRegistryToCloud,
   normalizeUserName,
+  formatCpf,
+  normalizeCpf,
   isMasterUser,
   grantScheduleAccess,
   revokeScheduleAccess,
@@ -558,10 +560,14 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
       if (filterStatus === 'base35_pending' && (u.hasBase35Update === true || u.isTrial)) return false;
       if (filterStatus === 'trial' && !u.isTrial) return false;
 
-      // Filtro busca
+      // Filtro busca (nome, CPF ou telefone)
       if (!searchTerm.trim()) return true;
       const term = searchTerm.toLowerCase().trim();
-      return u.name.toLowerCase().includes(term);
+      const digitsTerm = normalizeCpf(searchTerm);
+      const matchName = u.name.toLowerCase().includes(term);
+      const matchCpf = Boolean(digitsTerm && u.cpf && normalizeCpf(u.cpf).includes(digitsTerm));
+      const matchPhone = Boolean(digitsTerm && u.phoneNumber && u.phoneNumber.replace(/\D/g, '').includes(digitsTerm));
+      return matchName || matchCpf || matchPhone;
     });
   }, [studentsOnly, filterStatus, searchTerm]);
 
@@ -2064,6 +2070,25 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
                               </>
                             );
                           })()}
+
+                          {/* CPF do Aluno */}
+                          {user.cpf && (
+                            <span style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '0.35rem',
+                              background: 'rgba(201, 162, 107, 0.14)',
+                              padding: '0.15rem 0.55rem',
+                              borderRadius: '6px',
+                              border: '1px solid rgba(201, 162, 107, 0.42)',
+                              color: '#e2c396',
+                              fontWeight: 800,
+                              fontSize: '0.74rem',
+                              fontFamily: 'monospace'
+                            }}>
+                              🪪 CPF: {formatCpf(user.cpf)}
+                            </span>
+                          )}
 
                           {/* Telefone / WhatsApp */}
                           {user.phoneNumber && (

@@ -42,6 +42,7 @@ export interface UserAccessRecord {
   activeSessionToken?: string;
   lastSessionHeartbeat?: string;
   // Telemetria & Monitoramento Operacional pelo Comandante Gean
+  cpf?: string;
   phoneNumber?: string;
   email?: string;
   studyAlertTime?: string;
@@ -382,6 +383,7 @@ export async function fetchRegistryFromCloud(): Promise<Record<string, UserAcces
                         trialStartedAt: sp.trialStartedAt,
                         trialExpiresAt: sp.trialExpiresAt,
                         convertedFromTrialAt: sp.convertedFromTrialAt,
+                        cpf: sp.cpf,
                         phoneNumber: sp.phoneNumber,
                         lastSundayEdition: sp.lastSundayEdition,
                         lastSundayScore: sp.lastSundayScore,
@@ -1768,10 +1770,48 @@ async function syncAtomicBase35Flag(
 }
 
 /**
- * Cadastro público de Teste Grátis de 2 Dias (48h) para novos alunos com proteção anti-abuso (1 teste por aparelho)
+ * Utilitários oficiais de CPF (normalização, máscara 000.000.000-00 e validação dos dígitos verificadores)
+ */
+export function normalizeCpf(cpf: string): string {
+  return (cpf || '').replace(/\D/g, '').slice(0, 11);
+}
+
+export function formatCpf(cpf: string): string {
+  const digits = normalizeCpf(cpf);
+  if (digits.length <= 3) return digits;
+  if (digits.length <= 6) return `${digits.slice(0, 3)}.${digits.slice(3)}`;
+  if (digits.length <= 9) return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6)}`;
+  return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6, 9)}-${digits.slice(9, 11)}`;
+}
+
+export function isValidCpf(cpf: string): boolean {
+  const digits = normalizeCpf(cpf);
+  if (digits.length !== 11) return false;
+  if (/^(\d)\1{10}$/.test(digits)) return false;
+
+  let sum1 = 0;
+  for (let i = 0; i < 9; i++) {
+    sum1 += parseInt(digits.charAt(i), 10) * (10 - i);
+  }
+  let check1 = (sum1 * 10) % 11;
+  if (check1 === 10) check1 = 0;
+  if (check1 !== parseInt(digits.charAt(9), 10)) return false;
+
+  let sum2 = 0;
+  for (let i = 0; i < 10; i++) {
+    sum2 += parseInt(digits.charAt(i), 10) * (11 - i);
+  }
+  let check2 = (sum2 * 10) % 11;
+  if (check2 === 10) check2 = 0;
+  return check2 === parseInt(digits.charAt(10), 10);
+}
+
+/**
+ * Cadastro público de Teste Grátis de 2 Dias (48h) para novos alunos com proteção anti-abuso (1 teste por CPF e por aparelho)
  */
 export async function registerFreeTrialUser(
   name: string,
+  cpfInput: string,
   phoneNumber: string,
   pass: string,
   referredByCode?: string
@@ -1779,9 +1819,12 @@ export async function registerFreeTrialUser(
   success: boolean;
   message: string;
   alreadyUsedDevice?: boolean;
+  alreadyUsedCpf?: boolean;
   userRecord?: UserAccessRecord;
 }> {
   const cleanName = name.trim();
+  const cpfDigits = normalizeCpf(cpfInput);
+  const formattedCpf = formatCpf(cpfDigits);
   const cleanPhone = phoneNumber.trim();
   const phoneDigits = cleanPhone.replace(/\D/g, '');
   const cleanPass = pass.trim();
@@ -1800,6 +1843,12 @@ export async function registerFreeTrialUser(
   if (isMasterUser(cleanName)) {
     return { success: false, message: 'Esta identificação é reservada ao Comando.' };
   }
+  if (!isValidCpf(cpfDigits)) {
+    return {
+      success: false,
+      message: 'Informe um CPF válido com 11 dígitos (ex: 000.000.000-00). CPFs inválidos ou repetidos não são aceitos.'
+    };
+  }
   if (phoneDigits.length < 10) {
     return { success: false, message: 'Informe um WhatsApp válido com DDD (ex: 81 99999-9999).' };
   }
@@ -1810,8 +1859,37 @@ export async function registerFreeTrialUser(
   const deviceId = getCurrentDeviceId();
   const deviceName = getDeviceFriendlyName();
   const trialDeviceKey = `trial_dev_${encodeURIComponent(deviceId)}`;
+  const trialCpfKey = `trial_cpf_${cpfDigits}`;
 
-  // 1. Proteção Anti-Abuso Local + Nuvem (1 teste grátis por aparelho)
+  // 1. Proteção Anti-Repetição por CPF (Local + Supabase + KVdb — impede o mesmo aluno de repetir teste com outro nome/celular)
+  try {
+    const rawUsedCpfs = localStorage.getItem('base35_trial_used_cpfs');
+    const localUsedCpfs: string[] = rawUsedCpfs ? JSON.parse(rawUsedCpfs) : [];
+    if (Array.isArray(localUsedCpfs) && localUsedCpfs.includes(cpfDigits)) {
+      return {
+        success: false,
+        alreadyUsedCpf: true,
+        alreadyUsedDevice: true,
+        message: `O CPF ${formattedCpf} já utilizou o teste grátis da BASE 35. Cada aluno tem direito a apenas 1 degustação gratuita por CPF. Chame o Comandante Gean no WhatsApp para liberar a plataforma completa!`
+      };
+    }
+
+    const existingCpfTrial = await cloudGetJson<{ cpf?: string; userName?: string }>(trialCpfKey);
+    if (existingCpfTrial && (existingCpfTrial.cpf || existingCpfTrial.userName)) {
+      try {
+        const nextCpfs = Array.from(new Set([...(Array.isArray(localUsedCpfs) ? localUsedCpfs : []), cpfDigits]));
+        localStorage.setItem('base35_trial_used_cpfs', JSON.stringify(nextCpfs));
+      } catch {}
+      return {
+        success: false,
+        alreadyUsedCpf: true,
+        alreadyUsedDevice: true,
+        message: `O CPF ${formattedCpf} já ativou um teste grátis anteriormente na BASE 35. Não é permitido repetir o teste gratuito com o mesmo CPF. Fale com o Comandante Gean no WhatsApp para ativar o acesso completo!`
+      };
+    }
+  } catch {}
+
+  // 2. Proteção Anti-Abuso por Aparelho (Local + Supabase + KVdb)
   try {
     const localUsed = localStorage.getItem('base35_trial_used_device');
     if (localUsed) {
@@ -1821,27 +1899,34 @@ export async function registerFreeTrialUser(
         message: 'Este aparelho já utilizou o teste grátis de 2 dias da BASE 35. Fale com o Comandante Gean no WhatsApp para liberar sua matrícula completa!'
       };
     }
-    const devRes = await fetchWithTimeout(`${CLOUD_API_BASE}/${trialDeviceKey}?_t=${Date.now()}`, {
-      cache: 'no-store'
-    }, 3500);
-    if (devRes.ok) {
-      const existingTrial = await devRes.json();
-      if (existingTrial && existingTrial.deviceId) {
-        try {
-          localStorage.setItem('base35_trial_used_device', existingTrial.userName || 'used');
-        } catch {}
-        return {
-          success: false,
-          alreadyUsedDevice: true,
-          message: `Este aparelho já ativou um teste grátis de 2 dias anteriormente (${existingTrial.userName || 'conta anterior'}). Fale com o Comandante Gean no WhatsApp para ativar o acesso completo!`
-        };
-      }
+    const existingTrial = await cloudGetJson<{ deviceId?: string; userName?: string }>(trialDeviceKey);
+    if (existingTrial && existingTrial.deviceId) {
+      try {
+        localStorage.setItem('base35_trial_used_device', existingTrial.userName || 'used');
+      } catch {}
+      return {
+        success: false,
+        alreadyUsedDevice: true,
+        message: `Este aparelho já ativou um teste grátis de 2 dias anteriormente (${existingTrial.userName || 'conta anterior'}). Fale com o Comandante Gean no WhatsApp para ativar o acesso completo!`
+      };
     }
   } catch {}
 
-  // 2. Verifica se já existe conta com esse nome (não permite resetar conta existente!)
+  // 3. Verifica se já existe conta com esse CPF ou com esse nome no registro geral (não permite duplicidade!)
   const key = normalizeUserName(cleanName);
   const registry = await fetchRegistryFromCloud();
+  const duplicateCpfAccount = Object.values(registry).find(
+    (rec) => rec.cpf && normalizeCpf(rec.cpf) === cpfDigits
+  );
+  if (duplicateCpfAccount) {
+    return {
+      success: false,
+      alreadyUsedCpf: true,
+      alreadyUsedDevice: true,
+      message: `O CPF ${formattedCpf} já está vinculado à conta "${duplicateCpfAccount.name}". Vá na aba "Já Sou Matriculado" para entrar ou fale com o Comandante Gean no WhatsApp!`
+    };
+  }
+
   const existingKey = findUserKey(registry, cleanName);
   if (existingKey && registry[existingKey]) {
     return {
@@ -1904,6 +1989,7 @@ export async function registerFreeTrialUser(
     approvedAt: nowIso,
     hasChangedPassword: true,
     personalPassword: cleanPass,
+    cpf: cpfDigits,
     phoneNumber: cleanPhone,
     hasBase35Update: false,
     isTrial: true,
@@ -1917,11 +2003,15 @@ export async function registerFreeTrialUser(
     referredByCode: resolvedReferrerCode
   };
 
-  // Salva localmente + marca aparelho + sincroniza na nuvem
+  // Salva localmente + marca CPF e aparelho + sincroniza na nuvem
   registry[key] = trialUser;
   saveLocalUsersRegistry(registry);
   try {
     localStorage.setItem('base35_trial_used_device', cleanName);
+    const rawUsedCpfs = localStorage.getItem('base35_trial_used_cpfs');
+    const prevCpfs: string[] = rawUsedCpfs ? JSON.parse(rawUsedCpfs) : [];
+    const nextCpfs = Array.from(new Set([...(Array.isArray(prevCpfs) ? prevCpfs : []), cpfDigits]));
+    localStorage.setItem('base35_trial_used_cpfs', JSON.stringify(nextCpfs));
     localStorage.setItem(`base35_trial_meta_${key}`, JSON.stringify({ isTrial: true, trialExpiresAt: expiresIso }));
     localStorage.setItem(`base35_update_unlocked_${key}`, 'false');
   } catch {}
@@ -1929,14 +2019,25 @@ export async function registerFreeTrialUser(
   await pushRegistryToCloud(registry);
   await syncAtomicBase35Flag(key, false, { isTrial: true, trialExpiresAt: expiresIso });
 
-  // Grava marca de dispositivo (anti-abuso 1 trial por celular) e trava de dispositivo único
+  // Grava bloqueio permanente por CPF e por aparelho no Supabase + KVdb e trava de dispositivo único
   try {
     await Promise.allSettled([
-      fetchWithTimeout(`${CLOUD_API_BASE}/${trialDeviceKey}?ttl=31536000`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ deviceId, deviceName, userName: cleanName, phoneNumber: cleanPhone, createdAt: nowIso })
-      }, 3500),
+      cloudPutJson(trialCpfKey, {
+        cpf: cpfDigits,
+        formattedCpf,
+        userName: cleanName,
+        phoneNumber: cleanPhone,
+        deviceId,
+        createdAt: nowIso
+      }),
+      cloudPutJson(trialDeviceKey, {
+        deviceId,
+        deviceName,
+        userName: cleanName,
+        cpf: cpfDigits,
+        phoneNumber: cleanPhone,
+        createdAt: nowIso
+      }),
       fetchWithTimeout(`${CLOUD_API_BASE}/devlock_${encodeURIComponent(key)}?ttl=31536000`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1947,6 +2048,7 @@ export async function registerFreeTrialUser(
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           name: cleanName,
+          cpf: cpfDigits,
           phoneNumber: cleanPhone,
           firstLogin: nowIso,
           lastLogin: nowIso,
@@ -1970,11 +2072,11 @@ export async function registerFreeTrialUser(
     ]);
   } catch {}
 
-  // Notifica automaticamente a Caixa de Pedidos do Comandante Gean com o novo Lead!
+  // Notifica automaticamente a Caixa de Pedidos do Comandante Gean com o novo Lead (incluindo CPF)!
   submitSupportRequest(
     cleanName,
     'teste_gratis_2dias',
-    `Novo aluno ativou o Teste Grátis de 2 Dias (48h) na BASE 35! Expira em ${new Date(expiresIso).toLocaleString('pt-BR')}.`,
+    `Novo aluno ativou o Teste Grátis de 2 Dias (48h) na BASE 35! CPF: ${formattedCpf} • Expira em ${new Date(expiresIso).toLocaleString('pt-BR')}.`,
     cleanPhone
   ).catch(() => {});
 

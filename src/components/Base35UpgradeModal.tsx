@@ -53,8 +53,8 @@ const UPDATE_HIGHLIGHTS = [
   },
   {
     icon: Mic,
-    title: 'Voz Forte de Quartel (45 Cobranças Masculinas PT-BR)',
-    desc: 'Sargento BASE 35 cobrando firme a cada erro + Estúdio de Voz Real.'
+    title: 'Sargento BASE 35 (74 Cobranças & Elogios em Áudio PT-BR)',
+    desc: 'Cobrança firme a cada erro, reconhecimento de sequências + Estúdio de Voz Real.'
   },
   {
     icon: TrendingUp,

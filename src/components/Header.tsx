@@ -304,17 +304,17 @@ export const Header: React.FC<HeaderProps> = ({
               onClick={() => {
                 if (!hasBase35Update) {
                   sound.playError();
-                  onRequestUpgrade?.('Voz Forte de Quartel (45 Cobranças Masculinas PT-BR)');
+                  onRequestUpgrade?.('Sargento BASE 35 (74 Áudios Masculinos PT-BR)');
                   return;
                 }
                 onToggleIronicVoice();
               }}
               title={
                 !hasBase35Update
-                  ? '🔒 Voz Forte de Quartel (BASE 35) — Clique para desbloquear via WhatsApp'
+                  ? '🔒 Sargento BASE 35 — Clique para desbloquear'
                   : isIronicVoiceOn
-                    ? `Voz Masculina de Quartel (${voiceStyle === 'real' ? 'Voz Real' : 'Sargento PT-BR'}): ATIVA (clique para desativar)`
-                    : 'Voz Masculina de Quartel: DESATIVADA (clique para ativar)'
+                    ? `Sargento BASE 35 (${voiceStyle === 'real' ? 'Voz Real' : 'Áudio PT-BR'}): ATIVO (clique para desativar)`
+                    : 'Sargento BASE 35: DESATIVADO (clique para ativar)'
               }
             >
               {!hasBase35Update ? (
@@ -1268,7 +1268,7 @@ export const Header: React.FC<HeaderProps> = ({
                         setIsMenuOpen(false);
                         if (!hasBase35Update) {
                           sound.playError();
-                          onRequestUpgrade?.('Voz Forte de Quartel (45 Cobranças Masculinas PT-BR)');
+                          onRequestUpgrade?.('Sargento BASE 35 (74 Áudios Masculinos PT-BR)');
                           return;
                         }
                         testIronicVoice(userName, voiceStyle);

@@ -14,7 +14,8 @@ import {
   ShieldAlert,
   Gift,
   Phone,
-  MessageCircle
+  MessageCircle,
+  CreditCard
 } from 'lucide-react';
 import { PmpeBrasaoLogo } from './PmpeBrasaoLogo';
 import { StreakFlame } from './StreakFlame';
@@ -26,6 +27,9 @@ import {
   createAndRecordSession,
   verifyDeviceLock,
   registerFreeTrialUser,
+  formatCpf,
+  isValidCpf,
+  normalizeCpf,
   getLocalBase35UpdateConfig,
   fetchBase35UpdateConfigFromCloud,
   buildTrialEnrollWhatsAppUrl,
@@ -70,6 +74,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, incomi
 
   // Formulário de Cadastro Grátis por 2 Dias (Novos Alunos)
   const [trialName, setTrialName] = useState('');
+  const [trialCpf, setTrialCpf] = useState('');
   const [trialPhone, setTrialPhone] = useState('');
   const [trialPass, setTrialPass] = useState('');
   const [trialRefCode, setTrialRefCode] = useState(initialRefFromUrl ? initialRefFromUrl.toUpperCase() : '');
@@ -232,12 +237,18 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, incomi
     setTrialAlreadyUsedDevice(false);
 
     const cleanName = trialName.trim();
+    const cleanCpf = normalizeCpf(trialCpf);
     const cleanPhone = trialPhone.trim();
     const cleanPass = trialPass.trim();
 
     if (!cleanName || cleanName.length < 3) {
       sound.playError();
       setErrorMsg('Informe seu nome completo ou nome de guerra (mínimo 3 letras).');
+      return;
+    }
+    if (!isValidCpf(cleanCpf)) {
+      sound.playError();
+      setErrorMsg('Informe um CPF válido (11 dígitos) para liberar seu teste grátis único.');
       return;
     }
     if (cleanPhone.replace(/\D/g, '').length < 10) {
@@ -253,7 +264,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, incomi
 
     setIsSubmitting(true);
     try {
-      const res = await registerFreeTrialUser(cleanName, cleanPhone, cleanPass, trialRefCode || getPendingReferralCode());
+      const res = await registerFreeTrialUser(cleanName, cleanCpf, cleanPhone, cleanPass, trialRefCode || getPendingReferralCode());
       if (res.success) {
         savePendingReferralCode(null);
         sound.playLevelUp();
@@ -758,7 +769,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, incomi
                 <Gift size={14} />
                 <span>EXPERIMENTE A BASE 35 GRÁTIS POR 48 HORAS!</span>
               </div>
-              Libera na hora uma degustação real: <strong>40 questões comentadas AOCP</strong> (todas as 8 matérias), <strong>Voz Forte de Quartel</strong>, <strong>Flashcards 3D</strong>, <strong>Guia RLM</strong> e <strong>Simulador TAF</strong>!
+              Libera na hora uma degustação real: <strong>40 questões comentadas AOCP</strong> (todas as 8 matérias), <strong>Flashcards 3D</strong>, <strong>Guia RLM</strong> e <strong>Simulador TAF</strong>!
             </div>
 
             <div>
@@ -785,6 +796,53 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, incomi
                     borderRadius: '12px',
                     color: '#ffffff',
                     fontSize: '0.94rem',
+                    outline: 'none',
+                    boxSizing: 'border-box'
+                  }}
+                  required
+                />
+              </div>
+            </div>
+
+            <div>
+              <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '0.76rem', fontWeight: 800, color: '#cbd5e1', textTransform: 'uppercase', marginBottom: '0.35rem' }}>
+                <span>Seu CPF (Obrigatório • 1 Teste por CPF):</span>
+                {normalizeCpf(trialCpf).length === 11 && (
+                  <span style={{
+                    fontSize: '0.68rem',
+                    fontWeight: 900,
+                    color: isValidCpf(trialCpf) ? '#4ade80' : '#f87171'
+                  }}>
+                    {isValidCpf(trialCpf) ? '✓ CPF Válido' : '✕ CPF Inválido'}
+                  </span>
+                )}
+              </label>
+              <div style={{ position: 'relative' }}>
+                <div style={{ position: 'absolute', left: '1rem', top: '50%', transform: 'translateY(-50%)', color: '#4ade80' }}>
+                  <CreditCard size={17} />
+                </div>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={14}
+                  placeholder="Ex: 000.000.000-00"
+                  value={trialCpf}
+                  onChange={(e) => {
+                    setTrialCpf(formatCpf(e.target.value));
+                    setErrorMsg('');
+                  }}
+                  style={{
+                    width: '100%',
+                    padding: '0.82rem 1rem 0.82rem 2.8rem',
+                    background: 'rgba(15, 16, 20, 0.96)',
+                    border: normalizeCpf(trialCpf).length === 11 && !isValidCpf(trialCpf)
+                      ? '1.5px solid rgba(239, 68, 68, 0.7)'
+                      : '1.5px solid rgba(34, 197, 94, 0.3)',
+                    borderRadius: '12px',
+                    color: '#ffffff',
+                    fontSize: '0.94rem',
+                    fontFamily: 'monospace',
+                    letterSpacing: '0.04em',
                     outline: 'none',
                     boxSizing: 'border-box'
                   }}
@@ -926,7 +984,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, incomi
             </button>
 
             <div style={{ textAlign: 'center', fontSize: '0.72rem', color: '#9ca3af' }}>
-              🔒 Limite de 1 teste gratuito de 48h por aparelho • Sem cobrança automática.
+              🔒 Limite de 1 teste gratuito de 48h por CPF e por aparelho • Sem cobrança automática.
             </div>
           </form>
         ) : authTab === 'vipkey' ? (
