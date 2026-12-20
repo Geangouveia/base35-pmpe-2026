@@ -58,14 +58,14 @@ const StudentStudyReportModal = lazy(() => import('./components/StudentStudyRepo
 const CutoffThermometerModal = lazy(() => import('./components/CutoffThermometerModal').then((m) => ({ default: m.CutoffThermometerModal })));
 const StoryCardModal = lazy(() => import('./components/StoryCardModal').then((m) => ({ default: m.StoryCardModal })));
 const ReferralModal = lazy(() => import('./components/ReferralModal').then((m) => ({ default: m.ReferralModal })));
-const RedeemKeyModal = lazy(() => import('./components/RedeemKeyModal').then((m) => ({ default: m.RedeemKeyModal })));
 const EditalVerticalizadoModal = lazy(() => import('./components/EditalVerticalizadoModal').then((m) => ({ default: m.EditalVerticalizadoModal })));
 const StudyMaterialsModal = lazy(() => import('./components/StudyMaterialsModal').then((m) => ({ default: m.StudyMaterialsModal })));
 const GoldenNotebookModal = lazy(() => import('./components/GoldenNotebookModal').then((m) => ({ default: m.GoldenNotebookModal })));
 const PortaoProvaModal = lazy(() => import('./components/PortaoProvaModal').then((m) => ({ default: m.PortaoProvaModal })));
-const PixCheckoutModal = lazy(() => import('./components/PixCheckoutModal').then((m) => ({ default: m.PixCheckoutModal })));
-const DailyUpgradePromoModal = lazy(() => import('./components/DailyUpgradePromoModal').then((m) => ({ default: m.DailyUpgradePromoModal })));
 const CommanderQuestionReportsBox = lazy(() => import('./components/CommanderQuestionReportsBox').then((m) => ({ default: m.CommanderQuestionReportsBox })));
+import { PixCheckoutModal } from './components/PixCheckoutModal';
+import { RedeemKeyModal } from './components/RedeemKeyModal';
+import { DailyUpgradePromoModal } from './components/DailyUpgradePromoModal';
 import { MilitaryPomodoroWidget } from './components/MilitaryPomodoroWidget';
 import { AssistiveErrorReporterBall } from './components/AssistiveErrorReporterBall';
 import {

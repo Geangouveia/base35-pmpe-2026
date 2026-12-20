@@ -329,14 +329,35 @@ export const DEFAULT_PIX_CONFIG: PixCheckoutConfig = {
   edgeFunctionUrl: 'https://vkiditpumfxnnbwakrzv.supabase.co/functions/v1/pix-checkout'
 };
 
+function safePositivePrice(val: unknown, fallback: number): number {
+  const n = typeof val === 'number' ? val : Number(String(val ?? '').replace(',', '.'));
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+}
+
 function mergePixConfigWithOfficialFallback(raw?: Partial<PixCheckoutConfig> | null): PixCheckoutConfig {
   if (!raw || typeof raw !== 'object') return DEFAULT_PIX_CONFIG;
-  const merged = { ...DEFAULT_PIX_CONFIG, ...raw };
-  if (!merged.pixKey || !merged.pixKey.trim()) {
-    merged.pixKey = DEFAULT_PIX_CONFIG.pixKey;
-    merged.merchantName = DEFAULT_PIX_CONFIG.merchantName;
-    merged.merchantCity = DEFAULT_PIX_CONFIG.merchantCity;
-  }
+  const merged: PixCheckoutConfig = {
+    ...DEFAULT_PIX_CONFIG,
+    ...raw,
+    pixKey: typeof raw.pixKey === 'string' && raw.pixKey.trim() ? raw.pixKey.trim() : DEFAULT_PIX_CONFIG.pixKey,
+    merchantName:
+      typeof raw.merchantName === 'string' && raw.merchantName.trim()
+        ? raw.merchantName.trim()
+        : DEFAULT_PIX_CONFIG.merchantName,
+    merchantCity:
+      typeof raw.merchantCity === 'string' && raw.merchantCity.trim()
+        ? raw.merchantCity.trim()
+        : DEFAULT_PIX_CONFIG.merchantCity,
+    matriculaAmountReais: safePositivePrice(raw.matriculaAmountReais, DEFAULT_PIX_CONFIG.matriculaAmountReais),
+    updateAmountReais: safePositivePrice(raw.updateAmountReais, DEFAULT_PIX_CONFIG.updateAmountReais),
+    cronogramaAmountReais: safePositivePrice(raw.cronogramaAmountReais, DEFAULT_PIX_CONFIG.cronogramaAmountReais),
+    gatewayProvider:
+      raw.gatewayProvider === 'mercadopago' || raw.gatewayProvider === 'asaas' ? raw.gatewayProvider : 'direct_pix',
+    edgeFunctionUrl:
+      typeof raw.edgeFunctionUrl === 'string' && raw.edgeFunctionUrl.trim()
+        ? raw.edgeFunctionUrl.trim()
+        : DEFAULT_PIX_CONFIG.edgeFunctionUrl
+  };
   return merged;
 }
 

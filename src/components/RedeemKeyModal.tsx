@@ -60,7 +60,7 @@ export const RedeemKeyModal: React.FC<RedeemKeyModalProps> = ({
       style={{
         position: 'fixed',
         inset: 0,
-        zIndex: 100000,
+        zIndex: 100080,
         background: 'rgba(4, 6, 10, 0.92)',
         backdropFilter: 'blur(12px)',
         display: 'flex',

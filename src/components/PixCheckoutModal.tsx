@@ -54,8 +54,13 @@ export const PixCheckoutModal: React.FC<PixCheckoutModalProps> = ({
   const [copied, setCopied] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [checking, setChecking] = useState(false);
+  const [genError, setGenError] = useState<string | null>(null);
 
   const base35Cfg = getLocalBase35UpdateConfig();
+
+  useEffect(() => {
+    setPlan(initialPlan);
+  }, [initialPlan]);
 
   useEffect(() => {
     fetchPixConfigFromCloud()
@@ -63,15 +68,22 @@ export const PixCheckoutModal: React.FC<PixCheckoutModalProps> = ({
       .catch(() => {});
   }, []);
 
-  const selectedAmount =
-    plan === 'matricula_completa'
-      ? pixCfg.matriculaAmountReais
-      : plan === 'cronograma_vip'
-        ? pixCfg.cronogramaAmountReais
-        : pixCfg.updateAmountReais;
+  const toSafePrice = (val: unknown, fallback: number): number => {
+    const n = Number(val);
+    return Number.isFinite(n) && n > 0 ? n : fallback;
+  };
+
+  const getPlanPrice = (p: 'matricula_completa' | 'atualizacao_base35' | 'cronograma_vip'): number => {
+    if (p === 'matricula_completa') return toSafePrice(pixCfg?.matriculaAmountReais, 30);
+    if (p === 'cronograma_vip') return toSafePrice(pixCfg?.cronogramaAmountReais, 9.9);
+    return toSafePrice(pixCfg?.updateAmountReais, 10);
+  };
+
+  const selectedAmount = getPlanPrice(plan);
 
   const handleGeneratePix = async () => {
     setGenerating(true);
+    setGenError(null);
     sound.playClick();
     try {
       const res = await createPixCheckoutOrder({
@@ -83,6 +95,9 @@ export const PixCheckoutModal: React.FC<PixCheckoutModalProps> = ({
       setQrUrl(res.qrImageUrl);
       setIsAutomated(res.isAutomatedGateway);
       sound.playSuccess();
+    } catch {
+      sound.playError();
+      setGenError('Não foi possível gerar o Pix agora. Verifique sua internet ou fale com o Comandante Gean no WhatsApp.');
     } finally {
       setGenerating(false);
     }
@@ -141,13 +156,13 @@ export const PixCheckoutModal: React.FC<PixCheckoutModalProps> = ({
     ? `https://wa.me/${waNumber.startsWith('55') ? waNumber : `55${waNumber}`}?text=${encodeURIComponent(waReceiptText)}`
     : `https://api.whatsapp.com/send?text=${encodeURIComponent(waReceiptText)}`;
 
-  const hasPixConfigured = Boolean(pixCfg.pixKey.trim()) || pixCfg.gatewayProvider !== 'direct_pix';
+  const hasPixConfigured = Boolean(String(pixCfg?.pixKey || '').trim()) || pixCfg?.gatewayProvider !== 'direct_pix';
 
   return (
     <div style={{
       position: 'fixed',
       inset: 0,
-      zIndex: 100001,
+      zIndex: 100080,
       background: 'rgba(4, 6, 10, 0.94)',
       backdropFilter: 'blur(12px)',
       display: 'flex',
@@ -226,12 +241,7 @@ export const PixCheckoutModal: React.FC<PixCheckoutModalProps> = ({
 
             {(['atualizacao_base35', 'matricula_completa', 'cronograma_vip'] as const).map((p) => {
               const active = plan === p;
-              const price =
-                p === 'matricula_completa'
-                  ? pixCfg.matriculaAmountReais
-                  : p === 'cronograma_vip'
-                    ? pixCfg.cronogramaAmountReais
-                    : pixCfg.updateAmountReais;
+              const price = getPlanPrice(p);
               return (
                 <div
                   key={p}
@@ -259,6 +269,12 @@ export const PixCheckoutModal: React.FC<PixCheckoutModalProps> = ({
                 </div>
               );
             })}
+
+            {genError && (
+              <div style={{ padding: '0.7rem 0.85rem', borderRadius: '10px', background: 'rgba(239,68,68,0.16)', border: '1px solid rgba(239,68,68,0.45)', color: '#fca5a5', fontSize: '0.78rem', fontWeight: 700 }}>
+                {genError}
+              </div>
+            )}
 
             {!hasPixConfigured ? (
               <div style={{ padding: '0.85rem', borderRadius: '12px', background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.45)', color: '#fde68a', fontSize: '0.78rem', display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
@@ -307,7 +323,7 @@ export const PixCheckoutModal: React.FC<PixCheckoutModalProps> = ({
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.9rem', textAlign: 'center' }}>
             <div style={{ fontSize: '0.82rem', color: '#e4e4e7' }}>
               Pedido <strong style={{ color: '#e2c396', fontFamily: 'monospace' }}>{order.id}</strong> •{' '}
-              <strong style={{ color: '#4ade80' }}>R$ {(order.amount_cents / 100).toFixed(2).replace('.', ',')}</strong>
+              <strong style={{ color: '#4ade80' }}>R$ {(toSafePrice(order.amount_cents, selectedAmount * 100) / 100).toFixed(2).replace('.', ',')}</strong>
             </div>
 
             {qrUrl && (
