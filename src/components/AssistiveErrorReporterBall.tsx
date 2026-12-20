@@ -1,15 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Flag, X, Send, CheckCircle2, AlertTriangle, HelpCircle } from 'lucide-react';
+import { Flag, X, Send, CheckCircle2, AlertTriangle, HelpCircle, Inbox } from 'lucide-react';
 import {
   ACTIVE_QUESTION_EVENT,
   getActiveQuestionContext,
   submitQuestionReport,
   type ActiveQuestionContext
 } from '../utils/studyProFeatures';
+import { isMasterUser } from '../utils/authManager';
 import { sound } from '../utils/sound';
 
 interface AssistiveErrorReporterBallProps {
   userName?: string | null;
+  openReportsCount?: number;
+  onOpenCommanderReportsInbox?: () => void;
 }
 
 const BALL_SIZE = 54;
@@ -58,7 +61,12 @@ function computeCoordsFromSaved(saved: SavedBallPos): { x: number; y: number } {
   return { x, y };
 }
 
-export const AssistiveErrorReporterBall: React.FC<AssistiveErrorReporterBallProps> = ({ userName }) => {
+export const AssistiveErrorReporterBall: React.FC<AssistiveErrorReporterBallProps> = ({
+  userName,
+  openReportsCount = 0,
+  onOpenCommanderReportsInbox
+}) => {
+  const isCommander = isMasterUser(userName || '');
   const [pos, setPos] = useState<{ x: number; y: number }>(() => computeCoordsFromSaved(loadSavedPos()));
   const [isDragging, setIsDragging] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
@@ -315,8 +323,32 @@ export const AssistiveErrorReporterBall: React.FC<AssistiveErrorReporterBallProp
           </span>
         </span>
 
-        {/* Pontinho indicador quando há questão ativa na tela */}
-        {hasLiveQuestion && (
+        {/* Pontinho indicador (ou contador de avisos pendentes para o Comandante Gean) */}
+        {isCommander && openReportsCount > 0 ? (
+          <span
+            style={{
+              position: 'absolute',
+              top: '-4px',
+              right: '-4px',
+              minWidth: '20px',
+              height: '20px',
+              padding: '0 4px',
+              borderRadius: '999px',
+              background: '#ef4444',
+              border: '2px solid #0a0b0f',
+              color: '#ffffff',
+              fontSize: '0.66rem',
+              fontWeight: 900,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              boxShadow: '0 0 10px rgba(239, 68, 68, 0.9)',
+              pointerEvents: 'none'
+            }}
+          >
+            {openReportsCount > 99 ? '99+' : openReportsCount}
+          </span>
+        ) : hasLiveQuestion && (
           <span
             style={{
               position: 'absolute',
@@ -402,6 +434,48 @@ export const AssistiveErrorReporterBall: React.FC<AssistiveErrorReporterBallProp
                 <X size={17} />
               </button>
             </div>
+
+            {isCommander && onOpenCommanderReportsInbox && (
+              <button
+                type="button"
+                onClick={() => {
+                  sound.playClick();
+                  setIsModalOpen(false);
+                  onOpenCommanderReportsInbox();
+                }}
+                style={{
+                  width: '100%',
+                  marginBottom: '0.85rem',
+                  padding: '0.78rem 0.9rem',
+                  borderRadius: '12px',
+                  background: 'linear-gradient(135deg, rgba(201,162,107,0.28), rgba(249,115,22,0.24))',
+                  border: '1.5px solid rgba(251,146,60,0.75)',
+                  color: '#ffedd5',
+                  fontWeight: 900,
+                  fontSize: '0.82rem',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: '0.5rem'
+                }}
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem' }}>
+                  <Inbox size={17} color="#fb923c" />
+                  <span>Abrir Caixa de Erros do Comandante Gean</span>
+                </span>
+                <span style={{
+                  padding: '0.16rem 0.55rem',
+                  borderRadius: '999px',
+                  background: openReportsCount > 0 ? '#ef4444' : 'rgba(255,255,255,0.14)',
+                  color: '#ffffff',
+                  fontSize: '0.72rem',
+                  fontWeight: 900
+                }}>
+                  {openReportsCount} pendente(s)
+                </span>
+              </button>
+            )}
 
             {sentSuccess ? (
               <div style={{ textAlign: 'center', padding: '1.5rem 0.75rem' }}>

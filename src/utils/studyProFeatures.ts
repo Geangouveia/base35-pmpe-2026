@@ -130,6 +130,9 @@ export async function saveBookmarkNote(
 
 // ==================== #2 REPORTAR ERRO / LEI ATUALIZADA ====================
 
+export const QUESTION_REPORTS_EVENT = 'base35:question-reports-updated';
+const LOCAL_REPORTS_BACKUP_KEY = 'base35_question_reports_local_v1';
+
 export interface QuestionErrorReport {
   id: string;
   question_id: string;
@@ -140,6 +143,23 @@ export interface QuestionErrorReport {
   details: string;
   status: 'open' | 'resolved' | 'dismissed';
   created_at: string;
+}
+
+function getLocalReportsBackup(): QuestionErrorReport[] {
+  try {
+    const raw = localStorage.getItem(LOCAL_REPORTS_BACKUP_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed as QuestionErrorReport[];
+    }
+  } catch {}
+  return [];
+}
+
+function saveLocalReportsBackup(list: QuestionErrorReport[]): void {
+  try {
+    localStorage.setItem(LOCAL_REPORTS_BACKUP_KEY, JSON.stringify(list.slice(0, 200)));
+  } catch {}
 }
 
 export async function submitQuestionReport(input: {
@@ -154,14 +174,20 @@ export async function submitQuestionReport(input: {
     id: `rep_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     question_id: input.questionId,
     category_id: input.categoryId || 'geral',
-    question_snippet: input.questionSnippet.slice(0, 200),
+    question_snippet: input.questionSnippet.slice(0, 260),
     reporter_name: input.reporterName || 'Aluno BASE 35',
     reason: input.reason,
     details: (input.details || '').trim(),
     status: 'open',
     created_at: new Date().toISOString()
   };
+
+  const prevLocal = getLocalReportsBackup();
+  saveLocalReportsBackup([record, ...prevLocal]);
   await supabaseTableUpsert('base35_question_reports', record as unknown as Record<string, unknown>);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(QUESTION_REPORTS_EVENT));
+  }
   return record;
 }
 
@@ -170,23 +196,44 @@ export async function fetchAllQuestionReportsForCommander(): Promise<QuestionErr
     'base35_question_reports',
     'select=*&order=created_at.desc&limit=200'
   );
-  return rows || [];
+  if (rows !== null) {
+    saveLocalReportsBackup(rows);
+    return rows;
+  }
+  return getLocalReportsBackup();
 }
 
 export async function updateQuestionReportStatus(
   id: string,
   status: 'open' | 'resolved' | 'dismissed'
 ): Promise<boolean> {
+  const local = getLocalReportsBackup();
+  saveLocalReportsBackup(local.map((r) => (r.id === id ? { ...r, status } : r)));
+
   const rows = await supabaseTableSelect<QuestionErrorReport>(
     'base35_question_reports',
     `select=*&id=eq.${encodeURIComponent(id)}`
   );
   const existing = rows?.[0];
   if (!existing) return false;
-  return await supabaseTableUpsert('base35_question_reports', {
+  const ok = await supabaseTableUpsert('base35_question_reports', {
     ...existing,
     status
   } as unknown as Record<string, unknown>);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(QUESTION_REPORTS_EVENT));
+  }
+  return ok;
+}
+
+export async function deleteQuestionReport(id: string): Promise<boolean> {
+  const local = getLocalReportsBackup();
+  saveLocalReportsBackup(local.filter((r) => r.id !== id));
+  const ok = await supabaseTableDelete('base35_question_reports', `id=eq.${encodeURIComponent(id)}`);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(QUESTION_REPORTS_EVENT));
+  }
+  return ok;
 }
 
 // ==================== #5 RADAR DE TEMPO POR MATÉRIA (GESTÃO DE PROVA AOCP) ====================

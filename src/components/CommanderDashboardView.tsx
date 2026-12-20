@@ -37,10 +37,13 @@ import {
   PhoneCall,
   Trophy,
   Award,
-  Gift
+  Gift,
+  Flag
 } from 'lucide-react';
 import { PelotaoCompetitionView } from './PelotaoCompetitionView';
 import { CommanderGrowthHub } from './CommanderGrowthHub';
+import { CommanderQuestionReportsBox } from './CommanderQuestionReportsBox';
+import { fetchAllQuestionReportsForCommander, QUESTION_REPORTS_EVENT } from '../utils/studyProFeatures';
 import { 
   fetchRegistryFromCloud, 
   approveUserAccess, 
@@ -122,10 +125,11 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Aba ativa: Gestão do Efetivo, Central de Vendas/Alertas/Chaves/Supabase ou Caixa de Pedidos
-  const [activeViewTab, setActiveViewTab] = useState<'efetivo' | 'growth' | 'pedidos'>('efetivo');
+  // Aba ativa: Gestão do Efetivo, Central de Vendas/Alertas/Chaves/Supabase, Caixa de Pedidos ou Caixa de Erros nas Questões
+  const [activeViewTab, setActiveViewTab] = useState<'efetivo' | 'growth' | 'pedidos' | 'erros'>('efetivo');
   const [supportRequests, setSupportRequests] = useState<StudentSupportRequest[]>([]);
   const [isLoadingRequests, setIsLoadingRequests] = useState(false);
+  const [openQuestionReportsCount, setOpenQuestionReportsCount] = useState(0);
 
   // Alteração de Senha Master
   const [showMasterPassSection, setShowMasterPassSection] = useState(false);
@@ -156,6 +160,9 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
       if (!silent) {
         loadSupportRequests();
       }
+      fetchAllQuestionReportsForCommander()
+        .then((rows) => setOpenQuestionReportsCount(rows.filter((r) => r.status === 'open').length))
+        .catch(() => {});
     } catch {
       // mantém estado atual em caso de instabilidade
     } finally {
@@ -172,6 +179,16 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
       setIsLoadingRequests(false);
     }
   };
+
+  useEffect(() => {
+    const syncReportsCount = () => {
+      fetchAllQuestionReportsForCommander()
+        .then((rows) => setOpenQuestionReportsCount(rows.filter((r) => r.status === 'open').length))
+        .catch(() => {});
+    };
+    window.addEventListener(QUESTION_REPORTS_EVENT, syncReportsCount);
+    return () => window.removeEventListener(QUESTION_REPORTS_EVENT, syncReportsCount);
+  }, []);
 
   useEffect(() => {
     loadData(false);
@@ -1417,6 +1434,38 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
             <MessageSquare size={18} />
             <span>Caixa de Pedidos & Dúvidas ({supportRequests.length})</span>
           </button>
+
+          <button
+            onClick={() => {
+              sound.playClick();
+              setActiveViewTab('erros');
+            }}
+            style={{
+              padding: '0.85rem 1.5rem',
+              borderRadius: '14px',
+              background: activeViewTab === 'erros'
+                ? 'linear-gradient(135deg, #f97316, #ea580c)'
+                : openQuestionReportsCount > 0
+                  ? 'rgba(249, 115, 22, 0.16)'
+                  : 'rgba(255, 255, 255, 0.05)',
+              border: activeViewTab === 'erros'
+                ? '1px solid #fdba74'
+                : openQuestionReportsCount > 0
+                  ? '1.5px solid rgba(251, 146, 60, 0.7)'
+                  : '1px solid rgba(255, 255, 255, 0.12)',
+              color: '#ffffff',
+              fontWeight: 900,
+              fontSize: '0.92rem',
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.5rem',
+              boxShadow: activeViewTab === 'erros' || openQuestionReportsCount > 0 ? '0 0 20px rgba(249, 115, 22, 0.35)' : 'none'
+            }}
+          >
+            <Flag size={18} />
+            <span>Caixa de Erros nas Questões ({openQuestionReportsCount})</span>
+          </button>
         </div>
 
         {activeViewTab === 'efetivo' ? (
@@ -2562,6 +2611,15 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
             }}
           />
         </section>
+        ) : activeViewTab === 'erros' ? (
+        /* CAIXA EXCLUSIVA DE ERROS NAS QUESTÕES REPORTADOS PELOS ALUNOS */
+        <CommanderQuestionReportsBox
+          onNotify={(msg) => {
+            setActionSuccessMsg(msg);
+            setTimeout(() => setActionSuccessMsg(null), 5000);
+          }}
+          onOpenCountChange={setOpenQuestionReportsCount}
+        />
         ) : (
         /* ÁREA DA CAIXA DE PEDIDOS & DÚVIDAS DOS ALUNOS */
         <section style={{

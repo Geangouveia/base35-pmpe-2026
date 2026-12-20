@@ -3,7 +3,7 @@ import {
   Volume2, VolumeX, Trophy, PlusCircle, Flame, Sparkles, LogOut, UserCheck, 
   ShieldCheck, Calendar, FileText, MessageSquare, BookOpen, 
   Target, Award, Gamepad2, ChevronDown, ChevronUp, Zap, Swords, PenTool, Radar,
-  Headphones, AlertTriangle, Activity, Mic, MicOff, Clock, Lock
+  Headphones, AlertTriangle, Activity, Mic, MicOff, Clock, Lock, Flag
 } from 'lucide-react';
 import type { PlayerStats } from '../types/game';
 import { sound } from '../utils/sound';
@@ -38,6 +38,8 @@ interface HeaderProps {
   onOpenMotivation?: () => void;
   onOpenCommanderAccess?: () => void;
   pendingUsersCount?: number;
+  onOpenQuestionReportsInbox?: () => void;
+  openQuestionReportsCount?: number;
   onOpenSchedule?: () => void;
   onOpenPdfExport?: () => void;
   onOpenOrders?: () => void;
@@ -82,6 +84,8 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenMotivation,
   onOpenCommanderAccess,
   pendingUsersCount,
+  onOpenQuestionReportsInbox,
+  openQuestionReportsCount,
   onOpenSchedule,
   onOpenPdfExport,
   onOpenOrders,
@@ -242,6 +246,42 @@ export const Header: React.FC<HeaderProps> = ({
             >
               <ShieldCheck size={15} color={pendingUsersCount && pendingUsersCount > 0 ? '#ef4444' : '#c9a26b'} />
               <span>Comando {pendingUsersCount && pendingUsersCount > 0 ? `(${pendingUsersCount})` : ''}</span>
+            </button>
+          )}
+
+          {/* Caixa Exclusiva de Erros nas Questões (Apenas Comandante Gean) */}
+          {isMasterUser(userName || '') && onOpenQuestionReportsInbox && (
+            <button
+              className="btn-secondary"
+              style={{
+                padding: '0.4rem 0.78rem',
+                fontSize: '0.78rem',
+                borderRadius: '10px',
+                background: (openQuestionReportsCount && openQuestionReportsCount > 0)
+                  ? 'linear-gradient(135deg, rgba(249, 115, 22, 0.34), rgba(220, 38, 38, 0.28))'
+                  : 'rgba(249, 115, 22, 0.14)',
+                borderColor: (openQuestionReportsCount && openQuestionReportsCount > 0)
+                  ? '#fb923c'
+                  : 'rgba(251, 146, 60, 0.45)',
+                color: '#ffedd5',
+                fontWeight: 900,
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.35rem',
+                boxShadow: (openQuestionReportsCount && openQuestionReportsCount > 0)
+                  ? '0 0 16px rgba(249, 115, 22, 0.45)'
+                  : 'none'
+              }}
+              onClick={() => {
+                sound.playClick();
+                onOpenQuestionReportsInbox();
+              }}
+              title="Caixa de Erros nas Questões reportados pelos alunos (Exclusivo Comandante Gean)"
+            >
+              <Flag size={14} color="#fb923c" />
+              <span>
+                Caixa Erros{openQuestionReportsCount && openQuestionReportsCount > 0 ? ` (${openQuestionReportsCount})` : ''}
+              </span>
             </button>
           )}
 

@@ -64,13 +64,16 @@ const StudyMaterialsModal = lazy(() => import('./components/StudyMaterialsModal'
 const GoldenNotebookModal = lazy(() => import('./components/GoldenNotebookModal').then((m) => ({ default: m.GoldenNotebookModal })));
 const PortaoProvaModal = lazy(() => import('./components/PortaoProvaModal').then((m) => ({ default: m.PortaoProvaModal })));
 const PixCheckoutModal = lazy(() => import('./components/PixCheckoutModal').then((m) => ({ default: m.PixCheckoutModal })));
+const CommanderQuestionReportsBox = lazy(() => import('./components/CommanderQuestionReportsBox').then((m) => ({ default: m.CommanderQuestionReportsBox })));
 import { MilitaryPomodoroWidget } from './components/MilitaryPomodoroWidget';
 import { AssistiveErrorReporterBall } from './components/AssistiveErrorReporterBall';
 import {
   applyQuestionOverrides,
   fetchQuestionOverridesFromCloud,
   getLocalQuestionOverrides,
+  fetchAllQuestionReportsForCommander,
   QUESTION_OVERRIDES_EVENT,
+  QUESTION_REPORTS_EVENT,
   type QuestionOverrideRecord
 } from './utils/studyProFeatures';
 
@@ -344,7 +347,29 @@ export function App() {
   const [isMotivationModalOpen, setIsMotivationModalOpen] = useState(false);
   const [isAnalyticsModalOpen, setIsAnalyticsModalOpen] = useState(false);
   const [isCommanderScreenOpen, setIsCommanderScreenOpen] = useState(false);
+  const [isCommanderReportsInboxOpen, setIsCommanderReportsInboxOpen] = useState(false);
+  const [openQuestionReportsCount, setOpenQuestionReportsCount] = useState(0);
   const [pendingUsersCount, setPendingUsersCount] = useState(0);
+
+  // Atualiza contador ao vivo da Caixa de Erros nas Questões exclusivamente para o Comandante Gean
+  useEffect(() => {
+    if (!currentUser || !isMasterUser(currentUser)) {
+      setOpenQuestionReportsCount(0);
+      return;
+    }
+    const syncOpenReports = () => {
+      fetchAllQuestionReportsForCommander()
+        .then((rows) => setOpenQuestionReportsCount(rows.filter((r) => r.status === 'open').length))
+        .catch(() => {});
+    };
+    syncOpenReports();
+    const interval = setInterval(syncOpenReports, 30000);
+    window.addEventListener(QUESTION_REPORTS_EVENT, syncOpenReports);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener(QUESTION_REPORTS_EVENT, syncOpenReports);
+    };
+  }, [currentUser]);
   const [dailyQuote, setDailyQuote] = useState<MotivationalQuote>(() => getDailyMotivationalQuote());
   const [summaryData, setSummaryData] = useState<{
     title: string;
@@ -1680,6 +1705,8 @@ export function App() {
         onOpenMotivation={() => setIsMotivationModalOpen(true)}
         onOpenCommanderAccess={() => setIsCommanderScreenOpen(true)}
         pendingUsersCount={pendingUsersCount}
+        onOpenQuestionReportsInbox={isMasterUser(currentUser) ? () => setIsCommanderReportsInboxOpen(true) : undefined}
+        openQuestionReportsCount={openQuestionReportsCount}
         onOpenSchedule={() => guardTrial('Cronograma Inteligente de Estudos', () => setIsScheduleModalOpen(true))}
         onOpenPdfExport={() => guardTrial('Baixar Caderno em PDF p/ Imprimir', () => setIsPdfModalOpen(true))}
         onOpenLawBooklet={() => guardTrial('Caderno de Leis Secas (Vade Mecum)', () => setIsLawBookletOpen(true))}
@@ -4183,7 +4210,22 @@ export function App() {
       )}
 
       {/* BOLINHA FLUTUANTE ESTILO ASSISTIVETOUCH DO IPHONE — REPORTAR ERRO EM QUESTÃO */}
-      {currentUser && <AssistiveErrorReporterBall userName={currentUser} />}
+      {currentUser && (
+        <AssistiveErrorReporterBall
+          userName={currentUser}
+          openReportsCount={openQuestionReportsCount}
+          onOpenCommanderReportsInbox={isMasterUser(currentUser) ? () => setIsCommanderReportsInboxOpen(true) : undefined}
+        />
+      )}
+
+      {/* CAIXA EXCLUSIVA DE ERROS NAS QUESTÕES DO COMANDANTE GEAN (ACESSO RÁPIDO PELO TOPO OU BOLINHA) */}
+      {isCommanderReportsInboxOpen && currentUser && isMasterUser(currentUser) && (
+        <CommanderQuestionReportsBox
+          asModal
+          onClose={() => setIsCommanderReportsInboxOpen(false)}
+          onOpenCountChange={setOpenQuestionReportsCount}
+        />
+      )}
 
       {/* #7 MODAL: TERMÔMETRO DE NOTA DE CORTE PMPE / AOCP */}
       {isCutoffModalOpen && currentUser && (
