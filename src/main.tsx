@@ -4,10 +4,61 @@ import './index.css'
 import App from './App.tsx'
 import { initSecurityProtection } from './utils/securityProtection'
 
+declare const __APP_BUILD_ID__: string;
+
 initSecurityProtection();
 
 // Recuperação automática quando o navegador tem aba aberta antiga após novo deploy (chunk hash alterado)
 const RELOAD_GUARD_KEY = 'base35_chunk_reload_guard';
+
+function forceFreshBuildNavigation(nextBuildId?: string) {
+  const applyReload = () => {
+    try {
+      const nextUrl = new URL(window.location.href);
+      nextUrl.searchParams.set('_v', nextBuildId || String(Date.now()));
+      window.location.replace(nextUrl.toString());
+    } catch {
+      window.location.reload();
+    }
+  };
+
+  if (typeof caches !== 'undefined') {
+    caches
+      .keys()
+      .then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
+      .finally(applyReload);
+  } else {
+    applyReload();
+  }
+}
+
+// Verifica automaticamente se existe versão mais nova publicada (burla cache HTTP/PWA antigo)
+if (import.meta.env.PROD && typeof __APP_BUILD_ID__ === 'string') {
+  const checkLiveBuildVersion = async () => {
+    try {
+      const res = await fetch(`./version.json?_t=${Date.now()}`, { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = (await res.json()) as { buildId?: string };
+      if (!data?.buildId || data.buildId === __APP_BUILD_ID__) return;
+      const seenKey = 'base35_reloaded_for_build';
+      if (sessionStorage.getItem(seenKey) === data.buildId) return;
+      sessionStorage.setItem(seenKey, data.buildId);
+      forceFreshBuildNavigation(data.buildId);
+    } catch {
+      // ignora quando offline
+    }
+  };
+
+  setTimeout(() => {
+    void checkLiveBuildVersion();
+  }, 1200);
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      void checkLiveBuildVersion();
+    }
+  });
+}
 
 function triggerSafeAppReload() {
   try {
