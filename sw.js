@@ -1,4 +1,4 @@
-const CACHE_NAME = 'base35-pmpe-cache-v37-taf-next-step-paid';
+const CACHE_NAME = 'base35-pmpe-cache-v38-auto-refresh';
 const ASSETS_TO_CACHE = [
   './manifest.json',
   './logo-base35.jpg',
@@ -34,7 +34,8 @@ self.addEventListener('fetch', (event) => {
   if (
     event.request.url.includes('kvdb.io') ||
     event.request.url.includes('ipapi.co') ||
-    event.request.url.includes('supabase.co')
+    event.request.url.includes('supabase.co') ||
+    event.request.url.includes('version.json')
   ) {
     return;
   }
