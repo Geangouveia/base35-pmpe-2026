@@ -1,4 +1,4 @@
-const CACHE_NAME = 'base35-pmpe-cache-v26-ouro-portao-pomodoro-pix';
+const CACHE_NAME = 'base35-pmpe-cache-v27-cpf-trial';
 const ASSETS_TO_CACHE = [
   './manifest.json',
   './logo-base35.jpg'
