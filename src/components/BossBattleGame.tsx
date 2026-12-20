@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import type { QuizQuestion, BossEnemy } from '../types/game';
+import { setActiveQuestionContext, clearActiveQuestionContext } from '../utils/studyProFeatures';
 import { Swords, Shield, Zap, Heart, Sparkles, CheckCircle2, XCircle, ArrowLeft, Trophy, Award, Volume2, Crosshair, Flame } from 'lucide-react';
 import { sound } from '../utils/sound';
 import confetti from 'canvas-confetti';
@@ -45,6 +46,19 @@ export const BossBattleGame: React.FC<BossBattleGameProps> = ({
   const [showVictoryModal, setShowVictoryModal] = useState<boolean>(false);
 
   const currentQ = shuffledQuestions[currentQIndex % shuffledQuestions.length] || questions[0];
+
+  useEffect(() => {
+    if (!currentQ?.id) return;
+    setActiveQuestionContext({
+      questionId: currentQ.id,
+      categoryId: currentQ.categoryId || 'boss',
+      questionText: currentQ.question,
+      sourceMode: `Chefe AOCP (${boss.name})`
+    });
+    return () => {
+      clearActiveQuestionContext(currentQ.id);
+    };
+  }, [currentQ, boss.name]);
 
   const handleSelectOption = (index: number) => {
     if (isAnswered) return;

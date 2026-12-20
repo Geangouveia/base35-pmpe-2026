@@ -529,3 +529,150 @@ export async function markPixOrderPaid(orderId: string): Promise<boolean> {
     paid_at: new Date().toISOString()
   } as unknown as Record<string, unknown>);
 }
+
+// ==================== BOLINHA FLUTUANTE (CONTEXTO DA QUESTÃO ATIVA) + CORREÇÕES AO VIVO NA NUVEM ====================
+
+export interface ActiveQuestionContext {
+  questionId: string;
+  categoryId: string;
+  questionText: string;
+  sourceMode?: string;
+}
+
+export const ACTIVE_QUESTION_EVENT = 'base35:active-question-change';
+export const QUESTION_OVERRIDES_EVENT = 'base35:question-overrides-updated';
+
+let _currentActiveQuestion: ActiveQuestionContext | null = null;
+let _lastViewedQuestion: ActiveQuestionContext | null = null;
+
+export function setActiveQuestionContext(ctx: ActiveQuestionContext): void {
+  _currentActiveQuestion = ctx;
+  _lastViewedQuestion = ctx;
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(ACTIVE_QUESTION_EVENT, { detail: ctx }));
+  }
+}
+
+export function clearActiveQuestionContext(questionId?: string): void {
+  if (questionId && _currentActiveQuestion && _currentActiveQuestion.questionId !== questionId) {
+    return;
+  }
+  _currentActiveQuestion = null;
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(ACTIVE_QUESTION_EVENT, { detail: null }));
+  }
+}
+
+export function getActiveQuestionContext(): {
+  current: ActiveQuestionContext | null;
+  last: ActiveQuestionContext | null;
+} {
+  return {
+    current: _currentActiveQuestion,
+    last: _lastViewedQuestion
+  };
+}
+
+export interface QuestionOverrideRecord {
+  questionId: string;
+  question?: string;
+  options?: string[];
+  correctIndex?: number;
+  explanation?: string;
+  disabled?: boolean;
+  updatedBy: string;
+  updatedAt: string;
+  reason?: string;
+}
+
+const OVERRIDES_CLOUD_KEY = 'base35_question_overrides_v1';
+const OVERRIDES_LOCAL_KEY = 'base35_question_overrides_local_v1';
+
+export function getLocalQuestionOverrides(): Record<string, QuestionOverrideRecord> {
+  try {
+    const raw = localStorage.getItem(OVERRIDES_LOCAL_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') return parsed as Record<string, QuestionOverrideRecord>;
+    }
+  } catch {
+    // fallback
+  }
+  return {};
+}
+
+export async function fetchQuestionOverridesFromCloud(): Promise<Record<string, QuestionOverrideRecord>> {
+  const local = getLocalQuestionOverrides();
+  try {
+    const cloud = await cloudGetJson<Record<string, QuestionOverrideRecord>>(OVERRIDES_CLOUD_KEY);
+    if (cloud && typeof cloud === 'object') {
+      const merged = { ...local, ...cloud };
+      try {
+        localStorage.setItem(OVERRIDES_LOCAL_KEY, JSON.stringify(merged));
+      } catch {}
+      return merged;
+    }
+  } catch {
+    // fallback local
+  }
+  return local;
+}
+
+export async function saveQuestionOverrideToCloud(
+  override: QuestionOverrideRecord
+): Promise<Record<string, QuestionOverrideRecord>> {
+  const latest = await fetchQuestionOverridesFromCloud();
+  const next: Record<string, QuestionOverrideRecord> = {
+    ...latest,
+    [override.questionId]: override
+  };
+  try {
+    localStorage.setItem(OVERRIDES_LOCAL_KEY, JSON.stringify(next));
+  } catch {}
+  await cloudPutJson(OVERRIDES_CLOUD_KEY, next);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(QUESTION_OVERRIDES_EVENT, { detail: next }));
+  }
+  return next;
+}
+
+export async function removeQuestionOverrideFromCloud(
+  questionId: string
+): Promise<Record<string, QuestionOverrideRecord>> {
+  const latest = await fetchQuestionOverridesFromCloud();
+  const next = { ...latest };
+  delete next[questionId];
+  try {
+    localStorage.setItem(OVERRIDES_LOCAL_KEY, JSON.stringify(next));
+  } catch {}
+  await cloudPutJson(OVERRIDES_CLOUD_KEY, next);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(QUESTION_OVERRIDES_EVENT, { detail: next }));
+  }
+  return next;
+}
+
+export function applyQuestionOverrides<
+  T extends { id: string; question: string; options: string[]; correctIndex: number; explanation?: string }
+>(list: T[], overrides: Record<string, QuestionOverrideRecord>): T[] {
+  if (!overrides || Object.keys(overrides).length === 0) return list;
+  const result: T[] = [];
+  for (const item of list) {
+    const ov = overrides[item.id];
+    if (!ov) {
+      result.push(item);
+      continue;
+    }
+    if (ov.disabled) {
+      continue;
+    }
+    result.push({
+      ...item,
+      question: ov.question && ov.question.trim() ? ov.question : item.question,
+      options: Array.isArray(ov.options) && ov.options.length >= 2 ? ov.options : item.options,
+      correctIndex: typeof ov.correctIndex === 'number' ? ov.correctIndex : item.correctIndex,
+      explanation: ov.explanation !== undefined ? ov.explanation : item.explanation
+    });
+  }
+  return result;
+}

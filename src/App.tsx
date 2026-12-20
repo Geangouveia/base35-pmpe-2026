@@ -65,6 +65,14 @@ const GoldenNotebookModal = lazy(() => import('./components/GoldenNotebookModal'
 const PortaoProvaModal = lazy(() => import('./components/PortaoProvaModal').then((m) => ({ default: m.PortaoProvaModal })));
 const PixCheckoutModal = lazy(() => import('./components/PixCheckoutModal').then((m) => ({ default: m.PixCheckoutModal })));
 import { MilitaryPomodoroWidget } from './components/MilitaryPomodoroWidget';
+import { AssistiveErrorReporterBall } from './components/AssistiveErrorReporterBall';
+import {
+  applyQuestionOverrides,
+  fetchQuestionOverridesFromCloud,
+  getLocalQuestionOverrides,
+  QUESTION_OVERRIDES_EVENT,
+  type QuestionOverrideRecord
+} from './utils/studyProFeatures';
 
 const LazyLoadingFallback = () => (
   <div style={{
@@ -282,11 +290,37 @@ export function App() {
     }
   }, [currentUser, incomingChallengeCode]);
 
-  // Perguntas, Matches e Flashcards (incluindo Decks customizados do localStorage)
-  const [questions, setQuestions] = useState<QuizQuestion[]>(() => {
+  // Perguntas, Matches e Flashcards (incluindo Decks customizados do localStorage + Correções ao vivo do Comandante)
+  const [rawQuestions, setRawQuestions] = useState<QuizQuestion[]>(() => {
     const saved = localStorage.getItem('neuroquest_pmpe_custom_q');
     return saved ? [...INITIAL_QUESTIONS, ...JSON.parse(saved)] : INITIAL_QUESTIONS;
   });
+  const [questionOverrides, setQuestionOverrides] = useState<Record<string, QuestionOverrideRecord>>(() =>
+    getLocalQuestionOverrides()
+  );
+
+  useEffect(() => {
+    fetchQuestionOverridesFromCloud()
+      .then((ov) => setQuestionOverrides(ov))
+      .catch(() => {});
+
+    const onOverridesUpdated = (ev: Event) => {
+      const detail = (ev as CustomEvent<Record<string, QuestionOverrideRecord>>).detail;
+      if (detail && typeof detail === 'object') {
+        setQuestionOverrides(detail);
+      } else {
+        setQuestionOverrides(getLocalQuestionOverrides());
+      }
+    };
+    window.addEventListener(QUESTION_OVERRIDES_EVENT, onOverridesUpdated);
+    return () => window.removeEventListener(QUESTION_OVERRIDES_EVENT, onOverridesUpdated);
+  }, []);
+
+  const questions = useMemo(
+    () => applyQuestionOverrides(rawQuestions, questionOverrides),
+    [rawQuestions, questionOverrides]
+  );
+  const setQuestions = setRawQuestions;
 
   const [matchPairs, setMatchPairs] = useState<MatchPair[]>(() => {
     const saved = localStorage.getItem('neuroquest_pmpe_custom_m');
@@ -4147,6 +4181,9 @@ export function App() {
           }}
         />
       )}
+
+      {/* BOLINHA FLUTUANTE ESTILO ASSISTIVETOUCH DO IPHONE — REPORTAR ERRO EM QUESTÃO */}
+      {currentUser && <AssistiveErrorReporterBall userName={currentUser} />}
 
       {/* #7 MODAL: TERMÔMETRO DE NOTA DE CORTE PMPE / AOCP */}
       {isCutoffModalOpen && currentUser && (

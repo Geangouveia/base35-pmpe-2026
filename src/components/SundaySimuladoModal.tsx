@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { setActiveQuestionContext, clearActiveQuestionContext } from '../utils/studyProFeatures';
 import {
   FileText,
   Clock,
@@ -278,6 +279,19 @@ export const SundaySimuladoModal: React.FC<SundaySimuladoModalProps> = ({
   }, [currentIdx]);
 
   const currentQ = examQuestions[currentIdx];
+
+  useEffect(() => {
+    if (!currentQ?.id) return;
+    setActiveQuestionContext({
+      questionId: currentQ.id,
+      categoryId: currentQ.categoryId || 'simulado_domingo',
+      questionText: currentQ.question,
+      sourceMode: `Simulado de Domingo ${activeEditionKey || ''} (Q${currentIdx + 1})`.trim()
+    });
+    return () => {
+      clearActiveQuestionContext(currentQ.id);
+    };
+  }, [currentQ, currentIdx, activeEditionKey]);
 
   // Identifica a disciplina atual
   const currentDiscipline = useMemo(() => {

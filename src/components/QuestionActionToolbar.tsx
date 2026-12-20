@@ -5,7 +5,9 @@ import {
   toggleQuestionBookmark,
   saveBookmarkNote,
   submitQuestionReport,
-  recordQuestionTiming
+  recordQuestionTiming,
+  setActiveQuestionContext,
+  clearActiveQuestionContext
 } from '../utils/studyProFeatures';
 import { sound } from '../utils/sound';
 
@@ -52,7 +54,16 @@ export const QuestionActionToolbar: React.FC<QuestionActionToolbarProps> = ({
     setElapsedSec(0);
     startMsRef.current = Date.now();
     recordedForRef.current = '';
-  }, [questionId, safeUser]);
+    setActiveQuestionContext({
+      questionId,
+      categoryId,
+      questionText,
+      sourceMode: 'Treino de Questões'
+    });
+    return () => {
+      clearActiveQuestionContext(questionId);
+    };
+  }, [questionId, safeUser, categoryId, questionText]);
 
   useEffect(() => {
     if (isAnswered) {

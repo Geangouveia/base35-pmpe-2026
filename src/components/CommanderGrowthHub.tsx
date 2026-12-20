@@ -21,8 +21,13 @@ import {
   DollarSign,
   ExternalLink,
   Flag,
-  QrCode
+  QrCode,
+  Edit3,
+  Save,
+  RotateCcw,
+  Search
 } from 'lucide-react';
+import { ALL_QUESTIONS } from '../data/questions';
 import {
   computeTrialStatus,
   isMasterUser,
@@ -75,12 +80,17 @@ import {
 import {
   fetchAllQuestionReportsForCommander,
   updateQuestionReportStatus,
+  fetchQuestionOverridesFromCloud,
+  getLocalQuestionOverrides,
+  saveQuestionOverrideToCloud,
+  removeQuestionOverrideFromCloud,
   fetchPixConfigFromCloud,
   getLocalPixConfig,
   savePixConfigToCloud,
   fetchAllPixOrdersForCommander,
   markPixOrderPaid,
   type QuestionErrorReport,
+  type QuestionOverrideRecord,
   type PixCheckoutConfig,
   type PixOrderRecord
 } from '../utils/studyProFeatures';
@@ -162,8 +172,43 @@ export const CommanderGrowthHub: React.FC<CommanderGrowthHubProps> = ({
   const [payNotes, setPayNotes] = useState('');
   const [savingPay, setSavingPay] = useState(false);
 
-  // #2 Fila de Erros Reportados nas Questões
+  // #2 Fila de Erros Reportados nas Questões + Correção ao Vivo na Nuvem
   const [questionReports, setQuestionReports] = useState<QuestionErrorReport[]>([]);
+  const [questionOverrides, setQuestionOverrides] = useState<Record<string, QuestionOverrideRecord>>(() => getLocalQuestionOverrides());
+  const [overrideSearch, setOverrideSearch] = useState('');
+  const [editingQuestionId, setEditingQuestionId] = useState<string | null>(null);
+  const [editingReportId, setEditingReportId] = useState<string | null>(null);
+  const [editQText, setEditQText] = useState('');
+  const [editQOptions, setEditQOptions] = useState<string[]>([]);
+  const [editQCorrectIndex, setEditQCorrectIndex] = useState(0);
+  const [editQExplanation, setEditQExplanation] = useState('');
+  const [editQDisabled, setEditQDisabled] = useState(false);
+  const [savingOverride, setSavingOverride] = useState(false);
+
+  const openQuestionCorrectionEditor = (questionId: string, linkedReportId?: string | null) => {
+    const baseQ = ALL_QUESTIONS.find((q) => q.id === questionId);
+    if (!baseQ) {
+      onNotify?.(`Questão "${questionId}" não encontrada pelo ID exato. Use a busca rápida abaixo pelo enunciado!`);
+      return;
+    }
+    const existingOv = questionOverrides[questionId];
+    setEditingQuestionId(questionId);
+    setEditingReportId(linkedReportId || null);
+    setEditQText(existingOv?.question || baseQ.question);
+    setEditQOptions(existingOv?.options && existingOv.options.length >= 2 ? [...existingOv.options] : [...baseQ.options]);
+    setEditQCorrectIndex(typeof existingOv?.correctIndex === 'number' ? existingOv.correctIndex : baseQ.correctIndex);
+    setEditQExplanation(existingOv?.explanation !== undefined ? existingOv.explanation : (baseQ.explanation || ''));
+    setEditQDisabled(Boolean(existingOv?.disabled));
+    sound.playClick();
+  };
+
+  const quickSearchMatches = useMemo(() => {
+    const term = overrideSearch.trim().toLowerCase();
+    if (term.length < 3) return [];
+    return ALL_QUESTIONS.filter(
+      (q) => q.id.toLowerCase().includes(term) || q.question.toLowerCase().includes(term)
+    ).slice(0, 6);
+  }, [overrideSearch]);
 
   // #6 Configuração de Pix Automático & Pedidos Pix
   const [pixCfg, setPixCfg] = useState<PixCheckoutConfig>(() => getLocalPixConfig());
@@ -195,6 +240,10 @@ export const CommanderGrowthHub: React.FC<CommanderGrowthHubProps> = ({
 
     fetchAllQuestionReportsForCommander()
       .then((rows) => setQuestionReports(rows))
+      .catch(() => {});
+
+    fetchQuestionOverridesFromCloud()
+      .then((ov) => setQuestionOverrides(ov))
       .catch(() => {});
 
     fetchPixConfigFromCloud()
@@ -1579,76 +1628,284 @@ export const CommanderGrowthHub: React.FC<CommanderGrowthHubProps> = ({
         );
       })()}
 
-      {/* ==================== SEÇÃO 9 (#2): FILA DE ERROS REPORTADOS NAS QUESTÕES ==================== */}
+      {/* ==================== SEÇÃO 9 (#2): FILA DE ERROS REPORTADOS + CORREÇÃO AO VIVO ==================== */}
       {section === 'reports' && (
-        <div style={{ padding: '1rem', borderRadius: '14px', background: 'rgba(249, 115, 22, 0.08)', border: '1px solid rgba(249, 115, 22, 0.4)', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+        <div style={{ padding: '1rem', borderRadius: '14px', background: 'rgba(249, 115, 22, 0.08)', border: '1px solid rgba(249, 115, 22, 0.4)', display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
             <div>
               <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: 900, color: '#fdba74' }}>
-                🚩 Fila de Erros / Leis Desatualizadas Reportadas pelos Alunos
+                🚩 Fila de Erros & Correção de Questões ao Vivo (Nuvem)
               </h3>
               <div style={{ fontSize: '0.76rem', color: '#cbd5e1' }}>
-                Qualquer aluno que clicar em "Reportar Erro" durante um treino aparece aqui na hora (Supabase).
+                Avisos enviados pela Bolinha Flutuante ou botão Reportar aparecem aqui na hora. Corrija gabarito, texto ou explicação e aplique automaticamente para todos os alunos!
               </div>
             </div>
-            <button
-              onClick={() => {
-                sound.playClick();
-                fetchAllQuestionReportsForCommander().then(setQuestionReports).catch(() => {});
-              }}
-              style={{ padding: '0.42rem 0.75rem', borderRadius: '8px', background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.16)', color: '#ffffff', fontSize: '0.74rem', fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
-            >
-              <RefreshCw size={13} /> Atualizar
-            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+              <span style={{ fontSize: '0.72rem', fontWeight: 900, color: '#86efac', background: 'rgba(34,197,94,0.16)', border: '1px solid rgba(34,197,94,0.4)', padding: '0.28rem 0.6rem', borderRadius: '8px' }}>
+                {Object.keys(questionOverrides).length} correção(ões) ativa(s)
+              </span>
+              <button
+                onClick={() => {
+                  sound.playClick();
+                  fetchAllQuestionReportsForCommander().then(setQuestionReports).catch(() => {});
+                  fetchQuestionOverridesFromCloud().then(setQuestionOverrides).catch(() => {});
+                }}
+                style={{ padding: '0.42rem 0.75rem', borderRadius: '8px', background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.16)', color: '#ffffff', fontSize: '0.74rem', fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
+              >
+                <RefreshCw size={13} /> Atualizar
+              </button>
+            </div>
           </div>
+
+          {/* Busca rápida para corrigir qualquer questão do banco manualmente */}
+          <div style={{ padding: '0.75rem', borderRadius: '11px', background: 'rgba(9,11,16,0.85)', border: '1px solid rgba(201,162,107,0.3)' }}>
+            <div style={{ fontSize: '0.72rem', fontWeight: 900, color: '#e2c396', marginBottom: '0.35rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              <Search size={13} /> Buscar e corrigir qualquer questão pelo ID ou trecho do enunciado:
+            </div>
+            <input
+              type="text"
+              value={overrideSearch}
+              onChange={(e) => setOverrideSearch(e.target.value)}
+              placeholder="Digite pelo menos 3 letras (ex: ID da questão ou trecho do texto)..."
+              style={{ width: '100%', padding: '0.52rem 0.75rem', borderRadius: '8px', background: '#050608', border: '1px solid rgba(255,255,255,0.15)', color: '#ffffff', fontSize: '0.8rem', boxSizing: 'border-box' }}
+            />
+            {quickSearchMatches.length > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem', marginTop: '0.45rem' }}>
+                {quickSearchMatches.map((mq) => (
+                  <div key={mq.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', padding: '0.45rem 0.65rem', borderRadius: '8px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)' }}>
+                    <div style={{ fontSize: '0.74rem', color: '#e4e4e7', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      <code style={{ color: '#fde68a', marginRight: '0.4rem' }}>{mq.id}</code>
+                      {mq.question.slice(0, 110)}...
+                    </div>
+                    <button
+                      onClick={() => openQuestionCorrectionEditor(mq.id, null)}
+                      style={{ padding: '0.3rem 0.65rem', borderRadius: '7px', background: 'rgba(56,189,248,0.2)', border: '1px solid rgba(56,189,248,0.5)', color: '#7dd3fc', fontSize: '0.7rem', fontWeight: 900, cursor: 'pointer', whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: '0.28rem' }}
+                    >
+                      <Edit3 size={12} /> Corrigir
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* EDITOR AO VIVO DE CORREÇÃO DA QUESTÃO SELECIONADA */}
+          {editingQuestionId && (
+            <div style={{ padding: '1rem', borderRadius: '13px', background: 'rgba(15, 23, 42, 0.96)', border: '1.5px solid rgba(56, 189, 248, 0.65)', display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.4rem' }}>
+                <div style={{ fontSize: '0.86rem', fontWeight: 900, color: '#7dd3fc', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                  <Edit3 size={16} /> Editando Questão <code style={{ color: '#fde68a' }}>{editingQuestionId}</code>
+                </div>
+                <button
+                  onClick={() => {
+                    setEditingQuestionId(null);
+                    setEditingReportId(null);
+                  }}
+                  style={{ padding: '0.3rem 0.65rem', borderRadius: '7px', background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.16)', color: '#cbd5e1', fontSize: '0.72rem', fontWeight: 800, cursor: 'pointer' }}
+                >
+                  Fechar Editor
+                </button>
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: '#cbd5e1', marginBottom: '0.25rem' }}>
+                  Enunciado da Questão:
+                </label>
+                <textarea
+                  rows={3}
+                  value={editQText}
+                  onChange={(e) => setEditQText(e.target.value)}
+                  style={{ width: '100%', padding: '0.55rem 0.7rem', borderRadius: '8px', background: '#07090e', border: '1px solid rgba(255,255,255,0.18)', color: '#ffffff', fontSize: '0.8rem', boxSizing: 'border-box' }}
+                />
+              </div>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                <label style={{ fontSize: '0.72rem', fontWeight: 800, color: '#cbd5e1' }}>
+                  Alternativas (marque a bolinha verde da resposta CORRETA):
+                </label>
+                {editQOptions.map((opt, idx) => {
+                  const letter = String.fromCharCode(65 + idx);
+                  const isCorrect = editQCorrectIndex === idx;
+                  return (
+                    <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          sound.playClick();
+                          setEditQCorrectIndex(idx);
+                        }}
+                        style={{
+                          padding: '0.42rem 0.6rem',
+                          borderRadius: '8px',
+                          background: isCorrect ? 'rgba(34,197,94,0.28)' : 'rgba(255,255,255,0.06)',
+                          border: isCorrect ? '1.5px solid #22c55e' : '1px solid rgba(255,255,255,0.14)',
+                          color: isCorrect ? '#86efac' : '#94a3b8',
+                          fontWeight: 900,
+                          fontSize: '0.75rem',
+                          cursor: 'pointer',
+                          minWidth: '58px'
+                        }}
+                      >
+                        {isCorrect ? `✓ ${letter}` : letter}
+                      </button>
+                      <input
+                        type="text"
+                        value={opt}
+                        onChange={(e) => {
+                          const next = [...editQOptions];
+                          next[idx] = e.target.value;
+                          setEditQOptions(next);
+                        }}
+                        style={{ flex: 1, padding: '0.48rem 0.65rem', borderRadius: '8px', background: '#07090e', border: isCorrect ? '1px solid rgba(34,197,94,0.55)' : '1px solid rgba(255,255,255,0.15)', color: '#ffffff', fontSize: '0.78rem' }}
+                      />
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: '0.72rem', fontWeight: 800, color: '#cbd5e1', marginBottom: '0.25rem' }}>
+                  Comentário / Explicação da Banca:
+                </label>
+                <textarea
+                  rows={2}
+                  value={editQExplanation}
+                  onChange={(e) => setEditQExplanation(e.target.value)}
+                  style={{ width: '100%', padding: '0.55rem 0.7rem', borderRadius: '8px', background: '#07090e', border: '1px solid rgba(255,255,255,0.18)', color: '#ffffff', fontSize: '0.78rem', boxSizing: 'border-box' }}
+                />
+              </div>
+
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.76rem', fontWeight: 800, color: editQDisabled ? '#fca5a5' : '#cbd5e1', cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  checked={editQDisabled}
+                  onChange={(e) => setEditQDisabled(e.target.checked)}
+                  style={{ accentColor: '#ef4444' }}
+                />
+                Anular / ocultar esta questão da plataforma para todos os alunos
+              </label>
+
+              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                <button
+                  disabled={savingOverride}
+                  onClick={async () => {
+                    setSavingOverride(true);
+                    sound.playClick();
+                    try {
+                      const nextOverrides = await saveQuestionOverrideToCloud({
+                        questionId: editingQuestionId,
+                        question: editQText.trim(),
+                        options: editQOptions.map((o) => o.trim()),
+                        correctIndex: editQCorrectIndex,
+                        explanation: editQExplanation.trim(),
+                        disabled: editQDisabled,
+                        updatedBy: 'Comandante Gean',
+                        updatedAt: new Date().toISOString()
+                      });
+                      setQuestionOverrides(nextOverrides);
+                      if (editingReportId) {
+                        await updateQuestionReportStatus(editingReportId, 'resolved');
+                        setQuestionReports((prev) =>
+                          prev.map((x) => (x.id === editingReportId ? { ...x, status: 'resolved' } : x))
+                        );
+                      }
+                      sound.playLevelUp();
+                      onNotify?.(`✅ Questão ${editingQuestionId} corrigida na nuvem! Todos os alunos já recebem a versão corrigida.`);
+                      setEditingQuestionId(null);
+                      setEditingReportId(null);
+                    } finally {
+                      setSavingOverride(false);
+                    }
+                  }}
+                  style={{ padding: '0.6rem 1.05rem', borderRadius: '9px', background: 'linear-gradient(135deg, #22c55e, #15803d)', border: 'none', color: '#ffffff', fontSize: '0.8rem', fontWeight: 900, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
+                >
+                  <Save size={15} /> {savingOverride ? 'Salvando na nuvem...' : 'Salvar Correção na Nuvem (Aplica p/ Todos)'}
+                </button>
+                {questionOverrides[editingQuestionId] && (
+                  <button
+                    onClick={async () => {
+                      sound.playClick();
+                      const nextOverrides = await removeQuestionOverrideFromCloud(editingQuestionId);
+                      setQuestionOverrides(nextOverrides);
+                      onNotify?.(`Questão ${editingQuestionId} restaurada para o texto original.`);
+                      setEditingQuestionId(null);
+                      setEditingReportId(null);
+                    }}
+                    style={{ padding: '0.6rem 0.9rem', borderRadius: '9px', background: 'rgba(239,68,68,0.16)', border: '1px solid rgba(239,68,68,0.45)', color: '#fca5a5', fontSize: '0.78rem', fontWeight: 800, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '0.3rem' }}
+                  >
+                    <RotateCcw size={14} /> Restaurar Original
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
 
           {questionReports.length === 0 ? (
             <div style={{ fontSize: '0.8rem', color: '#86efac' }}>✅ Nenhum erro reportado até o momento! Banco de 2.926 questões impecável.</div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
-              {questionReports.map((rep) => (
-                <div key={rep.id} style={{ padding: '0.8rem 0.95rem', borderRadius: '11px', background: 'rgba(10,12,17,0.92)', border: rep.status === 'open' ? '1px solid rgba(249,115,22,0.5)' : '1px solid rgba(255,255,255,0.08)', opacity: rep.status === 'open' ? 1 : 0.65 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.5rem' }}>
-                    <div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
-                        <code style={{ color: '#fde68a', fontSize: '0.78rem', fontWeight: 900 }}>{rep.question_id}</code>
-                        <span style={{ fontSize: '0.72rem', fontWeight: 900, color: '#fdba74', padding: '0.12rem 0.45rem', borderRadius: '5px', background: 'rgba(249,115,22,0.2)' }}>
-                          {rep.reason}
-                        </span>
-                        <span style={{ fontSize: '0.68rem', fontWeight: 900, color: rep.status === 'resolved' ? '#4ade80' : rep.status === 'dismissed' ? '#94a3b8' : '#fca5a5' }}>
-                          [{rep.status === 'open' ? 'ABERTO' : rep.status === 'resolved' ? 'RESOLVIDO' : 'DESCARTADO'}]
-                        </span>
+              {questionReports.map((rep) => {
+                const canDirectEdit = ALL_QUESTIONS.some((q) => q.id === rep.question_id);
+                const hasOverride = Boolean(questionOverrides[rep.question_id]);
+                return (
+                  <div key={rep.id} style={{ padding: '0.8rem 0.95rem', borderRadius: '11px', background: 'rgba(10,12,17,0.92)', border: rep.status === 'open' ? '1px solid rgba(249,115,22,0.5)' : '1px solid rgba(255,255,255,0.08)', opacity: rep.status === 'open' ? 1 : 0.72 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.5rem' }}>
+                      <div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                          <code style={{ color: '#fde68a', fontSize: '0.78rem', fontWeight: 900 }}>{rep.question_id}</code>
+                          <span style={{ fontSize: '0.72rem', fontWeight: 900, color: '#fdba74', padding: '0.12rem 0.45rem', borderRadius: '5px', background: 'rgba(249,115,22,0.2)' }}>
+                            {rep.reason}
+                          </span>
+                          <span style={{ fontSize: '0.68rem', fontWeight: 900, color: rep.status === 'resolved' ? '#4ade80' : rep.status === 'dismissed' ? '#94a3b8' : '#fca5a5' }}>
+                            [{rep.status === 'open' ? 'ABERTO' : rep.status === 'resolved' ? 'RESOLVIDO' : 'DESCARTADO'}]
+                          </span>
+                          {hasOverride && (
+                            <span style={{ fontSize: '0.66rem', fontWeight: 900, color: '#7dd3fc', background: 'rgba(56,189,248,0.18)', padding: '0.1rem 0.4rem', borderRadius: '5px' }}>
+                              ✏️ CORRIGIDA NA NUVEM
+                            </span>
+                          )}
+                        </div>
+                        <div style={{ fontSize: '0.78rem', color: '#e4e4e7', marginTop: '0.28rem' }}>"{rep.question_snippet}..."</div>
+                        {rep.details && <div style={{ fontSize: '0.74rem', color: '#93c5fd', marginTop: '0.2rem' }}>Obs do aluno ({rep.reporter_name}): {rep.details}</div>}
                       </div>
-                      <div style={{ fontSize: '0.78rem', color: '#e4e4e7', marginTop: '0.28rem' }}>"{rep.question_snippet}..."</div>
-                      {rep.details && <div style={{ fontSize: '0.74rem', color: '#93c5fd', marginTop: '0.2rem' }}>Obs do aluno ({rep.reporter_name}): {rep.details}</div>}
+                      <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                        {canDirectEdit && (
+                          <button
+                            onClick={() => openQuestionCorrectionEditor(rep.question_id, rep.id)}
+                            style={{ padding: '0.38rem 0.72rem', borderRadius: '8px', background: 'rgba(56,189,248,0.2)', border: '1px solid #38bdf8', color: '#7dd3fc', fontSize: '0.72rem', fontWeight: 900, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '0.28rem' }}
+                          >
+                            <Edit3 size={12} /> Corrigir Questão
+                          </button>
+                        )}
+                        {rep.status === 'open' && (
+                          <>
+                            <button
+                              onClick={async () => {
+                                sound.playSuccess();
+                                await updateQuestionReportStatus(rep.id, 'resolved');
+                                setQuestionReports((prev) => prev.map((x) => (x.id === rep.id ? { ...x, status: 'resolved' } : x)));
+                              }}
+                              style={{ padding: '0.38rem 0.7rem', borderRadius: '8px', background: 'rgba(34,197,94,0.2)', border: '1px solid #22c55e', color: '#86efac', fontSize: '0.72rem', fontWeight: 900, cursor: 'pointer' }}
+                            >
+                              ✓ Resolvido
+                            </button>
+                            <button
+                              onClick={async () => {
+                                sound.playClick();
+                                await updateQuestionReportStatus(rep.id, 'dismissed');
+                                setQuestionReports((prev) => prev.map((x) => (x.id === rep.id ? { ...x, status: 'dismissed' } : x)));
+                              }}
+                              style={{ padding: '0.38rem 0.65rem', borderRadius: '8px', background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.14)', color: '#cbd5e1', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}
+                            >
+                              Descartar
+                            </button>
+                          </>
+                        )}
+                      </div>
                     </div>
-                    {rep.status === 'open' && (
-                      <div style={{ display: 'flex', gap: '0.4rem' }}>
-                        <button
-                          onClick={async () => {
-                            sound.playSuccess();
-                            await updateQuestionReportStatus(rep.id, 'resolved');
-                            setQuestionReports((prev) => prev.map((x) => (x.id === rep.id ? { ...x, status: 'resolved' } : x)));
-                          }}
-                          style={{ padding: '0.38rem 0.7rem', borderRadius: '8px', background: 'rgba(34,197,94,0.2)', border: '1px solid #22c55e', color: '#86efac', fontSize: '0.72rem', fontWeight: 900, cursor: 'pointer' }}
-                        >
-                          ✓ Resolvido
-                        </button>
-                        <button
-                          onClick={async () => {
-                            sound.playClick();
-                            await updateQuestionReportStatus(rep.id, 'dismissed');
-                            setQuestionReports((prev) => prev.map((x) => (x.id === rep.id ? { ...x, status: 'dismissed' } : x)));
-                          }}
-                          style={{ padding: '0.38rem 0.65rem', borderRadius: '8px', background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.14)', color: '#cbd5e1', fontSize: '0.72rem', fontWeight: 700, cursor: 'pointer' }}
-                        >
-                          Descartar
-                        </button>
-                      </div>
-                    )}
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
