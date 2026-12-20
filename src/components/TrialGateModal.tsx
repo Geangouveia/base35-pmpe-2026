@@ -256,7 +256,7 @@ export const TrialGateModal: React.FC<TrialGateModalProps> = ({
           <p style={{ margin: '0.55rem auto 0', fontSize: '0.84rem', color: '#cbd5e1', maxWidth: '520px', lineHeight: 1.5 }}>
             {expired
               ? 'Você experimentou uma amostra do treinamento tático da BASE 35. Garanta agora sua matrícula oficial com o Comandante Gean pelo WhatsApp para liberar 100% da plataforma sem limites!'
-              : 'No Teste Grátis de 2 Dias você tem acesso à degustação (40 questões de amostra, Voz do Sargento, Flashcards, Guia RLM e Simulador TAF). Para destravar TODA a plataforma rumo à farda da PMPE, fale com o Comandante Gean!'}
+              : 'No Teste Grátis de 2 Dias você tem acesso à degustação (40 questões de amostra, Flashcards, Guia RLM e Simulador TAF). Para destravar TODA a plataforma rumo à farda da PMPE, fale com o Comandante Gean!'}
           </p>
 
           {/* Resumo do que o aluno já fez na degustação */}

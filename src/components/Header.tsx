@@ -1232,7 +1232,7 @@ export const Header: React.FC<HeaderProps> = ({
                           setIsMenuOpen(false);
                           if (!hasBase35Update) {
                             sound.playError();
-                            onRequestUpgrade?.('Estúdio de Voz Real + Voz Masculina de Quartel (45 Falas)');
+                            onRequestUpgrade?.('Estúdio de Áudio BASE 35');
                             return;
                           }
                           sound.playClick();

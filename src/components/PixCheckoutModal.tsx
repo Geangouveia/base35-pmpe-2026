@@ -27,11 +27,11 @@ interface PixCheckoutModalProps {
 const PLAN_DETAILS: Record<'matricula_completa' | 'atualizacao_base35' | 'cronograma_vip', { label: string; desc: string }> = {
   matricula_completa: {
     label: 'Matrícula Completa BASE 35 (Acesso Total)',
-    desc: 'Libera todas as 2.926 questões, Voz do Sargento (74 falas), Simulados todo domingo, Redação por Foto, Aulas/PDFs e Cronograma.'
+    desc: 'Libera todas as 2.926 questões comentadas, Simulados todo domingo, Redação por Foto, Aulas/PDFs e Cronograma.'
   },
   atualizacao_base35: {
     label: 'Atualização BASE 35 (Para Alunos Matriculados)',
-    desc: 'Libera os +400 lotes inéditos, Voz Masculina de Quartel (74 falas), Corretor de Redação por Foto e Simulado de Domingo.'
+    desc: 'Libera os +400 lotes inéditos, Corretor de Redação por Foto, Caderno de Ouro e Simulado de Domingo.'
   },
   cronograma_vip: {
     label: 'Cronograma Inteligente VIP',
@@ -311,10 +311,18 @@ export const PixCheckoutModal: React.FC<PixCheckoutModalProps> = ({
             </div>
 
             {qrUrl && (
-              <div style={{ padding: '0.75rem', borderRadius: '16px', background: '#ffffff', boxShadow: '0 10px 30px rgba(0,0,0,0.5)' }}>
-                <img src={qrUrl} alt="QR Code Pix BASE 35" style={{ width: '210px', height: '210px', display: 'block' }} />
+              <div style={{ padding: '0.65rem', borderRadius: '18px', background: qrUrl.endsWith('.jpg') ? '#0c0b10' : '#ffffff', border: '1.5px solid rgba(16, 185, 129, 0.45)', boxShadow: '0 10px 30px rgba(0,0,0,0.5)' }}>
+                <img
+                  src={qrUrl}
+                  alt="QR Code Pix BASE 35"
+                  style={{ width: '220px', height: '220px', display: 'block', objectFit: 'contain', borderRadius: '10px' }}
+                />
               </div>
             )}
+
+            <div style={{ fontSize: '0.74rem', color: '#cbd5e1', fontWeight: 700 }}>
+              Favorecido: <strong style={{ color: '#e2c396' }}>{pixCfg.merchantName || 'Gean Gouveia da Silva Jun'}</strong>
+            </div>
 
             <div style={{ width: '100%', textAlign: 'left' }}>
               <div style={{ fontSize: '0.7rem', fontWeight: 900, color: '#6ee7b7', marginBottom: '0.3rem', textTransform: 'uppercase' }}>

@@ -265,22 +265,38 @@ export interface PixCheckoutConfig {
   edgeFunctionUrl: string;
 }
 
+export const OFFICIAL_PIX_KEY = '12969695413';
+export const OFFICIAL_PIX_STATIC_BR_CODE_30 =
+  '00020126330014BR.GOV.BCB.PIX011112969695413520400005303986540530.005802BR5925Gean Gouveia da Silva Jun6009SAO PAULO62140510IFp2FnUm9h6304A461';
+export const OFFICIAL_PIX_QR_IMAGE = './pix-qr-base35.jpg';
+
 export const DEFAULT_PIX_CONFIG: PixCheckoutConfig = {
   enabled: true,
-  pixKey: '',
-  merchantName: 'BASE 35 PMPE',
-  merchantCity: 'RECIFE',
+  pixKey: OFFICIAL_PIX_KEY,
+  merchantName: 'Gean Gouveia da Silva Jun',
+  merchantCity: 'SAO PAULO',
   matriculaAmountReais: 49.9,
-  updateAmountReais: 19.9,
+  updateAmountReais: 30,
   cronogramaAmountReais: 9.9,
   gatewayProvider: 'direct_pix',
   edgeFunctionUrl: 'https://vkiditpumfxnnbwakrzv.supabase.co/functions/v1/pix-checkout'
 };
 
+function mergePixConfigWithOfficialFallback(raw?: Partial<PixCheckoutConfig> | null): PixCheckoutConfig {
+  if (!raw || typeof raw !== 'object') return DEFAULT_PIX_CONFIG;
+  const merged = { ...DEFAULT_PIX_CONFIG, ...raw };
+  if (!merged.pixKey || !merged.pixKey.trim()) {
+    merged.pixKey = DEFAULT_PIX_CONFIG.pixKey;
+    merged.merchantName = DEFAULT_PIX_CONFIG.merchantName;
+    merged.merchantCity = DEFAULT_PIX_CONFIG.merchantCity;
+  }
+  return merged;
+}
+
 export function getLocalPixConfig(): PixCheckoutConfig {
   try {
     const raw = localStorage.getItem(PIX_CONFIG_LOCAL_KEY);
-    if (raw) return { ...DEFAULT_PIX_CONFIG, ...JSON.parse(raw) };
+    if (raw) return mergePixConfigWithOfficialFallback(JSON.parse(raw));
   } catch {
     // fallback
   }
@@ -290,7 +306,7 @@ export function getLocalPixConfig(): PixCheckoutConfig {
 export async function fetchPixConfigFromCloud(): Promise<PixCheckoutConfig> {
   const cloud = await cloudGetJson<PixCheckoutConfig>(PIX_CONFIG_CLOUD_KEY);
   if (cloud && typeof cloud === 'object') {
-    const merged = { ...DEFAULT_PIX_CONFIG, ...cloud };
+    const merged = mergePixConfigWithOfficialFallback(cloud);
     try {
       localStorage.setItem(PIX_CONFIG_LOCAL_KEY, JSON.stringify(merged));
     } catch {}
@@ -352,7 +368,7 @@ export function generateOfficialPixBrCode(params: {
 }): string {
   const cleanKey = params.pixKey.trim();
   if (!cleanKey) return '';
-  const gui = emvField('00', 'br.gov.bcb.pix');
+  const gui = emvField('00', 'BR.GOV.BCB.PIX');
   const keyField = emvField('01', cleanKey);
   const merchantAccount = emvField('26', `${gui}${keyField}`);
 
@@ -449,14 +465,20 @@ export async function createPixCheckoutOrder(input: {
     }
   }
 
-  // Fallback / Modo Direto: gera BR Code EMV oficial com a Chave Pix do Comandante!
-  const pixPayload = generateOfficialPixBrCode({
-    pixKey: input.config.pixKey,
-    merchantName: input.config.merchantName,
-    merchantCity: input.config.merchantCity,
-    amountReais,
-    txid: orderId
-  });
+  // Fallback / Modo Direto: usa o QR Code & Código Pix oficial do Nubank (R$ 30,00) ou gera BR Code EMV dinâmico na mesma chave!
+  const isOfficialKey30 =
+    Math.abs(amountReais - 30) < 0.01 &&
+    (input.config.pixKey || OFFICIAL_PIX_KEY).replace(/\D/g, '') === OFFICIAL_PIX_KEY;
+
+  const pixPayload = isOfficialKey30
+    ? OFFICIAL_PIX_STATIC_BR_CODE_30
+    : generateOfficialPixBrCode({
+        pixKey: input.config.pixKey || OFFICIAL_PIX_KEY,
+        merchantName: input.config.merchantName || DEFAULT_PIX_CONFIG.merchantName,
+        merchantCity: input.config.merchantCity || DEFAULT_PIX_CONFIG.merchantCity,
+        amountReais,
+        txid: orderId
+      });
 
   const order: PixOrderRecord = {
     id: orderId,
@@ -473,9 +495,11 @@ export async function createPixCheckoutOrder(input: {
   await supabaseTableUpsert('base35_pix_orders', order as unknown as Record<string, unknown>);
   return {
     order,
-    qrImageUrl: pixPayload
-      ? `https://api.qrserver.com/v1/create-qr-code/?size=280x280&data=${encodeURIComponent(pixPayload)}`
-      : '',
+    qrImageUrl: isOfficialKey30
+      ? OFFICIAL_PIX_QR_IMAGE
+      : pixPayload
+        ? `https://api.qrserver.com/v1/create-qr-code/?size=280x280&data=${encodeURIComponent(pixPayload)}`
+        : '',
     isAutomatedGateway: false
   };
 }
