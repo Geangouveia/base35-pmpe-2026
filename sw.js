@@ -1,4 +1,4 @@
-const CACHE_NAME = 'base35-pmpe-cache-v34-oficial-release';
+const CACHE_NAME = 'base35-pmpe-cache-v35-pix-crashfix';
 const ASSETS_TO_CACHE = [
   './manifest.json',
   './logo-base35.jpg',
@@ -31,7 +31,11 @@ self.addEventListener('activate', (event) => {
 
 // Estratégia NETWORK-FIRST para garantir que o usuário SEMPRE veja o layout atualizado imediatamente
 self.addEventListener('fetch', (event) => {
-  if (event.request.url.includes('kvdb.io') || event.request.url.includes('ipapi.co')) {
+  if (
+    event.request.url.includes('kvdb.io') ||
+    event.request.url.includes('ipapi.co') ||
+    event.request.url.includes('supabase.co')
+  ) {
     return;
   }
 
