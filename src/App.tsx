@@ -531,6 +531,21 @@ export function App() {
     [isActiveTrial, requestTrialUpgrade]
   );
 
+  const guardBase35 = useCallback(
+    (featureLabel: string, action: () => void) => {
+      if (isActiveTrial) {
+        requestTrialUpgrade(featureLabel);
+        return;
+      }
+      if (!hasBase35Update) {
+        requestBase35Upgrade(featureLabel);
+        return;
+      }
+      action();
+    },
+    [isActiveTrial, hasBase35Update, requestTrialUpgrade, requestBase35Upgrade]
+  );
+
   const handleOpenSundaySimuladoGuarded = useCallback(() => {
     if (isActiveTrial) {
       requestTrialUpgrade('Simulado Novo Automático Todo Domingo (60Q + Evolução)');
@@ -3146,7 +3161,7 @@ export function App() {
             <div
               onClick={() => {
                 sound.playClick();
-                setIsCutoffModalOpen(true);
+                guardBase35('Termômetro de Nota de Corte PMPE / AOCP', () => setIsCutoffModalOpen(true));
               }}
               style={{
                 cursor: 'pointer',
@@ -3331,7 +3346,7 @@ export function App() {
             <div
               onClick={() => {
                 sound.playClick();
-                setIsEditalModalOpen(true);
+                guardBase35('Edital Verticalizado Interativo PMPE (52 Tópicos)', () => setIsEditalModalOpen(true));
               }}
               style={{
                 cursor: 'pointer',
@@ -3364,7 +3379,7 @@ export function App() {
                     Edital Verticalizado PMPE
                   </span>
                   <span style={{ fontSize: '0.66rem', padding: '0.14rem 0.42rem', borderRadius: '4px', background: 'rgba(34, 197, 94, 0.2)', color: '#86efac', fontWeight: 900 }}>
-                    52 TÓPICOS
+                    {isActiveTrial ? '🔒 MATRÍCULA' : !hasBase35Update ? '🔒 UPGRADE R$ 10' : '52 TÓPICOS'}
                   </span>
                 </div>
                 <div style={{ fontSize: '0.77rem', color: '#a1a1aa', marginTop: '0.2rem' }}>
@@ -3373,11 +3388,11 @@ export function App() {
               </div>
             </div>
 
-            {/* Card 18 (#6): Vídeo-Aulas & Apostilas em PDF (Exclusivo Matriculados) */}
+            {/* Card 18 (#6): Vídeo-Aulas & Apostilas em PDF (Exclusivo Atualização BASE 35) */}
             <div
               onClick={() => {
                 sound.playClick();
-                guardTrial('Vídeo-Aulas & Apostilas em PDF (BASE 35)', () => setIsMaterialsModalOpen(true));
+                guardBase35('Vídeo-Aulas & Apostilas em PDF (BASE 35)', () => setIsMaterialsModalOpen(true));
               }}
               style={{
                 cursor: 'pointer',
@@ -3410,7 +3425,7 @@ export function App() {
                     Vídeo-Aulas & Apostilas PDF
                   </span>
                   <span style={{ fontSize: '0.66rem', padding: '0.14rem 0.42rem', borderRadius: '4px', background: 'rgba(236, 72, 153, 0.2)', color: '#f9a8d4', fontWeight: 900 }}>
-                    {isActiveTrial ? '🔒 MATRÍCULA' : 'AULAS VIP'}
+                    {isActiveTrial ? '🔒 MATRÍCULA' : !hasBase35Update ? '🔒 UPGRADE R$ 10' : 'AULAS VIP'}
                   </span>
                 </div>
                 <div style={{ fontSize: '0.77rem', color: '#a1a1aa', marginTop: '0.2rem' }}>
@@ -3423,7 +3438,7 @@ export function App() {
             <div
               onClick={() => {
                 sound.playClick();
-                setGoldenNotebookTab('bookmarks');
+                guardBase35('Caderno de Ouro ⭐ (Favoritas & Notas na Nuvem)', () => setGoldenNotebookTab('bookmarks'));
               }}
               style={{
                 cursor: 'pointer',
@@ -3456,7 +3471,7 @@ export function App() {
                     Caderno de Ouro ⭐
                   </span>
                   <span style={{ fontSize: '0.66rem', padding: '0.14rem 0.42rem', borderRadius: '4px', background: 'rgba(251, 191, 36, 0.2)', color: '#fde68a', fontWeight: 900 }}>
-                    FAVORITAS & NOTAS
+                    {isActiveTrial ? '🔒 MATRÍCULA' : !hasBase35Update ? '🔒 UPGRADE R$ 10' : 'FAVORITAS & NOTAS'}
                   </span>
                 </div>
                 <div style={{ fontSize: '0.77rem', color: '#a1a1aa', marginTop: '0.2rem' }}>
@@ -3469,7 +3484,7 @@ export function App() {
             <div
               onClick={() => {
                 sound.playClick();
-                setGoldenNotebookTab('timing');
+                guardBase35('Radar de Tempo por Matéria (Gestão de Prova AOCP)', () => setGoldenNotebookTab('timing'));
               }}
               style={{
                 cursor: 'pointer',
@@ -3502,7 +3517,7 @@ export function App() {
                     Radar de Tempo AOCP
                   </span>
                   <span style={{ fontSize: '0.66rem', padding: '0.14rem 0.42rem', borderRadius: '4px', background: 'rgba(56, 189, 248, 0.2)', color: '#7dd3fc', fontWeight: 900 }}>
-                    META ≤ 3M/Q
+                    {isActiveTrial ? '🔒 MATRÍCULA' : !hasBase35Update ? '🔒 UPGRADE R$ 10' : 'META ≤ 3M/Q'}
                   </span>
                 </div>
                 <div style={{ fontSize: '0.77rem', color: '#a1a1aa', marginTop: '0.2rem' }}>
@@ -3515,7 +3530,7 @@ export function App() {
             <div
               onClick={() => {
                 sound.playClick();
-                setIsPortaoProvaOpen(true);
+                guardBase35('Modo "Portão de Prova" (Revisão Turbo 24h Antes)', () => setIsPortaoProvaOpen(true));
               }}
               style={{
                 cursor: 'pointer',

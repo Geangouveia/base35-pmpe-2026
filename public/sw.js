@@ -1,4 +1,4 @@
-const CACHE_NAME = 'base35-pmpe-cache-v33-daily-upgrade-10';
+const CACHE_NAME = 'base35-pmpe-cache-v34-oficial-release';
 const ASSETS_TO_CACHE = [
   './manifest.json',
   './logo-base35.jpg',
