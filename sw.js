@@ -1,4 +1,4 @@
-const CACHE_NAME = 'base35-pmpe-cache-v35-pix-crashfix';
+const CACHE_NAME = 'base35-pmpe-cache-v36-taf-ai-coach';
 const ASSETS_TO_CACHE = [
   './manifest.json',
   './logo-base35.jpg',
