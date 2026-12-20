@@ -1,4 +1,4 @@
-const CACHE_NAME = 'base35-pmpe-cache-v30-assistive-ball';
+const CACHE_NAME = 'base35-pmpe-cache-v31-commander-inbox';
 const ASSETS_TO_CACHE = [
   './manifest.json',
   './logo-base35.jpg',
