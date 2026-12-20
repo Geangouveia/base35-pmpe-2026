@@ -1,4 +1,4 @@
-const CACHE_NAME = 'base35-pmpe-cache-v29-pix-oficial';
+const CACHE_NAME = 'base35-pmpe-cache-v30-assistive-ball';
 const ASSETS_TO_CACHE = [
   './manifest.json',
   './logo-base35.jpg',
