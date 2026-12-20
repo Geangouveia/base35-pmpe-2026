@@ -1872,7 +1872,7 @@ export function getDefaultBase35UpdateConfig(): Base35UpdateConfig {
   return {
     lockMode: 'features',
     whatsappNumber: DEFAULT_COMMANDER_WHATSAPP,
-    updatePriceLabel: '',
+    updatePriceLabel: 'R$ 10,00',
     trialEnabled: true
   };
 }

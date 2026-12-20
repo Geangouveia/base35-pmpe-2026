@@ -322,8 +322,8 @@ export const DEFAULT_PIX_CONFIG: PixCheckoutConfig = {
   pixKey: OFFICIAL_PIX_KEY,
   merchantName: 'Gean Gouveia da Silva Jun',
   merchantCity: 'SAO PAULO',
-  matriculaAmountReais: 49.9,
-  updateAmountReais: 30,
+  matriculaAmountReais: 30,
+  updateAmountReais: 10,
   cronogramaAmountReais: 9.9,
   gatewayProvider: 'direct_pix',
   edgeFunctionUrl: 'https://vkiditpumfxnnbwakrzv.supabase.co/functions/v1/pix-checkout'

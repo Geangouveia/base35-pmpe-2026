@@ -64,6 +64,7 @@ const StudyMaterialsModal = lazy(() => import('./components/StudyMaterialsModal'
 const GoldenNotebookModal = lazy(() => import('./components/GoldenNotebookModal').then((m) => ({ default: m.GoldenNotebookModal })));
 const PortaoProvaModal = lazy(() => import('./components/PortaoProvaModal').then((m) => ({ default: m.PortaoProvaModal })));
 const PixCheckoutModal = lazy(() => import('./components/PixCheckoutModal').then((m) => ({ default: m.PixCheckoutModal })));
+const DailyUpgradePromoModal = lazy(() => import('./components/DailyUpgradePromoModal').then((m) => ({ default: m.DailyUpgradePromoModal })));
 const CommanderQuestionReportsBox = lazy(() => import('./components/CommanderQuestionReportsBox').then((m) => ({ default: m.CommanderQuestionReportsBox })));
 import { MilitaryPomodoroWidget } from './components/MilitaryPomodoroWidget';
 import { AssistiveErrorReporterBall } from './components/AssistiveErrorReporterBall';
@@ -99,6 +100,7 @@ import { getDailyMotivationalQuote, type MotivationalQuote } from './utils/motiv
 import { recordStudentLogin, recordQuizCompletion, recordLiveAnswerToStudentProfile } from './utils/studentAnalytics';
 import {
   fetchRegistryFromCloud,
+  normalizeUserName,
   isMasterUser,
   checkActiveSessionValidity,
   hasUserBase35UpdateLocal,
@@ -406,6 +408,8 @@ export function App() {
 
   // Controle de Atualização Paga BASE 35 + Teste Grátis 2 Dias (48h)
   const [hasBase35Update, setHasBase35Update] = useState<boolean>(() => hasUserBase35UpdateLocal(currentUser));
+  const [base35CloudChecked, setBase35CloudChecked] = useState<boolean>(false);
+  const [isDailyUpgradePromoOpen, setIsDailyUpgradePromoOpen] = useState<boolean>(false);
   const [base35Config, setBase35Config] = useState<Base35UpdateConfig>(() => getLocalBase35UpdateConfig());
   const [upgradeModalFeature, setUpgradeModalFeature] = useState<string | null>(null);
   const [trialStatus, setTrialStatus] = useState<TrialStatusInfo>(() => getUserTrialStatusLocal(currentUser));
@@ -419,11 +423,14 @@ export function App() {
   useEffect(() => {
     if (!currentUser) {
       setHasBase35Update(false);
+      setBase35CloudChecked(false);
+      setIsDailyUpgradePromoOpen(false);
       setTrialStatus({ isTrial: false, isExpired: false, remainingMs: 0, remainingLabel: '' });
       setUserPhoneNumber(undefined);
       return;
     }
     setHasBase35Update(hasUserBase35UpdateLocal(currentUser));
+    setBase35CloudChecked(false);
     setTrialStatus(getUserTrialStatusLocal(currentUser));
 
     const syncBase35Access = async () => {
@@ -433,7 +440,11 @@ export function App() {
         setBase35Config(res.config);
         setTrialStatus(res.trial);
         if (res.phoneNumber) setUserPhoneNumber(res.phoneNumber);
-      } catch {}
+      } catch {
+        // mantém status local
+      } finally {
+        setBase35CloudChecked(true);
+      }
     };
 
     syncBase35Access();
@@ -463,6 +474,41 @@ export function App() {
       window.removeEventListener('focus', onFocus);
     };
   }, [currentUser]);
+
+  // Pop-up 1x por dia para alunos JÁ MATRICULADOS que ainda não fizeram o upgrade de R$ 10,00 para a Nova Atualização BASE 35
+  useEffect(() => {
+    if (
+      !currentUser ||
+      isMasterUser(currentUser) ||
+      !base35CloudChecked ||
+      hasBase35Update ||
+      trialStatus.isTrial ||
+      base35Config.lockMode === 'full'
+    ) {
+      return;
+    }
+
+    const now = new Date();
+    const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const storageKey = `base35_daily_upgrade_promo_seen_${normalizeUserName(currentUser)}`;
+
+    try {
+      if (localStorage.getItem(storageKey) === todayKey) {
+        return;
+      }
+    } catch {
+      // ignora restrição de storage
+    }
+
+    const timer = setTimeout(() => {
+      try {
+        localStorage.setItem(storageKey, todayKey);
+      } catch {}
+      setIsDailyUpgradePromoOpen(true);
+    }, 1100);
+
+    return () => clearTimeout(timer);
+  }, [currentUser, base35CloudChecked, hasBase35Update, trialStatus.isTrial, base35Config.lockMode]);
 
   const requestBase35Upgrade = useCallback((featureLabel: string) => {
     sound.playError();
@@ -4215,6 +4261,18 @@ export function App() {
           userName={currentUser}
           openReportsCount={openQuestionReportsCount}
           onOpenCommanderReportsInbox={isMasterUser(currentUser) ? () => setIsCommanderReportsInboxOpen(true) : undefined}
+        />
+      )}
+
+      {/* POP-UP DIÁRIO (1x POR DIA) — UPGRADE R$ 10,00 PARA QUEM JÁ TINHA ADQUIRIDO A PLATAFORMA */}
+      {isDailyUpgradePromoOpen && currentUser && !isMasterUser(currentUser) && !hasBase35Update && !trialStatus.isTrial && (
+        <DailyUpgradePromoModal
+          userName={currentUser}
+          config={base35Config}
+          priceReais={10}
+          onClose={() => setIsDailyUpgradePromoOpen(false)}
+          onOpenPixCheckout={() => setPixCheckoutPlan('atualizacao_base35')}
+          onOpenRedeemKey={() => setIsRedeemKeyModalOpen(true)}
         />
       )}
 

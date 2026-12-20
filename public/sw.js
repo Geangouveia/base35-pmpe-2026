@@ -1,4 +1,4 @@
-const CACHE_NAME = 'base35-pmpe-cache-v32-pause-timer';
+const CACHE_NAME = 'base35-pmpe-cache-v33-daily-upgrade-10';
 const ASSETS_TO_CACHE = [
   './manifest.json',
   './logo-base35.jpg',
