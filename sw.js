@@ -1,7 +1,8 @@
-const CACHE_NAME = 'base35-pmpe-cache-v28-2devices';
+const CACHE_NAME = 'base35-pmpe-cache-v29-pix-oficial';
 const ASSETS_TO_CACHE = [
   './manifest.json',
-  './logo-base35.jpg'
+  './logo-base35.jpg',
+  './pix-qr-base35.jpg'
 ];
 
 self.addEventListener('install', (event) => {
