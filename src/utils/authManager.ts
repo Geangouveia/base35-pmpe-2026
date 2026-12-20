@@ -4,7 +4,16 @@
  * Sincronizado em tempo real na nuvem KVdb para múltiplos aparelhos (PC, celular, tablet).
  */
 
-import { cloudGetJson, cloudPutJson, isSupabaseActive } from './cloudStorage';
+import { cloudGetJson, cloudPutJson, isSupabaseActive, supabaseTableDelete } from './cloudStorage';
+
+export const MAX_AUTHORIZED_DEVICES = 2;
+
+export interface AuthorizedDeviceInfo {
+  deviceId: string;
+  deviceName: string;
+  boundAt: string;
+  lastSeenAt?: string;
+}
 
 export interface UserAccessRecord {
   name: string;
@@ -14,10 +23,11 @@ export interface UserAccessRecord {
   approvedAt?: string;
   personalPassword?: string;
   hasChangedPassword: boolean;
-  // Trava de Dispositivo Único (Single Device Lock)
+  // Trava de Aparelhos Autorizados (até 2 aparelhos eletrônicos por conta)
   boundDeviceId?: string;
   boundDeviceName?: string;
   boundAt?: string;
+  boundDevices?: AuthorizedDeviceInfo[];
   // Liberação VIP de Recursos pelo Comandante Gean (R$ 4,00)
   hasScheduleAccess?: boolean;
   // Controle de Atualização Paga BASE 35 (liberado manualmente pelo Comandante Gean após pagamento via WhatsApp)
@@ -376,6 +386,7 @@ export async function fetchRegistryFromCloud(): Promise<Record<string, UserAcces
                         boundDeviceId: sp.boundDeviceId,
                         boundDeviceName: sp.boundDeviceName,
                         boundAt: sp.boundAt,
+                        boundDevices: Array.isArray(sp.boundDevices) ? sp.boundDevices : undefined,
                         hasScheduleAccess: sp.hasScheduleAccess,
                         hasBase35Update: Boolean(sp.hasBase35Update),
                         base35UpdatedAt: sp.base35UpdatedAt,
@@ -669,19 +680,80 @@ export async function registerStudentByCommander(
 }
 
 /**
- * Desvincula o aparelho do aluno para permitir conexão em um novo celular/computador
+ * Consolida todos os aparelhos autorizados de uma conta (compatível com o formato legado de 1 aparelho + novo formato de 2 aparelhos)
+ */
+export function getAuthorizedDevicesList(
+  u?: Partial<UserAccessRecord> | null,
+  cloudLock?: {
+    deviceId?: string;
+    deviceName?: string;
+    boundAt?: string;
+    devices?: AuthorizedDeviceInfo[];
+    cleared?: boolean;
+  } | null
+): AuthorizedDeviceInfo[] {
+  const byId = new Map<string, AuthorizedDeviceInfo>();
+
+  const pushDev = (id?: string, name?: string, boundAt?: string, lastSeenAt?: string) => {
+    if (!id || typeof id !== 'string') return;
+    const cleanId = id.trim();
+    if (!cleanId) return;
+    const existing = byId.get(cleanId);
+    if (!existing) {
+      byId.set(cleanId, {
+        deviceId: cleanId,
+        deviceName: name || 'Aparelho Autorizado',
+        boundAt: boundAt || new Date().toISOString(),
+        lastSeenAt: lastSeenAt || boundAt
+      });
+    } else {
+      byId.set(cleanId, {
+        deviceId: cleanId,
+        deviceName: name || existing.deviceName,
+        boundAt: existing.boundAt || boundAt || new Date().toISOString(),
+        lastSeenAt: lastSeenAt || existing.lastSeenAt
+      });
+    }
+  };
+
+  if (cloudLock && !cloudLock.cleared) {
+    if (Array.isArray(cloudLock.devices)) {
+      cloudLock.devices.forEach((d) => pushDev(d?.deviceId, d?.deviceName, d?.boundAt, d?.lastSeenAt));
+    }
+    if (cloudLock.deviceId) {
+      pushDev(cloudLock.deviceId, cloudLock.deviceName, cloudLock.boundAt);
+    }
+  }
+
+  if (u) {
+    if (Array.isArray(u.boundDevices)) {
+      u.boundDevices.forEach((d) => pushDev(d?.deviceId, d?.deviceName, d?.boundAt, d?.lastSeenAt));
+    }
+    if (u.boundDeviceId) {
+      pushDev(u.boundDeviceId, u.boundDeviceName, u.boundAt);
+    }
+  }
+
+  return Array.from(byId.values());
+}
+
+/**
+ * Desvincula todos os aparelhos autorizados do aluno para permitir novas conexões (reseta 0/2 vagas)
  */
 export async function unbindUserDevice(targetKeyOrName: string): Promise<boolean> {
   const normKey = normalizeUserName(targetKeyOrName);
   const devlockKey = `devlock_${encodeURIComponent(normKey)}`;
 
-  // 1. Apaga a trava atômica direta na nuvem!
+  // 1. Apaga a trava atômica direta na nuvem (KVdb + Supabase)!
   try {
-    await fetch(`${CLOUD_API_BASE}/${devlockKey}`, { method: 'DELETE' });
+    await Promise.allSettled([
+      fetch(`${CLOUD_API_BASE}/${devlockKey}`, { method: 'DELETE' }),
+      supabaseTableDelete('base35_kv_store', `key=eq.${encodeURIComponent(devlockKey)}`)
+    ]);
   } catch {}
 
-  // 2. Apaga também o token de sessão ativa
-  clearActiveSession(normKey);
+  // 2. Apaga também os tokens de sessão ativa
+  await clearActiveSession(normKey);
 
   // 3. Limpa no registro local
   const local = getLocalUsersRegistry();
@@ -690,6 +762,7 @@ export async function unbindUserDevice(targetKeyOrName: string): Promise<boolean
     delete local[localKey].boundDeviceId;
     delete local[localKey].boundDeviceName;
     delete local[localKey].boundAt;
+    delete local[localKey].boundDevices;
     saveLocalUsersRegistry(local);
   }
 
@@ -697,10 +770,21 @@ export async function unbindUserDevice(targetKeyOrName: string): Promise<boolean
   const registry = await fetchRegistryFromCloud();
   const key = findUserKey(registry, targetKeyOrName) || localKey;
 
+  if (key && key !== normKey) {
+    const altDevlockKey = `devlock_${encodeURIComponent(key)}`;
+    try {
+      await Promise.allSettled([
+        fetch(`${CLOUD_API_BASE}/${altDevlockKey}`, { method: 'DELETE' }),
+        supabaseTableDelete('base35_kv_store', `key=eq.${encodeURIComponent(altDevlockKey)}`)
+      ]);
+    } catch {}
+  }
+
   if (key && registry[key]) {
     delete registry[key].boundDeviceId;
     delete registry[key].boundDeviceName;
     delete registry[key].boundAt;
+    delete registry[key].boundDevices;
     saveLocalUsersRegistry(registry);
     await pushRegistryToCloud(registry);
     return true;
@@ -896,7 +980,8 @@ export interface LoginValidationResult {
 }
 
 /**
- * Validação e Vinculação Atômica de Dispositivo Único em Nuvem
+ * Validação e Vinculação Atômica de Até 2 Aparelhos Eletrônicos Autorizados em Nuvem (Supabase + KVdb)
+ * Contas antigas com 1 aparelho já vinculado recebem automaticamente +1 vaga livre para conectar um 2º aparelho!
  */
 export async function verifyDeviceLock(cleanName: string, u?: UserAccessRecord): Promise<{ allowed: boolean; message?: string }> {
   // Comandante Gean tem livre acesso em qualquer dispositivo
@@ -906,6 +991,7 @@ export async function verifyDeviceLock(cleanName: string, u?: UserAccessRecord):
 
   const currentDevId = getCurrentDeviceId();
   const currentDevName = getDeviceFriendlyName();
+  const nowIso = new Date().toISOString();
   const key = normalizeUserName(cleanName);
   const devlockKey = `devlock_${encodeURIComponent(key)}`;
 
@@ -916,69 +1002,123 @@ export async function verifyDeviceLock(cleanName: string, u?: UserAccessRecord):
     if (foundKey) u = registry[foundKey];
   }
 
-  try {
-    // 2. Checagem Atômica Direta na Nuvem KVdb (Prioridade Máxima e Imediata)
-    const res = await fetchWithTimeout(`${CLOUD_API_BASE}/${devlockKey}?_t=${Date.now()}`, {
-      cache: 'no-store'
-    }, 3800);
+  // 2. Checagem Atômica na Nuvem (Supabase + KVdb)
+  let cloudLock: {
+    deviceId?: string;
+    deviceName?: string;
+    boundAt?: string;
+    devices?: AuthorizedDeviceInfo[];
+  } | null = null;
 
-    if (res.ok) {
-      const cloudLock = await res.json();
-      if (cloudLock && cloudLock.deviceId) {
-        if (cloudLock.deviceId !== currentDevId) {
-          return {
-            allowed: false,
-            message: `🚫 ACESSO RECUSADO: Esta conta militar já está vinculada ao aparelho "${cloudLock.deviceName || 'Celular Autorizado'}". Por norma de segurança do Pelotão, cada aluno só pode acessar de 1 único dispositivo. Caso tenha trocado de aparelho, fale com o Comandante Gean para desvincular seu celular antigo.`
-          };
-        } else {
-          // É o mesmo dispositivo autorizado!
-          return { allowed: true };
-        }
+  try {
+    cloudLock = await cloudGetJson(devlockKey);
+    if (!cloudLock) {
+      const res = await fetchWithTimeout(`${CLOUD_API_BASE}/${devlockKey}?_t=${Date.now()}`, {
+        cache: 'no-store'
+      }, 3800);
+      if (res.ok) {
+        cloudLock = await res.json();
       }
     }
   } catch (e) {
     console.warn('Verificação atômica de devlock em nuvem temporariamente indisponível:', e);
   }
 
-  // 3. Checagem no Registro Geral Militar (u.boundDeviceId)
-  if (u && u.boundDeviceId) {
-    if (u.boundDeviceId !== currentDevId) {
-      return {
-        allowed: false,
-        message: `🚫 ACESSO RECUSADO: Esta conta militar já está vinculada ao aparelho "${u.boundDeviceName || 'outro celular'}". Por segurança, cada recruta só pode usar em 1 único aparelho. Caso tenha trocado de celular, solicite ao Comandante Gean para desvincular o aparelho antigo.`
+  // 3. Consolida todos os aparelhos já vinculados (legado + lista nova)
+  const devices = getAuthorizedDevicesList(u, cloudLock);
+  const existingIdx = devices.findIndex((d) => d.deviceId === currentDevId);
+
+  if (existingIdx >= 0) {
+    // Dispositivo já está autorizado! Atualiza lastSeenAt e garante formato novo na nuvem
+    const updatedDevices = devices.map((d, idx) =>
+      idx === existingIdx ? { ...d, deviceName: currentDevName || d.deviceName, lastSeenAt: nowIso } : d
+    );
+    const shouldUpgradeSchema = !cloudLock?.devices || !u?.boundDevices || u.boundDevices.length !== updatedDevices.length;
+    if (shouldUpgradeSchema) {
+      const payload = {
+        deviceId: updatedDevices[0].deviceId,
+        deviceName: updatedDevices[0].deviceName,
+        boundAt: updatedDevices[0].boundAt,
+        devices: updatedDevices,
+        userName: cleanName,
+        updatedAt: nowIso
       };
-    } else {
-      return { allowed: true };
+      cloudPutJson(devlockKey, payload).catch(() => {});
+      if (u) {
+        u.boundDeviceId = updatedDevices[0].deviceId;
+        u.boundDeviceName = updatedDevices[0].deviceName;
+        u.boundAt = updatedDevices[0].boundAt;
+        u.boundDevices = updatedDevices;
+      }
+      const registry = getLocalUsersRegistry();
+      const regKey = findUserKey(registry, cleanName) || key;
+      if (registry[regKey]) {
+        registry[regKey].boundDeviceId = updatedDevices[0].deviceId;
+        registry[regKey].boundDeviceName = updatedDevices[0].deviceName;
+        registry[regKey].boundAt = updatedDevices[0].boundAt;
+        registry[regKey].boundDevices = updatedDevices;
+        saveLocalUsersRegistry(registry);
+        pushRegistryToCloud(registry).catch(() => {});
+      }
     }
+    return { allowed: true };
   }
 
-  // 4. Primeiro login: vincula o aparelho atual imediatamente na nuvem atômica
+  // 4. Se já atingiu o limite máximo de 2 aparelhos autorizados -> bloqueia o 3º aparelho
+  if (devices.length >= MAX_AUTHORIZED_DEVICES) {
+    const boundLabels = devices.map((d) => `"${d.deviceName || 'Aparelho Autorizado'}"`).join(' e ');
+    return {
+      allowed: false,
+      message: `🚫 ACESSO RECUSADO: Esta conta já atingiu o limite de ${MAX_AUTHORIZED_DEVICES} aparelhos eletrônicos autorizados (${boundLabels}). Caso tenha trocado de celular ou computador, fale com o Comandante Gean para desvincular os aparelhos antigos.`
+    };
+  }
+
+  // 5. Ainda há vaga (1º ou 2º aparelho): vincula o aparelho atual automaticamente na nuvem e no registro!
+  const nextDevices: AuthorizedDeviceInfo[] = [
+    ...devices,
+    {
+      deviceId: currentDevId,
+      deviceName: currentDevName,
+      boundAt: nowIso,
+      lastSeenAt: nowIso
+    }
+  ];
+
+  const primaryDev = nextDevices[0];
+  const devlockPayload = {
+    deviceId: primaryDev.deviceId,
+    deviceName: primaryDev.deviceName,
+    boundAt: primaryDev.boundAt,
+    devices: nextDevices,
+    userName: cleanName,
+    updatedAt: nowIso
+  };
+
   try {
-    await fetchWithTimeout(`${CLOUD_API_BASE}/${devlockKey}?ttl=31536000`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        deviceId: currentDevId,
-        deviceName: currentDevName,
-        userName: cleanName,
-        boundAt: new Date().toISOString()
-      })
-    }, 4000);
+    await Promise.allSettled([
+      cloudPutJson(devlockKey, devlockPayload),
+      fetchWithTimeout(`${CLOUD_API_BASE}/${devlockKey}?ttl=31536000`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(devlockPayload)
+      }, 4000)
+    ]);
   } catch {}
 
-  // Grava também no registro local e de nuvem
   if (u) {
-    u.boundDeviceId = currentDevId;
-    u.boundDeviceName = currentDevName;
-    u.boundAt = new Date().toISOString();
+    u.boundDeviceId = primaryDev.deviceId;
+    u.boundDeviceName = primaryDev.deviceName;
+    u.boundAt = primaryDev.boundAt;
+    u.boundDevices = nextDevices;
   }
 
   const registry = getLocalUsersRegistry();
   const regKey = findUserKey(registry, cleanName) || key;
   if (registry[regKey]) {
-    registry[regKey].boundDeviceId = currentDevId;
-    registry[regKey].boundDeviceName = currentDevName;
-    registry[regKey].boundAt = new Date().toISOString();
+    registry[regKey].boundDeviceId = primaryDev.deviceId;
+    registry[regKey].boundDeviceName = primaryDev.deviceName;
+    registry[regKey].boundAt = primaryDev.boundAt;
+    registry[regKey].boundDevices = nextDevices;
     saveLocalUsersRegistry(registry);
     await pushRegistryToCloud(registry);
   }
@@ -1145,42 +1285,99 @@ export async function validateLoginAttempt(
 }
 
 /**
- * Cria e grava uma nova sessão ativa para o usuário (Garante sessão única em 1 aparelho)
+ * Cria e grava uma sessão ativa para o aparelho atual (permite até 2 aparelhos autorizados simultâneos sem um derrubar o outro)
  */
 export async function createAndRecordSession(userName: string): Promise<string> {
   const sessionToken = 'sess_' + Date.now().toString(36) + '_' + Math.random().toString(36).substring(2, 9);
   const currentDevId = getCurrentDeviceId();
   const currentDevName = getDeviceFriendlyName();
+  const nowIso = new Date().toISOString();
   try {
     localStorage.setItem('pmpe_session_token', sessionToken);
     localStorage.setItem('pmpe_session_user', userName);
-    localStorage.setItem('pmpe_session_created', new Date().toISOString());
+    localStorage.setItem('pmpe_session_created', nowIso);
   } catch {}
 
-  // Sincroniza chave leve dedicada na nuvem: session_{key}
   const userKey = normalizeUserName(userName);
+  const sessionKey = `session_${encodeURIComponent(userKey)}`;
+
+  // Preserva a sessão do outro aparelho autorizado (até MAX_AUTHORIZED_DEVICES = 2 aparelhos)
+  type DeviceSessionEntry = {
+    sessionToken: string;
+    deviceId: string;
+    deviceName: string;
+    createdAt: string;
+    updatedAt: string;
+  };
+  let sessionsByDevice: Record<string, DeviceSessionEntry> = {};
+
+  try {
+    const existing = await cloudGetJson<{
+      sessionToken?: string;
+      deviceId?: string;
+      deviceName?: string;
+      createdAt?: string;
+      updatedAt?: string;
+      sessionsByDevice?: Record<string, DeviceSessionEntry>;
+    }>(sessionKey);
+
+    if (existing?.sessionsByDevice && typeof existing.sessionsByDevice === 'object') {
+      sessionsByDevice = { ...existing.sessionsByDevice };
+    } else if (existing?.deviceId && existing?.sessionToken) {
+      sessionsByDevice[existing.deviceId] = {
+        sessionToken: existing.sessionToken,
+        deviceId: existing.deviceId,
+        deviceName: existing.deviceName || 'Aparelho Anterior',
+        createdAt: existing.createdAt || nowIso,
+        updatedAt: existing.updatedAt || nowIso
+      };
+    }
+  } catch {}
+
+  sessionsByDevice[currentDevId] = {
+    sessionToken,
+    deviceId: currentDevId,
+    deviceName: currentDevName,
+    createdAt: nowIso,
+    updatedAt: nowIso
+  };
+
+  // Mantém no máximo as MAX_AUTHORIZED_DEVICES (2) sessões mais recentes
+  const sortedEntries = Object.values(sessionsByDevice)
+    .sort((a, b) => new Date(b.updatedAt || b.createdAt).getTime() - new Date(a.updatedAt || a.createdAt).getTime())
+    .slice(0, MAX_AUTHORIZED_DEVICES);
+
+  const trimmedMap: Record<string, DeviceSessionEntry> = {};
+  sortedEntries.forEach((entry) => {
+    trimmedMap[entry.deviceId] = entry;
+  });
+
   const sessionPayload = {
     sessionToken,
     deviceId: currentDevId,
     deviceName: currentDevName,
     userName,
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString()
+    createdAt: nowIso,
+    updatedAt: nowIso,
+    sessionsByDevice: trimmedMap
   };
 
   try {
-    await fetchWithTimeout(`${CLOUD_API_BASE}/session_${encodeURIComponent(userKey)}?ttl=2592000`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(sessionPayload)
-    }, 4000);
+    await Promise.allSettled([
+      cloudPutJson(sessionKey, sessionPayload),
+      fetchWithTimeout(`${CLOUD_API_BASE}/${sessionKey}?ttl=2592000`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(sessionPayload)
+      }, 4000)
+    ]);
   } catch {}
 
   return sessionToken;
 }
 
 /**
- * Checa a validade da sessão ativa atual contra a nuvem (Anti-Fraude e Anti-Compartilhamento)
+ * Checa a validade da sessão ativa atual contra a nuvem (suporta até 2 aparelhos autorizados por conta)
  */
 export async function checkActiveSessionValidity(
   userName: string
@@ -1192,51 +1389,78 @@ export async function checkActiveSessionValidity(
   const localToken = localStorage.getItem('pmpe_session_token');
   const localDevId = getCurrentDeviceId();
   const userKey = normalizeUserName(userName);
+  const devlockKey = `devlock_${encodeURIComponent(userKey)}`;
+  const sessionKey = `session_${encodeURIComponent(userKey)}`;
 
   try {
-    // 1. Checa a trava de dispositivo atômica (devlock)
-    const devlockRes = await fetchWithTimeout(`${CLOUD_API_BASE}/devlock_${encodeURIComponent(userKey)}?_t=${Date.now()}`, {
-      cache: 'no-store'
-    }, 3000);
+    // 1. Checa a trava de aparelhos autorizados (até 2 dispositivos permitidos)
+    let lockData: {
+      deviceId?: string;
+      deviceName?: string;
+      boundAt?: string;
+      devices?: AuthorizedDeviceInfo[];
+    } | null = await cloudGetJson(devlockKey);
 
-    if (devlockRes.ok) {
-      const lockData = await devlockRes.json();
-      if (lockData && lockData.deviceId && lockData.deviceId !== localDevId) {
+    if (!lockData) {
+      const devlockRes = await fetchWithTimeout(`${CLOUD_API_BASE}/${devlockKey}?_t=${Date.now()}`, {
+        cache: 'no-store'
+      }, 3000);
+      if (devlockRes.ok) {
+        lockData = await devlockRes.json();
+      }
+    }
+
+    if (lockData) {
+      const authorizedDevices = getAuthorizedDevicesList(null, lockData);
+      const isCurrentAuthorized = authorizedDevices.some((d) => d.deviceId === localDevId);
+      if (!isCurrentAuthorized && authorizedDevices.length >= MAX_AUTHORIZED_DEVICES) {
         return {
           valid: false,
           reason: 'device_mismatch',
-          deviceName: lockData.deviceName || 'Outro Aparelho',
-          loginTime: lockData.boundAt
+          deviceName: authorizedDevices.map((d) => d.deviceName).join(' e ') || 'Outros Aparelhos',
+          loginTime: authorizedDevices[0]?.boundAt
         };
       }
     }
 
-    // 2. Checa a sessão ativa em tempo real (sessionToken)
-    const res = await fetchWithTimeout(`${CLOUD_API_BASE}/session_${encodeURIComponent(userKey)}?_t=${Date.now()}`, {
-      cache: 'no-store'
-    }, 3000);
+    // 2. Checa a sessão ativa deste aparelho em tempo real (permite até 2 aparelhos simultâneos)
+    let remoteSession: {
+      sessionToken?: string;
+      deviceId?: string;
+      deviceName?: string;
+      createdAt?: string;
+      sessionsByDevice?: Record<string, { sessionToken: string; deviceId: string; deviceName: string; createdAt: string }>;
+    } | null = await cloudGetJson(sessionKey);
 
-    if (res.ok) {
-      const remoteSession = await res.json();
-      if (remoteSession && remoteSession.sessionToken) {
-        // Se há uma sessão remota diferente gravada na nuvem
-        if (localToken && remoteSession.sessionToken !== localToken) {
+    if (!remoteSession) {
+      const res = await fetchWithTimeout(`${CLOUD_API_BASE}/${sessionKey}?_t=${Date.now()}`, {
+        cache: 'no-store'
+      }, 3000);
+      if (res.ok) {
+        remoteSession = await res.json();
+      }
+    }
+
+    if (remoteSession?.sessionsByDevice && typeof remoteSession.sessionsByDevice === 'object') {
+      const deviceSessions = Object.values(remoteSession.sessionsByDevice);
+      const myRemoteSession = remoteSession.sessionsByDevice[localDevId];
+      if (myRemoteSession) {
+        if (localToken && myRemoteSession.sessionToken !== localToken) {
           return {
             valid: false,
             reason: 'other_device_logged_in',
-            deviceName: remoteSession.deviceName || 'Outro Celular/Computador',
-            loginTime: remoteSession.createdAt
+            deviceName: myRemoteSession.deviceName || 'Nova Sessão',
+            loginTime: myRemoteSession.createdAt
           };
         }
-        // Se o deviceId na nuvem for diferente do atual
-        if (remoteSession.deviceId && remoteSession.deviceId !== localDevId) {
-          return {
-            valid: false,
-            reason: 'device_mismatch',
-            deviceName: remoteSession.deviceName || 'Outro Aparelho',
-            loginTime: remoteSession.createdAt
-          };
-        }
+      } else if (deviceSessions.length >= MAX_AUTHORIZED_DEVICES) {
+        // Já existem 2 outros aparelhos ativos com sessão e este aparelho foi substituído
+        return {
+          valid: false,
+          reason: 'other_device_logged_in',
+          deviceName: deviceSessions.map((s) => s.deviceName).join(' e ') || 'Outros Aparelhos',
+          loginTime: deviceSessions[0]?.createdAt
+        };
       }
     }
   } catch {
@@ -1257,8 +1481,12 @@ export async function clearActiveSession(userName: string): Promise<void> {
 
   if (userName && !isMasterUser(userName)) {
     const userKey = normalizeUserName(userName);
+    const sessionKey = `session_${encodeURIComponent(userKey)}`;
     try {
-      await fetch(`${CLOUD_API_BASE}/session_${encodeURIComponent(userKey)}`, { method: 'DELETE' });
+      await Promise.allSettled([
+        fetch(`${CLOUD_API_BASE}/${sessionKey}`, { method: 'DELETE' }),
+        supabaseTableDelete('base35_kv_store', `key=eq.${encodeURIComponent(sessionKey)}`)
+      ]);
     } catch {}
   }
 }
@@ -1998,6 +2226,7 @@ export async function registerFreeTrialUser(
     boundDeviceId: deviceId,
     boundDeviceName: deviceName,
     boundAt: nowIso,
+    boundDevices: [{ deviceId, deviceName, boundAt: nowIso, lastSeenAt: nowIso }],
     referralCode: ownReferralCode,
     referredBy: resolvedReferrerName,
     referredByCode: resolvedReferrerCode
@@ -2038,10 +2267,23 @@ export async function registerFreeTrialUser(
         phoneNumber: cleanPhone,
         createdAt: nowIso
       }),
+      cloudPutJson(`devlock_${encodeURIComponent(key)}`, {
+        deviceId,
+        deviceName,
+        userName: cleanName,
+        boundAt: nowIso,
+        devices: [{ deviceId, deviceName, boundAt: nowIso, lastSeenAt: nowIso }]
+      }),
       fetchWithTimeout(`${CLOUD_API_BASE}/devlock_${encodeURIComponent(key)}?ttl=31536000`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ deviceId, deviceName, userName: cleanName, boundAt: nowIso })
+        body: JSON.stringify({
+          deviceId,
+          deviceName,
+          userName: cleanName,
+          boundAt: nowIso,
+          devices: [{ deviceId, deviceName, boundAt: nowIso, lastSeenAt: nowIso }]
+        })
       }, 3500),
       fetchWithTimeout(`${CLOUD_API_BASE}/student_${encodeURIComponent(key)}?ttl=31536000`, {
         method: 'POST',

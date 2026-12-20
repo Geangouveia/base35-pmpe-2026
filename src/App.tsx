@@ -545,8 +545,8 @@ export function App() {
         sound.playError();
         handleLogout();
         setSessionKickedReason({
-          title: '🚫 SESSÃO ENCERRADA: OUTRO DISPOSITIVO CONECTADO',
-          message: `Sua conta foi acessada em outro aparelho (${check.deviceName || 'Celular/Computador'}). Por motivo de segurança e combate a fraudes (compartilhamento indevido de conta), o acesso neste aparelho foi encerrado. Cada aluno pode utilizar apenas 1 dispositivo ativo por vez.`
+          title: '🚫 SESSÃO ENCERRADA: LIMITE DE 2 APARELHOS ATINGIDO',
+          message: `Sua conta já atingiu o limite máximo de 2 aparelhos eletrônicos autorizados (${check.deviceName || 'Outros Aparelhos'}). Por segurança contra compartilhamento indevido, o acesso neste aparelho foi encerrado. Fale com o Comandante Gean caso precise liberar novos aparelhos.`
         });
       }
     };

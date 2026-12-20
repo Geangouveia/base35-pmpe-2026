@@ -50,6 +50,8 @@ import {
   setMasterUserPassword,
   registerStudentByCommander,
   unbindUserDevice,
+  getAuthorizedDevicesList,
+  MAX_AUTHORIZED_DEVICES,
   saveLocalUsersRegistry,
   getLocalUsersRegistry,
   pushRegistryToCloud,
@@ -338,11 +340,12 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
             ...u,
             boundDeviceId: undefined,
             boundDeviceName: undefined,
-            boundAt: undefined
+            boundAt: undefined,
+            boundDevices: undefined
           }
         };
       });
-      showFeedback(`🔓 Aparelho de "${displayName}" desvinculado com sucesso! O aluno poderá conectar em seu novo celular no próximo acesso.`);
+      showFeedback(`🔓 Aparelhos de "${displayName}" desvinculados com sucesso (0/${MAX_AUTHORIZED_DEVICES})! O aluno poderá conectar em até ${MAX_AUTHORIZED_DEVICES} novos aparelhos.`);
     } else {
       showFeedback(`❌ Não foi possível desvincular o aparelho no momento.`);
     }
@@ -2127,37 +2130,45 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
                             {user.hasChangedPassword ? '🔒 Senha própria cadastrada' : '🔑 Senha padrão ativa'}
                           </span>
                           <span style={{ color: '#64748b' }}>•</span>
-                          {user.boundDeviceId ? (
-                            <span style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '0.3rem',
-                              color: '#38bdf8',
-                              background: 'rgba(56, 189, 248, 0.12)',
-                              padding: '0.15rem 0.55rem',
-                              borderRadius: '6px',
-                              border: '1px solid rgba(56, 189, 248, 0.3)',
-                              fontWeight: 700,
-                              fontSize: '0.74rem'
-                            }}>
-                              <Smartphone size={13} />
-                              {user.boundDeviceName || 'Celular Vinculado'} (Trava Ativa)
-                            </span>
-                          ) : (
-                            <span style={{
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: '0.3rem',
-                              color: '#cbd5e1',
-                              background: 'rgba(255, 255, 255, 0.06)',
-                              padding: '0.15rem 0.55rem',
-                              borderRadius: '6px',
-                              fontSize: '0.74rem'
-                            }}>
-                              <Smartphone size={13} />
-                              Aparelho livre (Vincula no 1º login)
-                            </span>
-                          )}
+                          {(() => {
+                            const boundList = getAuthorizedDevicesList(user);
+                            if (boundList.length > 0) {
+                              const isFull = boundList.length >= MAX_AUTHORIZED_DEVICES;
+                              const names = boundList.map((d) => d.deviceName || 'Aparelho').join(' + ');
+                              return (
+                                <span style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '0.3rem',
+                                  color: isFull ? '#f59e0b' : '#38bdf8',
+                                  background: isFull ? 'rgba(245, 158, 11, 0.14)' : 'rgba(56, 189, 248, 0.12)',
+                                  padding: '0.15rem 0.55rem',
+                                  borderRadius: '6px',
+                                  border: isFull ? '1px solid rgba(245, 158, 11, 0.4)' : '1px solid rgba(56, 189, 248, 0.3)',
+                                  fontWeight: 700,
+                                  fontSize: '0.74rem'
+                                }}>
+                                  <Smartphone size={13} />
+                                  {boundList.length}/{MAX_AUTHORIZED_DEVICES} • {names} {isFull ? '(Limite 2/2)' : '(+1 vaga livre)'}
+                                </span>
+                              );
+                            }
+                            return (
+                              <span style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '0.3rem',
+                                color: '#cbd5e1',
+                                background: 'rgba(255, 255, 255, 0.06)',
+                                padding: '0.15rem 0.55rem',
+                                borderRadius: '6px',
+                                fontSize: '0.74rem'
+                              }}>
+                                <Smartphone size={13} />
+                                Aparelhos livres (0/{MAX_AUTHORIZED_DEVICES} • até {MAX_AUTHORIZED_DEVICES} aparelhos)
+                              </span>
+                            );
+                          })()}
                           {typeof user.lastSundayScore === 'number' && (
                             <span style={{
                               display: 'inline-flex',
@@ -2372,8 +2383,8 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
                         <span>{copiedKey === user.name ? 'Copiado!' : 'Copiar WhatsApp'}</span>
                       </button>
 
-                      {/* Desvincular Celular (Liberar novo aparelho se o aluno trocar de celular) */}
-                      {user.boundDeviceId && (
+                      {/* Desvincular Aparelhos (Reseta as 2 vagas se o aluno trocar de celular/computador) */}
+                      {getAuthorizedDevicesList(user).length > 0 && (
                         <button
                           onClick={() => handleUnbindDevice(userKey, user.name)}
                           disabled={isProcessing}
@@ -2390,10 +2401,10 @@ export const CommanderDashboardView: React.FC<CommanderDashboardViewProps> = ({
                             alignItems: 'center',
                             gap: '0.4rem'
                           }}
-                          title="Desvincula o celular atual do aluno para permitir que ele acesse de outro aparelho"
+                          title="Desvincula os aparelhos atuais do aluno para liberar novas conexões (0/2)"
                         >
                           <Smartphone size={15} />
-                          <span>Liberar Novo Celular</span>
+                          <span>Resetar Aparelhos ({getAuthorizedDevicesList(user).length}/{MAX_AUTHORIZED_DEVICES})</span>
                         </button>
                       )}
                       {/* Botão de Cancelar / Bloquear ou Reativar */}

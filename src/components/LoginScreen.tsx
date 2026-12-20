@@ -566,7 +566,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, incomi
             <Smartphone size={24} color="#f87171" style={{ flexShrink: 0, marginTop: '2px' }} />
             <div>
               <div style={{ fontWeight: 900, color: '#ffffff', textTransform: 'uppercase', marginBottom: '0.25rem' }}>
-                🚫 Acesso Bloqueado • Dispositivo Não Autorizado
+                🚫 Limite de 2 Aparelhos Atingido • Dispositivo Não Autorizado
               </div>
               <div style={{ fontSize: '0.82rem', color: '#fca5a5' }}>
                 {errorMsg}

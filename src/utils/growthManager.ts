@@ -16,6 +16,8 @@ import {
   convertTrialToFullStudent,
   getCurrentDeviceId,
   getDeviceFriendlyName,
+  getAuthorizedDevicesList,
+  MAX_AUTHORIZED_DEVICES,
   type UserAccessRecord
 } from './authManager';
 
@@ -335,6 +337,14 @@ export async function registerOrUnlockWithVipKey(
   const existing = registry[key];
   const grantsBase35 = found.plan === 'matricula_completa' || found.plan === 'atualizacao_base35';
   const grantsSchedule = found.plan === 'matricula_completa' || found.plan === 'cronograma_vip';
+  const curDevId = getCurrentDeviceId();
+  const curDevName = getDeviceFriendlyName();
+  const existingDevices = getAuthorizedDevicesList(existing);
+  const nextBoundDevices = existingDevices.some((d) => d.deviceId === curDevId)
+    ? existingDevices
+    : existingDevices.length < MAX_AUTHORIZED_DEVICES
+      ? [...existingDevices, { deviceId: curDevId, deviceName: curDevName, boundAt: nowIso, lastSeenAt: nowIso }]
+      : existingDevices;
 
   registry[key] = {
     ...(existing || {}),
@@ -346,9 +356,10 @@ export async function registerOrUnlockWithVipKey(
     personalPassword: cleanPass,
     hasChangedPassword: true,
     phoneNumber: cleanPhone || existing?.phoneNumber,
-    boundDeviceId: existing?.boundDeviceId || getCurrentDeviceId(),
-    boundDeviceName: existing?.boundDeviceName || getDeviceFriendlyName(),
-    boundAt: existing?.boundAt || nowIso,
+    boundDeviceId: nextBoundDevices[0]?.deviceId || curDevId,
+    boundDeviceName: nextBoundDevices[0]?.deviceName || curDevName,
+    boundAt: nextBoundDevices[0]?.boundAt || nowIso,
+    boundDevices: nextBoundDevices,
     isTrial: false,
     convertedFromTrialAt: existing?.isTrial ? nowIso : existing?.convertedFromTrialAt,
     hasBase35Update: grantsBase35 ? true : existing?.hasBase35Update,
