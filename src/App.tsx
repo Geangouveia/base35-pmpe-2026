@@ -418,6 +418,16 @@ export function App() {
   const [sundayHistoryTick, setSundayHistoryTick] = useState<number>(0);
 
   const isActiveTrial = trialStatus.isTrial && !trialStatus.isExpired;
+  const isPaidBase35User = Boolean(
+    currentUser && (isMasterUser(currentUser) || (!trialStatus.isTrial && hasBase35Update))
+  );
+
+  // Garante fechamento imediato do TAF caso a conta não seja pagante
+  useEffect(() => {
+    if (isTafOpen && !isPaidBase35User) {
+      setIsTafOpen(false);
+    }
+  }, [isTafOpen, isPaidBase35User]);
 
   // Monitora em tempo real na nuvem se o Comandante Gean liberou a Atualização BASE 35 ou efetivou a matrícula do Teste Grátis
   useEffect(() => {
@@ -533,7 +543,7 @@ export function App() {
 
   const guardBase35 = useCallback(
     (featureLabel: string, action: () => void) => {
-      if (isActiveTrial) {
+      if (trialStatus.isTrial) {
         requestTrialUpgrade(featureLabel);
         return;
       }
@@ -543,7 +553,7 @@ export function App() {
       }
       action();
     },
-    [isActiveTrial, hasBase35Update, requestTrialUpgrade, requestBase35Upgrade]
+    [trialStatus.isTrial, hasBase35Update, requestTrialUpgrade, requestBase35Upgrade]
   );
 
   const handleOpenSundaySimuladoGuarded = useCallback(() => {
@@ -1782,6 +1792,7 @@ export function App() {
         onOpenRadar={() => guardTrial('Raio-X Radar de Proficiência', () => setIsRadarOpen(true))}
         onOpenFlashcards={() => setActiveMode('flashcards')}
         onOpenTaf={() => guardBase35('Central TAF & IA Coach Físico Personalizado', () => setIsTafOpen(true))}
+        hasPaidTafAccess={isPaidBase35User}
         onOpenPegadinhas={() => guardTrial('Pegadinhas Mortais da AOCP', () => setIsPegadinhasOpen(true))}
         onOpenCertificate={() => guardTrial('Certificado Militar Oficial', () => setIsCertificateOpen(true))}
         onOpenRetaFinal={() => guardTrial('Operação Reta Final (15 Dias)', () => setIsRetaFinalOpen(true))}
@@ -2254,6 +2265,7 @@ export function App() {
             onOpenPdf={() => guardTrial('Baixar Caderno em PDF', () => setIsPdfModalOpen(true))}
             onOpenSchedule={() => guardTrial('Cronograma de Estudos', () => setIsScheduleModalOpen(true))}
             onOpenTaf={() => guardBase35('Central TAF & IA Coach Físico Personalizado', () => setIsTafOpen(true))}
+            hasPaidTafAccess={isPaidBase35User}
             onOpenPegadinhas={() => guardTrial('Pegadinhas da AOCP', () => setIsPegadinhasOpen(true))}
             onOpenLawBooklet={() => guardTrial('Caderno de Leis Secas (Vade Mecum)', () => setIsLawBookletOpen(true))}
             onOpenRedacao={() => guardTrial('QG da Redação PMPE + Corretor por Foto', () => setIsRedacaoOpen(true))}
@@ -2611,7 +2623,7 @@ export function App() {
                       fontWeight: 900
                     }}
                   >
-                    {isActiveTrial ? '🔒 MATRÍCULA' : !hasBase35Update ? '🔒 UPGRADE R$ 10' : '🤖 IA + 5 PROVAS'}
+                    {trialStatus.isTrial ? '🔒 SÓ PAGANTES' : !hasBase35Update ? '🔒 UPGRADE R$ 10' : '🤖 IA + PRÓXIMO PASSO'}
                   </span>
                 </div>
                 <div style={{ fontSize: '0.77rem', color: '#a1a1aa', marginTop: '0.2rem' }}>
@@ -4177,12 +4189,18 @@ export function App() {
         />
       )}
 
-      {/* MODAL: SIMULADOR OFICIAL DO TAF PMPE */}
-      {isTafOpen && (
+      {/* MODAL: SIMULADOR OFICIAL DO TAF PMPE (EXCLUSIVO PAGANTES) */}
+      {isTafOpen && isPaidBase35User && (
         <TafSimulatorModal
           isOpen={isTafOpen}
           onClose={() => setIsTafOpen(false)}
           userName={currentUser || 'Soldado PMPE'}
+          isPaidAccess={isPaidBase35User}
+          onRequestUpgrade={() =>
+            trialStatus.isTrial
+              ? requestTrialUpgrade('Central TAF & IA Coach Físico Personalizado')
+              : requestBase35Upgrade('Central TAF & IA Coach Físico Personalizado')
+          }
         />
       )}
 

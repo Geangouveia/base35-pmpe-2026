@@ -1,8 +1,8 @@
 /**
  * IA COACH FÍSICO TAF PMPE (BASE 35 • INSTITUTO AOCP)
  * Armazena ficha biométrica (peso, altura, idade, nível, frequência) + histórico de check-ins
- * no Supabase (`base35_kv_store`) + localStorage, calcula média real de evolução semanal
- * e gera diagnóstico personalizado do que falta e o que o aluno deve treinar.
+ * no Supabase (`base35_kv_store`) + localStorage, cria uma Média de Começo realista,
+ * monta a Trilha de Evolução por Etapas e recalcula sempre o Próximo Passo conforme o aluno alimenta a plataforma.
  */
 
 import { cloudGetJson, cloudPutJson } from './cloudStorage';
@@ -59,6 +59,41 @@ export interface TafCriteria {
   corridaSafeSec: number;
 }
 
+export interface TafNextStepMilestone {
+  stepNumber: number;
+  label: string;
+  targetDisplay: string;
+  deltaLabel: string;
+  isStart?: boolean;
+  isCurrentNextStep: boolean;
+  isCompleted: boolean;
+  isEditalGoal: boolean;
+}
+
+export interface TafNextStepPlan {
+  key: 'peso' | 'barra' | 'salto' | 'natacao' | 'abdominal' | 'corrida';
+  title: string;
+  startDisplay: string;
+  currentDisplay: string;
+  nextStepDisplay: string;
+  editalDisplay: string;
+  nextStepDeltaLabel: string;
+  whyThisStep: string;
+  exactWorkoutThisStep: string;
+  achievedEdital: boolean;
+  currentStepNumber: number;
+  totalSteps: number;
+  milestones: TafNextStepMilestone[];
+}
+
+export interface TafEvolutionFeedback {
+  badge: string;
+  tone: 'start' | 'up' | 'steady' | 'alert';
+  title: string;
+  message: string;
+  nextCheckinSuggestion: string;
+}
+
 export function getTafCriteriaByGender(gender: TafGender): TafCriteria {
   if (gender === 'male') {
     return {
@@ -108,13 +143,32 @@ export function formatPacePerKm(total2400Sec: number): string {
 export function getDefaultTafProfile(gender: TafGender = 'male'): TafBiometricProfile {
   return {
     gender,
-    weightKg: gender === 'male' ? 78 : 62,
+    weightKg: gender === 'male' ? 82 : 64,
     heightCm: gender === 'male' ? 175 : 164,
-    age: 23,
+    age: 25,
     fitnessLevel: 'iniciante',
     trainingDaysPerWeek: 4,
-    weeksUntilTaf: 10,
+    weeksUntilTaf: 12,
     updatedAt: new Date().toISOString()
+  };
+}
+
+export function getDefaultStartingMetrics(gender: TafGender = 'male'): TafMetricsSnapshot {
+  if (gender === 'female') {
+    return {
+      barras: 12,
+      saltoM: 2.35,
+      natacaoSec: 82,
+      abdominais: 24,
+      corridaTotalSec: 15 * 60 + 30 // 15:30
+    };
+  }
+  return {
+    barras: 2,
+    saltoM: 3.1,
+    natacaoSec: 74,
+    abdominais: 28,
+    corridaTotalSec: 13 * 60 + 45 // 13:45
   };
 }
 
@@ -275,8 +329,196 @@ export interface TafAiCoachReport {
   priorityTest: TafTestDiagnostic;
   diagnostics: TafTestDiagnostic[];
   evolution: TafEvolutionSummary;
+  evolutionFeedback: TafEvolutionFeedback;
+  primaryNextStep: TafNextStepPlan;
+  nextStepPlans: TafNextStepPlan[];
   weeklySplit: Array<{ day: string; focus: string; details: string }>;
   coachHeadline: string;
+}
+
+/**
+ * Constrói uma trilha progressiva de etapas (Média de Começo -> Passo 1 -> Passo 2 -> ... -> Meta Edital)
+ * para métricas onde MENOR é melhor (Corrida 2.400m, Natação 50m, Redução de Peso).
+ */
+function buildLowerIsBetterLadder(params: {
+  startVal: number;
+  currentVal: number;
+  goalVal: number;
+  safeVal: number;
+  stepSize: number;
+  maxSteps?: number;
+  formatVal: (v: number) => string;
+  formatDelta: (delta: number) => string;
+}): {
+  milestones: TafNextStepMilestone[];
+  nextStepVal: number;
+  currentStepNumber: number;
+  totalSteps: number;
+} {
+  const { startVal, currentVal, goalVal, safeVal, stepSize, maxSteps = 7, formatVal, formatDelta } = params;
+  const anchorStart = Math.max(startVal, currentVal);
+
+  // Se já atingiu a meta do edital, trabalha a folga de segurança
+  const effectiveTarget = currentVal <= goalVal ? safeVal : goalVal;
+  const safeStep = Math.max(0.1, stepSize);
+
+  const rawTargets: number[] = [];
+  if (anchorStart > effectiveTarget) {
+    const gap = anchorStart - effectiveTarget;
+    const neededSteps = Math.min(maxSteps, Math.max(1, Math.ceil(gap / safeStep)));
+    const adjustedStep = gap / neededSteps;
+    for (let i = 1; i <= neededSteps; i++) {
+      const val = i === neededSteps ? effectiveTarget : Number((anchorStart - adjustedStep * i).toFixed(2));
+      rawTargets.push(val);
+    }
+  } else {
+    rawTargets.push(effectiveTarget);
+  }
+
+  let nextStepVal = rawTargets[rawTargets.length - 1];
+  let currentStepNumber = rawTargets.length;
+  let foundNext = false;
+
+  const milestones: TafNextStepMilestone[] = [
+    {
+      stepNumber: 0,
+      label: 'Média de Começo',
+      targetDisplay: formatVal(anchorStart),
+      deltaLabel: 'Ponto inicial',
+      isStart: true,
+      isCurrentNextStep: false,
+      isCompleted: true,
+      isEditalGoal: false
+    }
+  ];
+
+  rawTargets.forEach((tVal, idx) => {
+    const prev = idx === 0 ? anchorStart : rawTargets[idx - 1];
+    const completed = currentVal <= tVal;
+    const isNext = !completed && !foundNext;
+    if (isNext) {
+      foundNext = true;
+      nextStepVal = tVal;
+      currentStepNumber = idx + 1;
+    }
+    const isLast = idx === rawTargets.length - 1;
+    milestones.push({
+      stepNumber: idx + 1,
+      label: isLast ? (effectiveTarget === safeVal ? 'Folga Segura' : 'Meta Edital') : `Passo ${idx + 1}`,
+      targetDisplay: formatVal(tVal),
+      deltaLabel: formatDelta(prev - tVal),
+      isCurrentNextStep: isNext,
+      isCompleted: completed,
+      isEditalGoal: isLast
+    });
+  });
+
+  if (!foundNext) {
+    nextStepVal = effectiveTarget;
+    currentStepNumber = rawTargets.length;
+  }
+
+  return {
+    milestones,
+    nextStepVal,
+    currentStepNumber,
+    totalSteps: rawTargets.length
+  };
+}
+
+/**
+ * Constrói uma trilha progressiva de etapas (Média de Começo -> Passo 1 -> Passo 2 -> ... -> Meta Edital)
+ * para métricas onde MAIOR é melhor (Barra Fixa, Abdominal Remador, Salto em Distância).
+ */
+function buildHigherIsBetterLadder(params: {
+  startVal: number;
+  currentVal: number;
+  goalVal: number;
+  safeVal: number;
+  stepSize: number;
+  maxSteps?: number;
+  roundInt?: boolean;
+  formatVal: (v: number) => string;
+  formatDelta: (delta: number) => string;
+}): {
+  milestones: TafNextStepMilestone[];
+  nextStepVal: number;
+  currentStepNumber: number;
+  totalSteps: number;
+} {
+  const { startVal, currentVal, goalVal, safeVal, stepSize, maxSteps = 6, roundInt = false, formatVal, formatDelta } = params;
+  const anchorStart = Math.min(startVal, currentVal);
+  const effectiveTarget = currentVal >= goalVal ? safeVal : goalVal;
+  const safeStep = Math.max(0.05, stepSize);
+
+  const rawTargets: number[] = [];
+  if (anchorStart < effectiveTarget) {
+    const gap = effectiveTarget - anchorStart;
+    const neededSteps = Math.min(maxSteps, Math.max(1, Math.ceil(gap / safeStep)));
+    const adjustedStep = gap / neededSteps;
+    for (let i = 1; i <= neededSteps; i++) {
+      let val = i === neededSteps ? effectiveTarget : anchorStart + adjustedStep * i;
+      val = roundInt ? Math.round(val) : Number(val.toFixed(2));
+      if (rawTargets.length === 0 || val > rawTargets[rawTargets.length - 1]) {
+        rawTargets.push(val);
+      }
+    }
+    if (rawTargets[rawTargets.length - 1] !== effectiveTarget) {
+      rawTargets[rawTargets.length - 1] = effectiveTarget;
+    }
+  } else {
+    rawTargets.push(effectiveTarget);
+  }
+
+  let nextStepVal = rawTargets[rawTargets.length - 1];
+  let currentStepNumber = rawTargets.length;
+  let foundNext = false;
+
+  const milestones: TafNextStepMilestone[] = [
+    {
+      stepNumber: 0,
+      label: 'Média de Começo',
+      targetDisplay: formatVal(anchorStart),
+      deltaLabel: 'Ponto inicial',
+      isStart: true,
+      isCurrentNextStep: false,
+      isCompleted: true,
+      isEditalGoal: false
+    }
+  ];
+
+  rawTargets.forEach((tVal, idx) => {
+    const prev = idx === 0 ? anchorStart : rawTargets[idx - 1];
+    const completed = currentVal >= tVal;
+    const isNext = !completed && !foundNext;
+    if (isNext) {
+      foundNext = true;
+      nextStepVal = tVal;
+      currentStepNumber = idx + 1;
+    }
+    const isLast = idx === rawTargets.length - 1;
+    milestones.push({
+      stepNumber: idx + 1,
+      label: isLast ? (effectiveTarget === safeVal ? 'Folga Segura' : 'Meta Edital') : `Passo ${idx + 1}`,
+      targetDisplay: formatVal(tVal),
+      deltaLabel: formatDelta(tVal - prev),
+      isCurrentNextStep: isNext,
+      isCompleted: completed,
+      isEditalGoal: isLast
+    });
+  });
+
+  if (!foundNext) {
+    nextStepVal = effectiveTarget;
+    currentStepNumber = rawTargets.length;
+  }
+
+  return {
+    milestones,
+    nextStepVal,
+    currentStepNumber,
+    totalSteps: rawTargets.length
+  };
 }
 
 export function generateTafAiCoachReport(
@@ -287,6 +529,7 @@ export function generateTafAiCoachReport(
   const c = getTafCriteriaByGender(profile.gender);
   const heightM = Math.max(1.2, (profile.heightCm || 170) / 100);
   const weightKg = Math.max(35, profile.weightKg || 70);
+  const age = Math.max(16, profile.age || 25);
   const bmi = Number((weightKg / (heightM * heightM)).toFixed(1));
 
   // Faixa de peso ideal para alta força relativa (Barra Fixa + Corrida 2.400m)
@@ -307,25 +550,279 @@ export function generateTafAiCoachReport(
     bmiLabel = 'Sobrepeso Leve (Impacta Barra & Corrida)';
     bmiColor = '#fbbf24';
     const kgToLose = Math.max(1, Math.round(weightKg - idealWeightMaxKg));
-    weightAdvice = `Seu IMC (${bmi}) está ${kgToLose} kg acima da zona de máxima performance (${idealWeightMinKg}–${idealWeightMaxKg} kg). Reduzir cerca de ${kgToLose} kg de forma gradual (~0,5 kg/semana) pode liberar +1 a +2 barras extras e baixar 25s–45s na corrida de 2.400m!`;
+    weightAdvice = `Com ${age} anos e ${weightKg} kg (IMC ${bmi}), você está ~${kgToLose} kg acima da zona de máxima performance (${idealWeightMinKg}–${idealWeightMaxKg} kg). Reduzir 0,5–0,7 kg/semana já destrava +1 a +2 barras e baixa 25s–45s nos 2.400m.`;
   } else if (bmi >= 28) {
-    bmiLabel = 'Peso Elevado (Alto Risco na Barra e 2.400m)';
+    bmiLabel = 'Peso Elevado (Alto Impacto em Barra e 2.400m)';
     bmiColor = '#f87171';
     const kgToLose = Math.max(3, Math.round(weightKg - idealWeightMaxKg));
-    weightAdvice = `Atenção: com IMC ${bmi} (${weightKg} kg), cada quilo extra pesa muito na Barra Fixa e sobrecarrega joelhos/canelas nos 2.400m. Meta tática recomendada: déficit calórico moderado (-400 kcal/dia) com proteína alta para reduzir ~${kgToLose} kg progressivamente (faixa alvo: ${idealWeightMinKg}–${idealWeightMaxKg} kg) e incluir treinos de baixo impacto (natação/bike) junto à corrida.`;
+    weightAdvice = `Com ${age} anos e ${weightKg} kg (IMC ${bmi}), cada quilo extra sobrecarrega joelhos/canelas na corrida e puxa contra na Barra Fixa. A IA definiu uma redução segura de 0,7–1,0 kg por etapa (faixa alvo final: ${idealWeightMinKg}–${idealWeightMaxKg} kg, -${kgToLose} kg progressivos) combinando déficit moderado, proteína alta e corrida progressiva sem impacto excessivo.`;
   }
 
   const heightCheckPassed = profile.heightCm >= c.minHeightCm;
   const heightCheckLabel = heightCheckPassed
     ? `✓ Altura (${(profile.heightCm / 100).toFixed(2)}m) dentro do mínimo do edital PMPE (${(c.minHeightCm / 100).toFixed(2)}m).`
-    : `⚠️ Atenção: sua altura informada (${(profile.heightCm / 100).toFixed(2)}m) está abaixo do mínimo do edital PMPE (${(c.minHeightCm / 100).toFixed(2)}m para ${profile.gender === 'male' ? 'Masculino' : 'Feminino'}). Confira sua medição descalço(a)!`;
+    : `⚠️ Atenção: altura informada (${(profile.heightCm / 100).toFixed(2)}m) abaixo do mínimo do edital PMPE (${(c.minHeightCm / 100).toFixed(2)}m para ${profile.gender === 'male' ? 'Masculino' : 'Feminino'}). Confira a medição descalço(a)!`;
 
   const { readinessScore, testsPassed, perTestPct } = computeReadinessAndPasses(currentMetrics, profile.gender);
-
   const isMale = profile.gender === 'male';
-  const highImpactWeight = bmi >= 26;
+  const highImpactWeight = bmi >= 27.5;
+  const matureJoints = age >= 33;
 
-  // Diagnóstico individual dos 5 testes
+  // Ponto de partida (ancorado no 1º registro salvo, ou no dado atual se ainda não salvou)
+  const firstEntry = history.length > 0 ? history[0] : null;
+  const startWeight = firstEntry ? firstEntry.weightKg : weightKg;
+  const startMetrics: TafMetricsSnapshot = firstEntry
+    ? {
+        barras: firstEntry.barras,
+        saltoM: firstEntry.saltoM,
+        natacaoSec: firstEntry.natacaoSec,
+        abdominais: firstEntry.abdominais,
+        corridaTotalSec: firstEntry.corridaTotalSec
+      }
+    : currentMetrics;
+
+  // =========================================================================
+  // TRILHAS PROGRESSIVAS: MÉDIA DE COMEÇO -> PRÓXIMO PASSO -> META DO EDITAL
+  // =========================================================================
+
+  // 1. CORRIDA 2.400m (passo inteligente adaptado por peso, idade e nível)
+  const corridaStepSec = highImpactWeight || profile.fitnessLevel === 'sedentario' ? 35 : matureJoints ? 25 : 30;
+  const corridaLadder = buildLowerIsBetterLadder({
+    startVal: startMetrics.corridaTotalSec,
+    currentVal: currentMetrics.corridaTotalSec,
+    goalVal: c.corridaMaxSec,
+    safeVal: c.corridaSafeSec,
+    stepSize: corridaStepSec,
+    maxSteps: 6,
+    formatVal: (s) => formatMmSs(Math.round(s)),
+    formatDelta: (d) => `-${formatMmSs(Math.round(Math.abs(d)))}`
+  });
+  const nextCorridaSec = Math.round(corridaLadder.nextStepVal);
+  const corridaDropNow = Math.max(0, currentMetrics.corridaTotalSec - nextCorridaSec);
+  const corridaNextPace = formatPacePerKm(nextCorridaSec);
+  const corridaNowPace = formatPacePerKm(currentMetrics.corridaTotalSec);
+  const corridaPassed = currentMetrics.corridaTotalSec > 0 && currentMetrics.corridaTotalSec <= c.corridaMaxSec;
+
+  const corridaNextPlan: TafNextStepPlan = {
+    key: 'corrida',
+    title: 'Corrida de 2.400 Metros',
+    startDisplay: `${formatMmSs(startMetrics.corridaTotalSec)} (${formatPacePerKm(startMetrics.corridaTotalSec)})`,
+    currentDisplay: `${formatMmSs(currentMetrics.corridaTotalSec)} (${corridaNowPace})`,
+    nextStepDisplay: `${formatMmSs(nextCorridaSec)} (${corridaNextPace})`,
+    editalDisplay: `${formatMmSs(c.corridaMaxSec)} (${formatPacePerKm(c.corridaMaxSec)})`,
+    nextStepDeltaLabel:
+      corridaDropNow > 0
+        ? `Baixar ${formatMmSs(corridaDropNow)} (de ${formatMmSs(currentMetrics.corridaTotalSec)} para ${formatMmSs(nextCorridaSec)})`
+        : `Manter abaixo de ${formatMmSs(c.corridaSafeSec)} com folga`,
+    whyThisStep: highImpactWeight
+      ? `Com ${age} anos e ${weightKg} kg (IMC ${bmi}), não tente pular direto de ${formatMmSs(currentMetrics.corridaTotalSec)} para ${formatMmSs(c.corridaMaxSec)} — isso gera canelite e lesão no joelho! A IA dividiu sua evolução em ${corridaLadder.totalSteps} degraus seguros; seu foco agora é o Passo ${corridaLadder.currentStepNumber}: cravar ${formatMmSs(nextCorridaSec)} (${corridaNextPace}).`
+      : `Para sair de ${formatMmSs(currentMetrics.corridaTotalSec)} (${corridaNowPace}) rumo a ${formatMmSs(c.corridaMaxSec)}, a IA definiu ${corridaLadder.totalSteps} etapas progressivas. Cumprindo o Passo ${corridaLadder.currentStepNumber} (${formatMmSs(nextCorridaSec)}), você destrava a próxima faixa de ritmo.`,
+    exactWorkoutThisStep:
+      currentMetrics.corridaTotalSec > c.corridaMaxSec + 120
+        ? highImpactWeight
+          ? `Treino do Passo ${corridaLadder.currentStepNumber} (proteção articular p/ ${weightKg} kg): 3x/sem — Dia A: 28 min alternando 4 min trote no pace ${corridaNextPace} + 2 min caminhada ativa; Dia B: 25 min bike/natação ou trote contínuo leve (zona aeróbica) + fortalecimento de panturrilha/canela; Dia C: Teste medido de 2.400m buscando baixar para ${formatMmSs(nextCorridaSec)}.`
+          : `Treino do Passo ${corridaLadder.currentStepNumber}: 3x/sem — Dia A: 6x400m rodando cada volta em ${Math.round(nextCorridaSec / 6)}s (descanso 90s); Dia B: Rodagem contínua 25 min ritmo confortável; Dia C: Simulado 2.400m mirando ${formatMmSs(nextCorridaSec)}.`
+        : currentMetrics.corridaTotalSec > c.corridaMaxSec
+          ? `Treino do Passo ${corridaLadder.currentStepNumber} (ritmo de prova): 3x/sem — Dia A: 6x400m em ${Math.round(nextCorridaSec / 6)}s por volta (descanso 75s); Dia B: Tempo run 20 min contínuo em ${corridaNextPace}; Dia C: Teste 2.400m mirando ${formatMmSs(nextCorridaSec)}.`
+          : `Manutenção & Folga: 2–3x/sem — 1 sessão 4x600m no pace ${formatPacePerKm(c.corridaSafeSec)}, 1 rodagem leve de 30 min e 1 teste de 2.400m a cada 14 dias.`,
+    achievedEdital: corridaPassed,
+    currentStepNumber: corridaLadder.currentStepNumber,
+    totalSteps: corridaLadder.totalSteps,
+    milestones: corridaLadder.milestones
+  };
+
+  // 2. BARRA FIXA
+  const barraLadder = buildHigherIsBetterLadder({
+    startVal: startMetrics.barras,
+    currentVal: currentMetrics.barras,
+    goalVal: c.barraMin,
+    safeVal: c.barraSafe,
+    stepSize: isMale ? 1 : 4,
+    maxSteps: 6,
+    roundInt: true,
+    formatVal: (v) => `${Math.round(v)} ${c.barraUnit}`,
+    formatDelta: (d) => `+${Math.round(d)} ${c.barraUnit}`
+  });
+  const nextBarraVal = Math.round(barraLadder.nextStepVal);
+  const barraGainNow = Math.max(0, nextBarraVal - currentMetrics.barras);
+  const barraPassed = currentMetrics.barras >= c.barraMin;
+
+  const barraNextPlan: TafNextStepPlan = {
+    key: 'barra',
+    title: isMale ? 'Barra Fixa Dinâmica (Pronada)' : 'Isometria na Barra Fixa',
+    startDisplay: `${startMetrics.barras} ${c.barraUnit}`,
+    currentDisplay: `${currentMetrics.barras} ${c.barraUnit}`,
+    nextStepDisplay: `${nextBarraVal} ${c.barraUnit}`,
+    editalDisplay: `${c.barraMin} ${c.barraUnit}`,
+    nextStepDeltaLabel:
+      barraGainNow > 0
+        ? `Subir +${barraGainNow} ${c.barraUnit} (de ${currentMetrics.barras} para ${nextBarraVal} ${c.barraUnit})`
+        : `Manter acima de ${c.barraSafe} ${c.barraUnit} sem balanço`,
+    whyThisStep: isMale
+      ? `Na Barra Fixa, ganhar 1 repetição estrita por etapa consolida força real de dorsais e antebraço.${highImpactWeight ? ` Como você está com ${weightKg} kg, cada quilo perdido reduz direto a carga que seus braços precisam levantar!` : ''}`
+      : `Na isometria feminina, evoluir blocos de +4s por etapa fortalece bíceps e pegada sem inflamar os tendões do cotovelo.`,
+    exactWorkoutThisStep: isMale
+      ? currentMetrics.barras < 2
+        ? `Treino do Passo ${barraLadder.currentStepNumber}: 4x/sem — 5 séries de 3 barras negativas bem lentas (suba com banco/impulso e segure a descida por 5 segundos) + 4x10 puxadas pronadas no pulley/elástico + 3x25s pendurado na barra.`
+        : `Treino do Passo ${barraLadder.currentStepNumber}: 4x/sem — 5 séries submáximas de ${Math.max(1, currentMetrics.barras - 1)} repetições estritas + 2 séries finais com negativas lentas até completar ${nextBarraVal} reps limpas.`
+      : `Treino do Passo ${barraLadder.currentStepNumber}: 4x/sem — 5 séries de sustentação com queixo acima da barra tentando bater ${nextBarraVal}s (meta: somar 90s totais no treino) + remada australiana 4x12.`,
+    achievedEdital: barraPassed,
+    currentStepNumber: barraLadder.currentStepNumber,
+    totalSteps: barraLadder.totalSteps,
+    milestones: barraLadder.milestones
+  };
+
+  // 3. ABDOMINAL REMADOR
+  const abdLadder = buildHigherIsBetterLadder({
+    startVal: startMetrics.abdominais,
+    currentVal: currentMetrics.abdominais,
+    goalVal: c.abdominaisMin,
+    safeVal: c.abdominaisSafe,
+    stepSize: 4,
+    maxSteps: 6,
+    roundInt: true,
+    formatVal: (v) => `${Math.round(v)} reps`,
+    formatDelta: (d) => `+${Math.round(d)} reps`
+  });
+  const nextAbdVal = Math.round(abdLadder.nextStepVal);
+  const abdGainNow = Math.max(0, nextAbdVal - currentMetrics.abdominais);
+  const abdPassed = currentMetrics.abdominais >= c.abdominaisMin;
+
+  const abdominalNextPlan: TafNextStepPlan = {
+    key: 'abdominal',
+    title: 'Abdominal Remador (1 Minuto)',
+    startDisplay: `${startMetrics.abdominais} reps`,
+    currentDisplay: `${currentMetrics.abdominais} reps`,
+    nextStepDisplay: `${nextAbdVal} reps`,
+    editalDisplay: `${c.abdominaisMin} reps`,
+    nextStepDeltaLabel:
+      abdGainNow > 0
+        ? `Subir +${abdGainNow} reps em 60s (de ${currentMetrics.abdominais} para ${nextAbdVal})`
+        : `Manter acima de ${c.abdominaisSafe} reps limpas`,
+    whyThisStep: `Subir +4 repetições por etapa aumenta seu giro muscular sem perder a amplitude que o fiscal da AOCP exige.`,
+    exactWorkoutThisStep: `Treino do Passo ${abdLadder.currentStepNumber}: 4x/sem — 6 blocos de 20s acelerados buscando ${Math.max(10, Math.ceil(nextAbdVal / 2.6))} reps por bloco (20s descanso) + 1 teste oficial de 60s no sábado visando ${nextAbdVal} reps.`,
+    achievedEdital: abdPassed,
+    currentStepNumber: abdLadder.currentStepNumber,
+    totalSteps: abdLadder.totalSteps,
+    milestones: abdLadder.milestones
+  };
+
+  // 4. SALTO EM DISTÂNCIA
+  const saltoLadder = buildHigherIsBetterLadder({
+    startVal: startMetrics.saltoM,
+    currentVal: currentMetrics.saltoM,
+    goalVal: c.saltoMin,
+    safeVal: c.saltoSafe,
+    stepSize: 0.15,
+    maxSteps: 5,
+    roundInt: false,
+    formatVal: (v) => `${v.toFixed(2)} m`,
+    formatDelta: (d) => `+${d.toFixed(2)} m`
+  });
+  const nextSaltoVal = Number(saltoLadder.nextStepVal.toFixed(2));
+  const saltoGainNow = Number(Math.max(0, nextSaltoVal - currentMetrics.saltoM).toFixed(2));
+  const saltoPassed = currentMetrics.saltoM >= c.saltoMin;
+
+  const saltoNextPlan: TafNextStepPlan = {
+    key: 'salto',
+    title: 'Salto em Distância (Com Impulso)',
+    startDisplay: `${startMetrics.saltoM.toFixed(2)} m`,
+    currentDisplay: `${currentMetrics.saltoM.toFixed(2)} m`,
+    nextStepDisplay: `${nextSaltoVal.toFixed(2)} m`,
+    editalDisplay: `${c.saltoMin.toFixed(2)} m`,
+    nextStepDeltaLabel:
+      saltoGainNow > 0
+        ? `Ganhar +${saltoGainNow.toFixed(2)} m (de ${currentMetrics.saltoM.toFixed(2)}m para ${nextSaltoVal.toFixed(2)}m)`
+        : `Manter acima de ${c.saltoSafe.toFixed(2)} m sem queimar linha`,
+    whyThisStep: `A evolução no salto vem de potência explosiva + acerto das passadas até a tábua de impulsão.`,
+    exactWorkoutThisStep: `Treino do Passo ${saltoLadder.currentStepNumber}: 2x/sem — 4x6 saltos horizontais parados + 4x8 agachamentos com impulso + 6 saltos com corrida de 10–12 passadas buscando cravar ${nextSaltoVal.toFixed(2)}m.`,
+    achievedEdital: saltoPassed,
+    currentStepNumber: saltoLadder.currentStepNumber,
+    totalSteps: saltoLadder.totalSteps,
+    milestones: saltoLadder.milestones
+  };
+
+  // 5. NATAÇÃO 50m
+  const natacaoLadder = buildLowerIsBetterLadder({
+    startVal: startMetrics.natacaoSec,
+    currentVal: currentMetrics.natacaoSec,
+    goalVal: c.natacaoMaxSec,
+    safeVal: c.natacaoSafeSec,
+    stepSize: 5,
+    maxSteps: 6,
+    formatVal: (s) => `${Math.round(s)}s`,
+    formatDelta: (d) => `-${Math.round(Math.abs(d))}s`
+  });
+  const nextNatacaoSec = Math.round(natacaoLadder.nextStepVal);
+  const natDropNow = Math.max(0, currentMetrics.natacaoSec - nextNatacaoSec);
+  const natacaoPassed = currentMetrics.natacaoSec > 0 && currentMetrics.natacaoSec <= c.natacaoMaxSec;
+
+  const natacaoNextPlan: TafNextStepPlan = {
+    key: 'natacao',
+    title: 'Natação 50 Metros (Livre)',
+    startDisplay: `${startMetrics.natacaoSec}s`,
+    currentDisplay: `${currentMetrics.natacaoSec}s`,
+    nextStepDisplay: `${nextNatacaoSec}s`,
+    editalDisplay: `≤ ${c.natacaoMaxSec}s`,
+    nextStepDeltaLabel:
+      natDropNow > 0
+        ? `Baixar -${natDropNow}s (de ${currentMetrics.natacaoSec}s para ${nextNatacaoSec}s)`
+        : `Manter abaixo de ${c.natacaoSafeSec}s com virada limpa`,
+    whyThisStep: `Ajustando deslize na saída e respiração lateral a cada 3 braçadas, você corta 4s–6s logo nas primeiras sessões.`,
+    exactWorkoutThisStep: `Treino do Passo ${natacaoLadder.currentStepNumber}: 2–3x/sem — 8 tiros de 25m fortes (descanso 45s) + 4 tiros de 50m cronometrados visando bater ${nextNatacaoSec}s.`,
+    achievedEdital: natacaoPassed,
+    currentStepNumber: natacaoLadder.currentStepNumber,
+    totalSteps: natacaoLadder.totalSteps,
+    milestones: natacaoLadder.milestones
+  };
+
+  // 6. PESO CORPORAL (incluído na trilha se estiver acima do peso ideal)
+  const nextStepPlans: TafNextStepPlan[] = [
+    corridaNextPlan,
+    barraNextPlan,
+    abdominalNextPlan,
+    saltoNextPlan,
+    natacaoNextPlan
+  ];
+
+  if (weightKg > idealWeightMaxKg + 1.5) {
+    const weeklyLossStep = bmi >= 30 ? 0.9 : 0.6;
+    const shortTermGoalWeight = Math.max(
+      idealWeightMaxKg,
+      Number((weightKg - weeklyLossStep * Math.min(6, Math.max(4, profile.weeksUntilTaf))).toFixed(1))
+    );
+    const weightLadder = buildLowerIsBetterLadder({
+      startVal: startWeight,
+      currentVal: weightKg,
+      goalVal: shortTermGoalWeight,
+      safeVal: idealWeightMaxKg,
+      stepSize: weeklyLossStep,
+      maxSteps: 6,
+      formatVal: (w) => `${w.toFixed(1)} kg`,
+      formatDelta: (d) => `-${Math.abs(d).toFixed(1)} kg`
+    });
+    const nextWeightTarget = Number(weightLadder.nextStepVal.toFixed(1));
+    const kgDropNow = Number(Math.max(0, weightKg - nextWeightTarget).toFixed(1));
+
+    const weightPlan: TafNextStepPlan = {
+      key: 'peso',
+      title: 'Peso Corporal Tático (Força Relativa)',
+      startDisplay: `${startWeight.toFixed(1)} kg`,
+      currentDisplay: `${weightKg.toFixed(1)} kg (IMC ${bmi})`,
+      nextStepDisplay: `${nextWeightTarget.toFixed(1)} kg`,
+      editalDisplay: `${idealWeightMinKg}–${idealWeightMaxKg} kg`,
+      nextStepDeltaLabel: `Reduzir -${kgDropNow.toFixed(1)} kg (de ${weightKg.toFixed(1)} kg para ${nextWeightTarget.toFixed(1)} kg)`,
+      whyThisStep: `Cada -1 kg reduzido tira sobrecarga dos joelhos nos 2.400m (~3s a 4s mais rápido) e deixa a Barra Fixa muito mais leve!`,
+      exactWorkoutThisStep: `Meta do Passo ${weightLadder.currentStepNumber}: déficit calórico moderado (-400 kcal/dia), proteína alta (~${Math.round(idealWeightMaxKg * 1.8)}g/dia), água (${(weightKg * 0.035).toFixed(1)}L/dia) e 0 bebidas açucaradas até bater ${nextWeightTarget.toFixed(1)} kg.`,
+      achievedEdital: weightKg <= idealWeightMaxKg,
+      currentStepNumber: weightLadder.currentStepNumber,
+      totalSteps: weightLadder.totalSteps,
+      milestones: weightLadder.milestones
+    };
+    nextStepPlans.unshift(weightPlan);
+  }
+
+  // Diagnóstico individual dos 5 testes (mantido completo)
   const diagnostics: TafTestDiagnostic[] = [
     (() => {
       const cur = currentMetrics.barras;
@@ -343,17 +840,11 @@ export function generateTafAiCoachReport(
         status,
         gapSummary:
           diffMin > 0
-            ? `Faltam ${diffMin} ${c.barraUnit} para o mínimo do edital (${c.barraMin}) e ${diffSafe} ${c.barraUnit} para a zona segura (${c.barraSafe}).`
+            ? `Faltam ${diffMin} ${c.barraUnit} para o edital (${c.barraMin}). Próximo degrau da IA: chegar em ${nextBarraVal} ${c.barraUnit}.`
             : diffSafe > 0
-              ? `Você bate o mínimo (${c.barraMin}), mas está sem folga! Ganhe mais ${diffSafe} ${c.barraUnit} para não correr risco com fiscal rigoroso.`
-              : `Excelente folga! Acima da margem de segurança (${c.barraSafe} ${c.barraUnit}).`,
-        actionPlan: isMale
-          ? diffMin > 0
-            ? `Faça 4x/semana: 5 séries de barras negativas lentas (desça em 5s), 4 séries de puxada pronada com elástico/graviton até a falha e 3x20s pendurado para força de pegada.${highImpactWeight ? ' Reduzir peso corporal vai acelerar direto esse ganho.' : ''}`
-            : `Método Greasing the Groove: faça 4 séries submáximas ao longo do dia (ex: ${Math.max(3, cur - 1)} reps estritas sem balançar pernas, queixo acima da barra e extensão total dos cotovelos).`
-          : diffMin > 0
-            ? `Treine 4x/semana: 5 séries de isometria com queixo acima da barra segurando o máximo possível (meta: somar 90s totais no treino) + remada australiana 4x12 para fortalecer bíceps e dorsais.`
-            : `Faça 3x/semana 3 séries de sustentação visando bater ${c.barraSafe}s limpos, mantendo cotovelos fechados e respiração controlada.`
+              ? `Você bate o mínimo (${c.barraMin}), mas sem folga! Suba para ${c.barraSafe} ${c.barraUnit}.`
+              : `Excelente folga! Acima da margem segura (${c.barraSafe} ${c.barraUnit}).`,
+        actionPlan: barraNextPlan.exactWorkoutThisStep
       };
     })(),
     (() => {
@@ -372,14 +863,11 @@ export function generateTafAiCoachReport(
         status,
         gapSummary:
           diffMin > 0
-            ? `Faltam ${diffMin.toFixed(2)} m para o mínimo (${c.saltoMin.toFixed(2)} m) e ${diffSafe.toFixed(2)} m para margem segura.`
+            ? `Faltam ${diffMin.toFixed(2)} m para o mínimo (${c.saltoMin.toFixed(2)} m). Próximo degrau da IA: ${nextSaltoVal.toFixed(2)} m.`
             : diffSafe > 0
-              ? `Apto no limite! Busque ganhar +${diffSafe.toFixed(2)} m para evitar queima de linha na tábua de impulsão.`
-              : `Marca segura! Mantenha técnica de corrida de aproximação e aterrissagem sem cair para trás.`,
-        actionPlan:
-          diffMin > 0
-            ? `Inclua 2x/semana pliometria explosiva: 4x6 saltos horizontais parados, 4x8 agachamentos com salto e treino de marcação de passadas (10–12 passadas) para acertar a tábua sem queimar.`
-            : `Faça 1x/semana 6 saltos técnicos medidos com trena focando em projetar os braços para frente e flexionar os joelhos na queda na areia.`
+              ? `Apto no limite! Busque ganhar +${diffSafe.toFixed(2)} m para evitar queima de linha.`
+              : `Marca segura! Mantenha técnica de passada e aterrissagem.`,
+        actionPlan: saltoNextPlan.exactWorkoutThisStep
       };
     })(),
     (() => {
@@ -398,14 +886,11 @@ export function generateTafAiCoachReport(
         status,
         gapSummary:
           diffMin > 0
-            ? `Você está ${diffMin}s acima do limite máximo (${c.natacaoMaxSec}s). Precisa baixar ${diffMin}s para passar e ${diffSafe}s para nadar com folga.`
+            ? `Está ${diffMin}s acima do limite (${c.natacaoMaxSec}s). Próximo degrau da IA: baixar para ${nextNatacaoSec}s.`
             : diffSafe > 0
-              ? `Tempo dentro do limite, mas apertado (${c.natacaoMaxSec - cur}s de folga). Busque baixar ${diffSafe}s.`
-              : `Excelente! Você tem ${c.natacaoMaxSec - cur}s de folga abaixo do teto do edital.`,
-        actionPlan:
-          diffMin > 0
-            ? `Vá à piscina 2–3x/semana: faça 8 tiros de 25m em ritmo forte (descanso 45s) + 4 tiros de 50m cronometrados. Trabalhe saída do bloco/borda com deslize submerso (ganha 3–4s grátis) e respiração lateral a cada 3 braçadas.`
-            : `Mantenha 1–2 sessões semanais simulando 50m em piscina de 25m (com virada firme tocando a parede e impulsionando forte com as pernas).`
+              ? `Dentro do limite, mas apertado (${c.natacaoMaxSec - cur}s de folga). Busque ${c.natacaoSafeSec}s.`
+              : `Excelente! ${c.natacaoMaxSec - cur}s abaixo do teto do edital.`,
+        actionPlan: natacaoNextPlan.exactWorkoutThisStep
       };
     })(),
     (() => {
@@ -424,49 +909,42 @@ export function generateTafAiCoachReport(
         status,
         gapSummary:
           diffMin > 0
-            ? `Faltam ${diffMin} repetições para bater o mínimo (${c.abdominaisMin}) e ${diffSafe} para a zona segura (${c.abdominaisSafe}).`
+            ? `Faltam ${diffMin} reps para o mínimo (${c.abdominaisMin}). Próximo degrau da IA: bater ${nextAbdVal} reps.`
             : diffSafe > 0
-              ? `Apto, mas qualquer repetição invalidada pelo fiscal coloca em risco! Mire ${c.abdominaisSafe} reps limpas.`
-              : `Ótima margem de segurança! Continue validando a técnica oficial (braços estendidos atrás + cotovelos passando a linha dos joelhos).`,
-        actionPlan:
-          diffMin > 0
-            ? `Treine 4x/semana em formato EMOM: 6 séries de 20 segundos em ritmo acelerado (meta: 15–16 reps por bloco, descanso 20s) + 1 teste cronometrado de 60s aos sábados.`
-            : `Faça 2–3x/semana 3 séries de 45s mantendo cadência constante (cerca de 1 remador a cada 1,3s) sem perder a amplitude exigida pela banca AOCP.`
+              ? `Apto, mas sem folga para repetições invalidadas! Mire ${c.abdominaisSafe} reps.`
+              : `Ótima margem de segurança! Mantenha técnica estrita AOCP.`,
+        actionPlan: abdominalNextPlan.exactWorkoutThisStep
       };
     })(),
     (() => {
       const cur = currentMetrics.corridaTotalSec;
       const diffMin = cur - c.corridaMaxSec;
       const diffSafe = cur - c.corridaSafeSec;
-      const curPace = formatPacePerKm(cur);
-      const targetPace = formatPacePerKm(c.corridaMaxSec);
-      const safePace = formatPacePerKm(c.corridaSafeSec);
       const status: TafTestDiagnostic['status'] =
         cur <= 0 || cur > c.corridaMaxSec ? 'critico' : cur > c.corridaSafeSec ? 'no_limite' : 'seguro';
       return {
         key: 'corrida',
         title: '5. Corrida de 2.400 Metros',
-        currentDisplay: `${formatMmSs(cur)} (${curPace})`,
-        targetDisplay: `Máx. ${formatMmSs(c.corridaMaxSec)} (${targetPace})`,
-        safeTargetDisplay: `Folga: ${formatMmSs(c.corridaSafeSec)} (${safePace})`,
+        currentDisplay: `${formatMmSs(cur)} (${corridaNowPace})`,
+        targetDisplay: `Máx. ${formatMmSs(c.corridaMaxSec)} (${formatPacePerKm(c.corridaMaxSec)})`,
+        safeTargetDisplay: `Folga: ${formatMmSs(c.corridaSafeSec)} (${formatPacePerKm(c.corridaSafeSec)})`,
         percent: perTestPct.corrida,
         status,
         gapSummary:
           diffMin > 0
-            ? `Está ${formatMmSs(diffMin)} acima do teto (${formatMmSs(c.corridaMaxSec)}). Seu ritmo atual é ${curPace} e precisa atingir no mínimo ${targetPace}.`
+            ? `Está ${formatMmSs(diffMin)} acima do teto (${formatMmSs(c.corridaMaxSec)}). Próximo degrau seguro da IA: baixar para ${formatMmSs(nextCorridaSec)} (${corridaNextPace}).`
             : diffSafe > 0
-              ? `Dentro do tempo, mas com margem curta (${formatMmSs(c.corridaMaxSec - cur)}). Baixe ${formatMmSs(diffSafe)} para correr tranquilo no calor de PE.`
-              : `Excelente condicionamento aeróbico! ${formatMmSs(c.corridaMaxSec - cur)} abaixo do tempo máximo.`,
-        actionPlan:
-          diffMin > 0
-            ? `Treine 3x/semana: Dia A = Tiros 6x400m no ritmo alvo (${targetPace}, ou ~${Math.round(c.corridaMaxSec / 6)}s cada volta de 400m) com 90s trote; Dia B = Rodagem contínua leve de 25–30 min para base aeróbica; Dia C = Fartlek ou Simulado 2.400m medido.${highImpactWeight ? ' Atenção ao tênis com amortecimento e fortalecimento de panturrilha/canela.' : ''}`
-            : `Mantenha 2–3 treinos semanais: 1 treino intervalado (4x600m em ${safePace}), 1 rodagem leve de 30 min e 1 simulado oficial de 2.400m a cada 14 dias.`
+              ? `Dentro do tempo, mas apertado (${formatMmSs(c.corridaMaxSec - cur)} de folga). Baixe para ${formatMmSs(c.corridaSafeSec)}.`
+              : `Excelente condicionamento! ${formatMmSs(c.corridaMaxSec - cur)} abaixo do teto do edital.`,
+        actionPlan: corridaNextPlan.exactWorkoutThisStep
       };
     })()
   ];
 
-  // Prioridade #1: menor percentual de prontidão (pior prova)
+  // Prioridade #1: menor percentual de prontidão
   const priorityTest = [...diagnostics].sort((a, b) => a.percent - b.percent)[0];
+  const primaryNextStep =
+    nextStepPlans.find((p) => p.key === priorityTest.key) || corridaNextPlan;
 
   // Cálculo da Média de Evolução com base nos check-ins alimentados pelo aluno
   let evolution: TafEvolutionSummary = {
@@ -515,43 +993,99 @@ export function generateTafAiCoachReport(
     };
   }
 
-  // Monta distribuição semanal adaptada aos dias disponíveis do aluno
+  // Feedback Inteligente sobre Evolução & Próximo Passo
+  let evolutionFeedback: TafEvolutionFeedback;
+  if (history.length === 0) {
+    evolutionFeedback = {
+      badge: 'MÉDIA DE COMEÇO GERADA',
+      tone: 'start',
+      title: `Seu ponto de partida foi calculado (${age} anos • ${weightKg} kg • ${formatMmSs(currentMetrics.corridaTotalSec)} nos 2.400m)`,
+      message: `A IA criou sua escada progressiva personalizada. Seu 1º alvo imediato em "${primaryNextStep.title}" é sair de ${primaryNextStep.currentDisplay} para ${primaryNextStep.nextStepDisplay}. Clique em "Salvar & Alimentar IA" abaixo para travar seu ponto de partida!`,
+      nextCheckinSuggestion: 'Volte daqui a 5 a 7 dias, atualize seu peso e tempos novos e a IA destrava automaticamente o próximo degrau.'
+    };
+  } else if (history.length === 1) {
+    evolutionFeedback = {
+      badge: 'PONTO DE PARTIDA TRAVADO',
+      tone: 'start',
+      title: `Média de começo registrada! Agora cumpra o Passo ${primaryNextStep.currentStepNumber} da IA.`,
+      message: `Foco principal esta semana: ${primaryNextStep.title} → ${primaryNextStep.nextStepDeltaLabel}.${weightKg > idealWeightMaxKg + 1.5 ? ` Em paralelo, busque reduzir ~${bmi >= 30 ? '0,8' : '0,5'} kg de peso.` : ''}`,
+      nextCheckinSuggestion: 'Quando fizer seu próximo treino avaliado (em 5–7 dias), alimente a IA novamente para medir sua velocidade real de evolução!'
+    };
+  } else {
+    const prev = history[history.length - 2];
+    const last = history[history.length - 1];
+    const stepDelta = last.readinessScore - prev.readinessScore;
+    const runImprovedSec = prev.corridaTotalSec - last.corridaTotalSec;
+    const weightLostKg = Number((prev.weightKg - last.weightKg).toFixed(1));
+
+    if (stepDelta > 0 || runImprovedSec > 0 || weightLostKg > 0.2) {
+      const highlights: string[] = [];
+      if (stepDelta > 0) highlights.push(`+${stepDelta}% de prontidão`);
+      if (runImprovedSec > 0) highlights.push(`-${formatMmSs(runImprovedSec)} nos 2.400m`);
+      if (weightLostKg > 0.2) highlights.push(`-${weightLostKg} kg no peso`);
+      evolutionFeedback = {
+        badge: 'EVOLUÇÃO CONFIRMADA',
+        tone: 'up',
+        title: `Excelente progresso no último check-in (${highlights.join(' • ')})!`,
+        message: `Desde a sua média de começo você acumulou ${evolution.readinessDelta >= 0 ? '+' : ''}${evolution.readinessDelta}% (ritmo de ${evolution.avgReadinessGainPerWeek >= 0 ? '+' : ''}${evolution.avgReadinessGainPerWeek}%/semana). A IA já recalculou seu próximo passo: ${primaryNextStep.title} → ${primaryNextStep.nextStepDisplay}!`,
+        nextCheckinSuggestion: 'Continue alimentando a plataforma toda semana para recalibrar cada nova etapa até 100%.'
+      };
+    } else if (stepDelta === 0) {
+      evolutionFeedback = {
+        badge: 'PLATÔ DETECTADO',
+        tone: 'steady',
+        title: 'Suas marcas empataram com o último registro — hora de mudar o estímulo!',
+        message: `Para destravar o Passo ${primaryNextStep.currentStepNumber} em "${primaryNextStep.title}" (${primaryNextStep.nextStepDisplay}), aplique exatamente o treino progressivo abaixo e verifique sono e hidratação.`,
+        nextCheckinSuggestion: 'Siga o ajuste por 7 dias e registre o novo resultado para confirmar a quebra do platô.'
+      };
+    } else {
+      evolutionFeedback = {
+        badge: 'AJUSTE TÁTICO DA IA',
+        tone: 'alert',
+        title: `Queda pontual de ${stepDelta}% no último check-in — sem pânico, recalibramos sua rota!`,
+        message: `Cansaço acumulado, calor ou pouco descanso podem causar oscilação. Foque apenas no Passo ${primaryNextStep.currentStepNumber} de "${primaryNextStep.title}" (${primaryNextStep.nextStepDisplay}) sem exagerar no volume esta semana.`,
+        nextCheckinSuggestion: 'Recupere 48h antes do próximo teste e alimente a IA novamente para retomar a curva de subida.'
+      };
+    }
+  }
+
+  // Distribuição semanal adaptada aos dias disponíveis e ao Passo atual
   const days = Math.min(6, Math.max(3, profile.trainingDaysPerWeek || 4));
   const fullSplit = [
     {
       day: 'Dia 1 (Seg)',
-      focus: 'Força Barra + Corrida Intervalada',
-      details: `${isMale ? '5 séries Barra/Negativas' : '5 séries Isometria Barra'} + 6x400m tiros no pace ${formatPacePerKm(c.corridaMaxSec)} + 4x30 Remadores.`
+      focus: `Barra (Passo ${barraNextPlan.currentStepNumber}) + Corrida (Passo ${corridaNextPlan.currentStepNumber})`,
+      details: `${isMale ? `Meta Barra: ${nextBarraVal} reps` : `Meta Isometria: ${nextBarraVal}s`} + Corrida visando pace ${corridaNextPace} (alvo ${formatMmSs(nextCorridaSec)}).`
     },
     {
       day: 'Dia 2 (Ter)',
-      focus: 'Natação 50m + Pliometria Salto',
-      details: `8x25m velocidade na piscina + 4x6 saltos horizontais explosivos + core/prancha 3x45s.`
+      focus: `Natação (${nextNatacaoSec}s) + Salto (${nextSaltoVal.toFixed(2)}m)`,
+      details: `8x25m velocidade na piscina + 4x6 saltos horizontais + fortalecimento core/prancha 3x45s.`
     },
     {
       day: 'Dia 3 (Qua)',
-      focus: 'Base Aeróbica + Cadência Abdominal',
-      details: `Rodagem contínua 25–30 min ritmo conversável + 6x20s Abdominal Remador acelerado.`
+      focus: `Base Aeróbica + Remador (${nextAbdVal} reps)`,
+      details: `${highImpactWeight ? '25–30 min caminhada forte/trote leve ou bike (proteção articular)' : 'Rodagem contínua 25–30 min leve'} + 6x20s Abdominal Remador acelerado.`
     },
     {
       day: 'Dia 4 (Qui)',
-      focus: 'Foco no Ponto Fraco + Força',
-      details: `Sessão extra dedicada a "${priorityTest.title}" + fortalecimento dorsal/pegada e mobilidade.`
+      focus: `Foco no Próximo Passo: ${primaryNextStep.title}`,
+      details: primaryNextStep.exactWorkoutThisStep
     },
     {
       day: 'Dia 5 (Sex)',
-      focus: 'Natação Técnica + Salto Medido',
-      details: `4x50m cronometrados (meta ≤ ${c.natacaoSafeSec}s) + 6 saltos com marcação de passada.`
+      focus: 'Técnica de Prova + Mobilidade',
+      details: `4x50m piscina mirando ${nextNatacaoSec}s + 6 saltos medidos com marcação de passada + alongamento.`
     },
     {
       day: 'Dia 6 (Sáb)',
-      focus: 'Simulado Real TAF + Check-in na IA',
-      details: `Teste os 5 índices cronometrados e registre os resultados aqui na IA para recalcular sua média semanal!`
+      focus: 'Teste Semanal + Alimentar a IA',
+      details: `Meça seu peso + 5 provas e clique em "Salvar & Alimentar a IA" para liberar o próximo degrau da evolução!`
     }
   ];
   const weeklySplit =
     days === 3
-      ? [fullSplit[0], fullSplit[1], fullSplit[5]]
+      ? [fullSplit[0], fullSplit[3], fullSplit[5]]
       : days === 4
         ? [fullSplit[0], fullSplit[1], fullSplit[3], fullSplit[5]]
         : days === 5
@@ -560,10 +1094,10 @@ export function generateTafAiCoachReport(
 
   const coachHeadline =
     testsPassed === 5 && readinessScore >= 90
-      ? `Excelente nível operacional (${readinessScore}% de prontidão)! Todos os 5 índices batidos com folga — mantenha constância e alimente a IA semanalmente.`
+      ? `Nível operacional excelente (${readinessScore}% • 5/5)! Mantenha constância e alimente a IA semanalmente para segurar a folga.`
       : testsPassed === 5
-        ? `Você já bate os 5 mínimos (${readinessScore}% de prontidão), mas ainda está próximo do corte em "${priorityTest.title}". Ganhe margem de segurança!`
-        : `Atenção: você passa em ${testsPassed}/5 provas (${readinessScore}% de prontidão). Prioridade máxima agora: atacar "${priorityTest.title}" seguindo o plano abaixo!`;
+        ? `Você já bate os 5 mínimos (${readinessScore}%), mas ainda sem folga em "${priorityTest.title}". Próximo passo: ${primaryNextStep.nextStepDisplay}!`
+        : `Você passa em ${testsPassed}/5 provas (${readinessScore}%). A IA traçou sua escada de evolução — Próximo Passo agora: ${primaryNextStep.title} → ${primaryNextStep.nextStepDisplay}!`;
 
   return {
     bmi,
@@ -579,6 +1113,9 @@ export function generateTafAiCoachReport(
     priorityTest,
     diagnostics,
     evolution,
+    evolutionFeedback,
+    primaryNextStep,
+    nextStepPlans,
     weeklySplit,
     coachHeadline
   };

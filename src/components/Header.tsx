@@ -56,6 +56,7 @@ interface HeaderProps {
   onOpenRadar?: () => void;
   onOpenFlashcards?: () => void;
   onOpenTaf?: () => void;
+  hasPaidTafAccess?: boolean;
   onOpenPegadinhas?: () => void;
   onOpenCertificate?: () => void;
   onOpenRetaFinal?: () => void;
@@ -102,6 +103,7 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenRadar,
   onOpenFlashcards,
   onOpenTaf,
+  hasPaidTafAccess = false,
   onOpenPegadinhas,
   onOpenCertificate,
   onOpenRetaFinal,
@@ -1022,11 +1024,21 @@ export const Header: React.FC<HeaderProps> = ({
                         }}
                       >
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                          <Activity size={15} color="#c9a26b" />
+                          <Activity size={15} color={hasPaidTafAccess ? '#c9a26b' : '#f87171'} />
                           <span>Central TAF &amp; IA Coach</span>
                         </div>
-                        <span style={{ fontSize: '0.62rem', padding: '0.1rem 0.35rem', borderRadius: '4px', background: '#22c55e', color: '#07080a', fontWeight: 900 }}>
-                          IA COACH
+                        <span
+                          style={{
+                            fontSize: '0.62rem',
+                            padding: '0.1rem 0.35rem',
+                            borderRadius: '4px',
+                            background: hasPaidTafAccess ? '#22c55e' : 'rgba(239, 68, 68, 0.22)',
+                            color: hasPaidTafAccess ? '#07080a' : '#fca5a5',
+                            border: hasPaidTafAccess ? 'none' : '1px solid rgba(239, 68, 68, 0.45)',
+                            fontWeight: 900
+                          }}
+                        >
+                          {hasPaidTafAccess ? 'IA COACH' : '🔒 PAGANTES'}
                         </span>
                       </button>
                     )}

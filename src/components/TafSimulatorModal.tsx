@@ -24,7 +24,10 @@ import {
   Cloud,
   ChevronRight,
   Flame,
-  Dumbbell
+  Dumbbell,
+  Lock,
+  Compass,
+  ArrowRight
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { sound } from '../utils/sound';
@@ -34,10 +37,12 @@ import {
   type TafBiometricProfile,
   type TafEvolutionEntry,
   type TafMetricsSnapshot,
+  type TafNextStepPlan,
   getTafCriteriaByGender,
   formatMmSs,
   formatPacePerKm,
   getDefaultTafProfile,
+  getDefaultStartingMetrics,
   getLocalTafCoachData,
   fetchTafCoachDataFromCloud,
   saveTafCoachDataToCloud,
@@ -49,6 +54,8 @@ interface TafSimulatorModalProps {
   isOpen: boolean;
   onClose: () => void;
   userName?: string;
+  isPaidAccess?: boolean;
+  onRequestUpgrade?: () => void;
 }
 
 type ActiveTab = 'ia_coach' | 'calculadora' | 'cronometro' | 'treinamento';
@@ -56,10 +63,13 @@ type ActiveTab = 'ia_coach' | 'calculadora' | 'cronometro' | 'treinamento';
 export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
   isOpen,
   onClose,
-  userName = 'Soldado'
+  userName = 'Soldado',
+  isPaidAccess = false,
+  onRequestUpgrade
 }) => {
   const [activeTab, setActiveTab] = useState<ActiveTab>('ia_coach');
   const [gender, setGender] = useState<TafGender>('male');
+  const [selectedLadderKey, setSelectedLadderKey] = useState<TafNextStepPlan['key'] | 'all'>('all');
 
   // Biometria do aluno (alimenta a IA Coach Física)
   const [profile, setProfile] = useState<TafBiometricProfile>(() => getDefaultTafProfile('male'));
@@ -68,13 +78,14 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
   const [feedbackBanner, setFeedbackBanner] = useState<{ type: 'success' | 'info'; text: string } | null>(null);
 
-  // Índices atuais das 5 provas oficiais PMPE / AOCP
-  const [barras, setBarras] = useState<number>(5);
-  const [salto, setSalto] = useState<number>(3.6);
-  const [natacaoSec, setNatacaoSec] = useState<number>(55);
-  const [abdominais, setAbdominais] = useState<number>(40);
-  const [corridaMin, setCorridaMin] = useState<number>(11);
-  const [corridaSec, setCorridaSec] = useState<number>(20);
+  // Índices atuais das 5 provas oficiais PMPE / AOCP (inicia com marcas realistas de partida até o aluno preencher)
+  const defaultStart = getDefaultStartingMetrics('male');
+  const [barras, setBarras] = useState<number>(defaultStart.barras);
+  const [salto, setSalto] = useState<number>(defaultStart.saltoM);
+  const [natacaoSec, setNatacaoSec] = useState<number>(defaultStart.natacaoSec);
+  const [abdominais, setAbdominais] = useState<number>(defaultStart.abdominais);
+  const [corridaMin, setCorridaMin] = useState<number>(Math.floor(defaultStart.corridaTotalSec / 60));
+  const [corridaSec, setCorridaSec] = useState<number>(defaultStart.corridaTotalSec % 60);
 
   // Cronômetro Tático
   const [stopwatchSeconds, setStopwatchSeconds] = useState(60);
@@ -82,9 +93,9 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
   const [isTimerRunning, setIsTimerRunning] = useState(false);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  // Carrega dados biométricos + histórico de evolução da conta na nuvem/local ao abrir
+  // Carrega dados biométricos + histórico de evolução da conta na nuvem/local ao abrir (somente para pagantes)
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || !isPaidAccess) return;
     let cancelled = false;
 
     const applyLoadedData = (data: { profile: TafBiometricProfile; history: TafEvolutionEntry[] }) => {
@@ -101,20 +112,14 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
         setAbdominais(last.abdominais);
         setCorridaMin(Math.floor(last.corridaTotalSec / 60));
         setCorridaSec(last.corridaTotalSec % 60);
-      } else if (data.profile.gender === 'female') {
-        setBarras(25);
-        setSalto(2.8);
-        setNatacaoSec(65);
-        setAbdominais(36);
-        setCorridaMin(13);
-        setCorridaSec(20);
       } else {
-        setBarras(5);
-        setSalto(3.6);
-        setNatacaoSec(55);
-        setAbdominais(40);
-        setCorridaMin(11);
-        setCorridaSec(20);
+        const starter = getDefaultStartingMetrics(data.profile.gender);
+        setBarras(starter.barras);
+        setSalto(starter.saltoM);
+        setNatacaoSec(starter.natacaoSec);
+        setAbdominais(starter.abdominais);
+        setCorridaMin(Math.floor(starter.corridaTotalSec / 60));
+        setCorridaSec(starter.corridaTotalSec % 60);
       }
     };
 
@@ -135,7 +140,7 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [isOpen, userName]);
+  }, [isOpen, isPaidAccess, userName]);
 
   useEffect(() => {
     return () => {
@@ -147,28 +152,22 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
     setFeedbackBanner({ type, text });
     setTimeout(() => {
       setFeedbackBanner((cur) => (cur?.text === text ? null : cur));
-    }, 4500);
+    }, 5200);
   };
 
-  // Alterna sexo e ajusta referências quando não há histórico compatível
+  // Alterna sexo e ajusta referências quando não há histórico salvo
   const handleSelectGender = (newGender: TafGender) => {
     sound.playClick();
     setGender(newGender);
     setProfile((prev) => ({ ...prev, gender: newGender }));
-    if (newGender === 'male') {
-      setBarras(5);
-      setSalto(3.6);
-      setNatacaoSec(55);
-      setAbdominais(40);
-      setCorridaMin(11);
-      setCorridaSec(20);
-    } else {
-      setBarras(25);
-      setSalto(2.8);
-      setNatacaoSec(65);
-      setAbdominais(36);
-      setCorridaMin(13);
-      setCorridaSec(20);
+    if (history.length === 0) {
+      const starter = getDefaultStartingMetrics(newGender);
+      setBarras(starter.barras);
+      setSalto(starter.saltoM);
+      setNatacaoSec(starter.natacaoSec);
+      setAbdominais(starter.abdominais);
+      setCorridaMin(Math.floor(starter.corridaTotalSec / 60));
+      setCorridaSec(starter.corridaTotalSec % 60);
     }
   };
 
@@ -230,7 +229,7 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
         history
       });
       setProfile(saved.profile);
-      showToast('Ficha biométrica salva na sua conta! A IA já recalibrando suas recomendações.', 'success');
+      showToast('Dados pessoais salvos! Sua Média de Começo e Próximo Passo foram recalibrados.', 'success');
     } finally {
       setIsSyncing(false);
     }
@@ -271,15 +270,20 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
       setHistory(saved.history);
       setCheckinNote('');
 
-      if (entry.testsPassed === 5) {
+      if (saved.history.length === 1) {
+        showToast(
+          `Média de Começo travada (${entry.weightKg}kg • ${formatMmSs(entry.corridaTotalSec)} nos 2.400m)! Confira seu Próximo Passo #1 logo abaixo.`,
+          'success'
+        );
+      } else if (entry.testsPassed === 5) {
         confetti({ particleCount: 75, spread: 70, origin: { y: 0.6 } });
         showToast(
-          `Evolução #${saved.history.length} registrada (${entry.readinessScore}% • 5/5 APTO)! Parabéns, continue elevando a folga!`,
+          `Evolução #${saved.history.length} registrada (${entry.readinessScore}% • 5/5 APTO)! Parabéns, continue elevando sua folga!`,
           'success'
         );
       } else {
         showToast(
-          `Evolução #${saved.history.length} alimentada na IA (${entry.readinessScore}% • ${entry.testsPassed}/5)! Média semanal atualizada.`,
+          `Evolução #${saved.history.length} alimentada na IA! A plataforma recalculou sua média e liberou o Próximo Passo atualizado.`,
           'success'
         );
       }
@@ -298,7 +302,7 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
         profile: { ...profile, gender },
         history: nextHistory
       });
-      showToast('Registro removido e média recalculada.', 'info');
+      showToast('Registro removido e trilha de evolução recalculada.', 'info');
     } finally {
       setIsSyncing(false);
     }
@@ -354,7 +358,7 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
     else setStopwatchSeconds(13 * 60 + 30);
   };
 
-  // Impressão da Ficha Oficial + Diagnóstico da IA
+  // Impressão da Ficha Oficial + Próximo Passo da IA
   const handlePrintTafPlan = () => {
     sound.playLevelUp();
     const printWindow = window.open('', '_blank');
@@ -375,15 +379,15 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
           .table { width: 100%; border-collapse: collapse; margin-top: 10px; }
           .table th, .table td { border: 1px solid #444; padding: 7px 10px; text-align: left; }
           .table th { background: #e2e8f0; font-weight: 800; }
-          .verdict { margin-top: 16px; padding: 12px; border: 2px solid ${results.isTotalApto ? '#16a34a' : '#dc2626'}; background: ${results.isTotalApto ? '#f0fdf4' : '#fef2f2'}; font-weight: 900; font-size: 11.5pt; text-align: center; }
+          .verdict { margin-top: 16px; padding: 12px; border: 2px solid ${results.isTotalApto ? '#16a34a' : '#dc2626'}; background: ${results.isTotalApto ? '#f0fdf4' : '#fef2f2'}; font-weight: 900; font-size: 11pt; text-align: center; }
           .plan-box { margin-top: 16px; border-left: 4px solid #b45309; padding-left: 12px; }
         </style>
       </head>
       <body>
         <div class="header">
           <h1>BASE 35 • POLÍCIA MILITAR DE PERNAMBUCO (EDITAL SOLDADO / AOCP)</h1>
-          <div>RELATÓRIO INDIVIDUAL DE APTIDÃO FÍSICA (TAF) & IA COACH</div>
-          <div style="font-size: 9pt; margin-top: 4px;">Candidato: <strong>${userName}</strong> | Sexo: <strong>${gender === 'male' ? 'Masculino' : 'Feminino'}</strong> | Data: <strong>${new Date().toLocaleDateString('pt-BR')}</strong></div>
+          <div>TRILHA DE EVOLUÇÃO PROGRESSIVA TAF &amp; IA COACH FÍSICO</div>
+          <div style="font-size: 9pt; margin-top: 4px;">Candidato: <strong>${userName}</strong> | Idade: <strong>${profile.age} anos</strong> | Sexo: <strong>${gender === 'male' ? 'Masculino' : 'Feminino'}</strong> | Data: <strong>${new Date().toLocaleDateString('pt-BR')}</strong></div>
         </div>
 
         <div class="bio">
@@ -396,23 +400,23 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
         <table class="table">
           <thead>
             <tr>
-              <th>Etapa / Prova Oficial</th>
-              <th>Mínimo Edital</th>
-              <th>Seu Índice</th>
-              <th>Status</th>
-              <th>O que fazer (IA)</th>
+              <th>Prova / Meta</th>
+              <th>Média de Começo</th>
+              <th>Hoje</th>
+              <th>Próximo Passo IA</th>
+              <th>Meta Edital</th>
             </tr>
           </thead>
           <tbody>
-            ${aiReport.diagnostics
+            ${aiReport.nextStepPlans
               .map(
-                (d) => `
+                (p) => `
               <tr>
-                <td><strong>${d.title}</strong></td>
-                <td>${d.targetDisplay}</td>
-                <td>${d.currentDisplay}</td>
-                <td><strong>${d.status === 'critico' ? 'INAPTO' : d.status === 'no_limite' ? 'APTO (LIMITE)' : 'APTO (SEGURO)'}</strong></td>
-                <td>${d.gapSummary}</td>
+                <td><strong>${p.title}</strong></td>
+                <td>${p.startDisplay}</td>
+                <td>${p.currentDisplay}</td>
+                <td><strong>${p.nextStepDisplay}</strong></td>
+                <td>${p.editalDisplay}</td>
               </tr>
             `
               )
@@ -421,12 +425,12 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
         </table>
 
         <div class="verdict">
-          PARECER DA IA BASE 35: ${aiReport.coachHeadline}
+          PRÓXIMO PASSO PRIORITÁRIO: ${aiReport.primaryNextStep.title} → ${aiReport.primaryNextStep.nextStepDeltaLabel}
         </div>
 
         <div class="plan-box">
-          <h3>Prioridade #1 Definida pela IA (${aiReport.priorityTest.title}):</h3>
-          <p>${aiReport.priorityTest.actionPlan}</p>
+          <h3>Treino Exato para Cumprir Esta Etapa:</h3>
+          <p>${aiReport.primaryNextStep.exactWorkoutThisStep}</p>
           <p><strong>Orientação Corporal:</strong> ${aiReport.weightAdvice}</p>
         </div>
       </body>
@@ -440,6 +444,102 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
   };
 
   if (!isOpen) return null;
+
+  // BLOQUEIO DEFINITIVO DE SEGURANÇA: Quem NÃO é pagante jamais acessa o conteúdo do TAF
+  if (!isPaidAccess) {
+    return (
+      <div
+        style={{
+          position: 'fixed',
+          inset: 0,
+          zIndex: 100060,
+          background: 'rgba(3, 5, 10, 0.94)',
+          backdropFilter: 'blur(12px)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '1rem'
+        }}
+      >
+        <div
+          style={{
+            width: '100%',
+            maxWidth: '480px',
+            background: 'linear-gradient(180deg, #12141c 0%, #090a0f 100%)',
+            border: '1.5px solid rgba(201, 162, 107, 0.45)',
+            borderRadius: '18px',
+            padding: '1.75rem',
+            textAlign: 'center',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: '0.9rem',
+            boxShadow: '0 24px 60px rgba(0, 0, 0, 0.8)'
+          }}
+        >
+          <div
+            style={{
+              width: '58px',
+              height: '58px',
+              borderRadius: '14px',
+              background: 'rgba(239, 68, 68, 0.14)',
+              border: '1px solid rgba(239, 68, 68, 0.45)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              color: '#f87171'
+            }}
+          >
+            <Lock size={28} />
+          </div>
+          <h3 style={{ margin: 0, fontSize: '1.18rem', fontWeight: 900, color: '#ffffff' }}>
+            Central TAF &amp; IA Coach — Exclusivo Pagantes
+          </h3>
+          <p style={{ margin: 0, fontSize: '0.86rem', color: '#cbd5e1', lineHeight: 1.5 }}>
+            A Central TAF com IA Coach Físico (peso, altura, idade, média de começo e trilha automática de próximo passo) está liberada <strong>somente para alunos pagantes da BASE 35</strong>.
+          </p>
+          <div style={{ display: 'flex', gap: '0.65rem', width: '100%', marginTop: '0.4rem' }}>
+            {onRequestUpgrade && (
+              <button
+                onClick={() => {
+                  onClose();
+                  onRequestUpgrade();
+                }}
+                style={{
+                  flex: 1,
+                  padding: '0.78rem 1rem',
+                  borderRadius: '11px',
+                  background: 'linear-gradient(135deg, #22c55e, #15803d)',
+                  border: 'none',
+                  color: '#ffffff',
+                  fontWeight: 900,
+                  fontSize: '0.88rem',
+                  cursor: 'pointer'
+                }}
+              >
+                Liberar Acesso Agora
+              </button>
+            )}
+            <button
+              onClick={onClose}
+              style={{
+                padding: '0.78rem 1.1rem',
+                borderRadius: '11px',
+                background: 'rgba(255, 255, 255, 0.07)',
+                border: '1px solid rgba(255, 255, 255, 0.15)',
+                color: '#cbd5e1',
+                fontWeight: 800,
+                fontSize: '0.85rem',
+                cursor: 'pointer'
+              }}
+            >
+              Fechar
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   const statusMeta = (status: 'critico' | 'no_limite' | 'seguro') => {
     if (status === 'seguro') {
@@ -465,6 +565,45 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
       border: 'rgba(239, 68, 68, 0.45)'
     };
   };
+
+  const feedbackToneStyle = (() => {
+    const tone = aiReport.evolutionFeedback.tone;
+    if (tone === 'up') {
+      return {
+        bg: 'linear-gradient(135deg, rgba(34, 197, 94, 0.16), rgba(10, 15, 22, 0.96))',
+        border: 'rgba(34, 197, 94, 0.45)',
+        badgeBg: 'rgba(34, 197, 94, 0.22)',
+        accent: '#4ade80'
+      };
+    }
+    if (tone === 'steady') {
+      return {
+        bg: 'linear-gradient(135deg, rgba(245, 158, 11, 0.14), rgba(10, 15, 22, 0.96))',
+        border: 'rgba(245, 158, 11, 0.45)',
+        badgeBg: 'rgba(245, 158, 11, 0.22)',
+        accent: '#fbbf24'
+      };
+    }
+    if (tone === 'alert') {
+      return {
+        bg: 'linear-gradient(135deg, rgba(239, 68, 68, 0.14), rgba(10, 15, 22, 0.96))',
+        border: 'rgba(239, 68, 68, 0.45)',
+        badgeBg: 'rgba(239, 68, 68, 0.22)',
+        accent: '#f87171'
+      };
+    }
+    return {
+      bg: 'linear-gradient(135deg, rgba(201, 162, 107, 0.16), rgba(10, 15, 22, 0.96))',
+      border: 'rgba(201, 162, 107, 0.45)',
+      badgeBg: 'rgba(201, 162, 107, 0.22)',
+      accent: '#e2c396'
+    };
+  })();
+
+  const visibleNextStepPlans =
+    selectedLadderKey === 'all'
+      ? aiReport.nextStepPlans
+      : aiReport.nextStepPlans.filter((p) => p.key === selectedLadderKey);
 
   const recentChartEntries = history.slice(-10);
 
@@ -500,7 +639,7 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
         {/* ================= BARRA SUPERIOR COMPACTA (BASE 35) ================= */}
         <div
           style={{
-            padding: '0.75rem 1.15rem',
+            padding: '0.72rem 1.15rem',
             background: 'linear-gradient(90deg, rgba(201, 162, 107, 0.12) 0%, rgba(16, 18, 25, 0.96) 55%, rgba(34, 197, 94, 0.08) 100%)',
             borderBottom: '1px solid rgba(201, 162, 107, 0.24)',
             display: 'flex',
@@ -511,7 +650,6 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
             flexShrink: 0
           }}
         >
-          {/* Título */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem' }}>
             <div
               style={{
@@ -540,23 +678,21 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                     fontWeight: 900,
                     padding: '0.14rem 0.5rem',
                     borderRadius: '999px',
-                    background: 'rgba(201, 162, 107, 0.16)',
-                    border: '1px solid rgba(201, 162, 107, 0.45)',
-                    color: '#e2c396'
+                    background: 'rgba(34, 197, 94, 0.16)',
+                    border: '1px solid rgba(34, 197, 94, 0.45)',
+                    color: '#86efac'
                   }}
                 >
-                  PMPE • AOCP
+                  EXCLUSIVO PAGANTES • PMPE
                 </span>
               </div>
               <div style={{ fontSize: '0.73rem', color: '#94a3b8' }}>
-                Candidato: <strong style={{ color: '#e2e8f0' }}>{userName}</strong> • Diagnóstico biométrico e evolução contínua por IA
+                Candidato: <strong style={{ color: '#e2e8f0' }}>{userName}</strong> • Média de começo, trilha progressiva e próximo passo automático por IA
               </div>
             </div>
           </div>
 
-          {/* Controles Direitos: Sexo + Prontidão + Imprimir + Fechar */}
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-            {/* Seletor de Sexo Compacto */}
             <div
               style={{
                 display: 'flex',
@@ -598,7 +734,6 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
               </button>
             </div>
 
-            {/* Indicador Rápido de Prontidão */}
             <div
               style={{
                 padding: '0.34rem 0.7rem',
@@ -615,7 +750,7 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
 
             <button
               onClick={handlePrintTafPlan}
-              title="Imprimir Ficha Oficial + Diagnóstico IA"
+              title="Imprimir Ficha Oficial + Próximo Passo da IA"
               style={{
                 padding: '0.4rem 0.75rem',
                 borderRadius: '9px',
@@ -666,7 +801,7 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
             justifyContent: 'space-between',
             flexWrap: 'wrap',
             gap: '0.45rem',
-            padding: '0.55rem 1.15rem',
+            padding: '0.52rem 1.15rem',
             background: 'rgba(7, 9, 14, 0.9)',
             borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
             flexShrink: 0
@@ -675,7 +810,7 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
           <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
             {(
               [
-                { id: 'ia_coach', label: 'IA Coach & Evolução', icon: <Brain size={15} />, badge: 'IA' },
+                { id: 'ia_coach', label: 'IA Coach & Próximo Passo', icon: <Brain size={15} />, badge: 'IA' },
                 { id: 'calculadora', label: 'Simulador 5 Provas', icon: <Target size={15} /> },
                 { id: 'cronometro', label: 'Cronômetro Tático', icon: <Timer size={15} /> },
                 { id: 'treinamento', label: 'Planilha 8 Semanas', icon: <Calendar size={15} /> }
@@ -704,8 +839,7 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                     cursor: 'pointer',
                     display: 'flex',
                     alignItems: 'center',
-                    gap: '0.4rem',
-                    transition: 'all 0.15s ease'
+                    gap: '0.4rem'
                   }}
                 >
                   {tab.icon}
@@ -735,17 +869,17 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                 ? 'Sincronizando com sua conta...'
                 : history.length > 0
                   ? `${history.length} check-in(s) salvo(s) na nuvem`
-                  : 'Pronto para o 1º registro'}
+                  : 'Informe seus dados reais para gerar sua média de começo'}
             </span>
           </div>
         </div>
 
-        {/* ================= CONTEÚDO ROLÁVEL AMPLO (~86% DA TELA) ================= */}
+        {/* ================= CONTEÚDO ROLÁVEL AMPLO ================= */}
         <div
           style={{
             flex: 1,
             overflowY: 'auto',
-            padding: '1.15rem 1.25rem 1.5rem',
+            padding: '1.1rem 1.25rem 1.5rem',
             display: 'flex',
             flexDirection: 'column',
             gap: '1.1rem'
@@ -755,7 +889,7 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
           {feedbackBanner && (
             <div
               style={{
-                padding: '0.75rem 1rem',
+                padding: '0.78rem 1rem',
                 borderRadius: '12px',
                 background:
                   feedbackBanner.type === 'success' ? 'rgba(34, 197, 94, 0.14)' : 'rgba(56, 189, 248, 0.14)',
@@ -777,96 +911,108 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
           )}
 
           {/* ================================================================= */}
-          {/* ABA 1: IA COACH FÍSICO & EVOLUÇÃO CONTÍNUA                        */}
+          {/* ABA 1: IA COACH — MÉDIA DE COMEÇO + PRÓXIMO PASSO CONTÍNUO        */}
           {/* ================================================================= */}
           {activeTab === 'ia_coach' && (
             <>
-              {/* Painel Executivo da IA */}
+              {/* BANNER PRINCIPAL: STATUS DA EVOLUÇÃO & PRÓXIMO PASSO DA IA */}
               <div
                 style={{
                   borderRadius: '16px',
-                  padding: '1.15rem 1.25rem',
-                  background:
-                    aiReport.testsPassed === 5
-                      ? 'linear-gradient(135deg, rgba(22, 163, 74, 0.16) 0%, rgba(12, 16, 24, 0.95) 60%, rgba(201, 162, 107, 0.12) 100%)'
-                      : 'linear-gradient(135deg, rgba(201, 162, 107, 0.14) 0%, rgba(12, 16, 24, 0.96) 60%, rgba(239, 68, 68, 0.12) 100%)',
-                  border:
-                    aiReport.testsPassed === 5
-                      ? '1px solid rgba(34, 197, 94, 0.4)'
-                      : '1px solid rgba(201, 162, 107, 0.35)',
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
-                  gap: '1rem',
-                  alignItems: 'center'
+                  padding: '1.1rem 1.25rem',
+                  background: feedbackToneStyle.bg,
+                  border: `1.5px solid ${feedbackToneStyle.border}`,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.7rem'
                 }}
               >
-                {/* Score Prontidão */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
-                  <div
-                    style={{
-                      width: '78px',
-                      height: '78px',
-                      borderRadius: '50%',
-                      background: `conic-gradient(${aiReport.readinessScore >= 85 ? '#22c55e' : aiReport.readinessScore >= 65 ? '#f59e0b' : '#ef4444'} ${aiReport.readinessScore * 3.6}deg, rgba(255,255,255,0.08) 0deg)`,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      flexShrink: 0
-                    }}
-                  >
-                    <div
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.6rem' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', flexWrap: 'wrap' }}>
+                    <span
                       style={{
-                        width: '62px',
-                        height: '62px',
-                        borderRadius: '50%',
-                        background: '#0b0d13',
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'center',
-                        justifyContent: 'center'
+                        fontSize: '0.68rem',
+                        fontWeight: 900,
+                        padding: '0.18rem 0.6rem',
+                        borderRadius: '999px',
+                        background: feedbackToneStyle.badgeBg,
+                        color: feedbackToneStyle.accent,
+                        letterSpacing: '0.05em'
                       }}
                     >
-                      <span style={{ fontSize: '1.15rem', fontWeight: 900, color: '#ffffff', lineHeight: 1 }}>
-                        {aiReport.readinessScore}%
-                      </span>
-                      <span style={{ fontSize: '0.6rem', color: '#94a3b8', fontWeight: 800 }}>TAF IA</span>
-                    </div>
+                      🤖 {aiReport.evolutionFeedback.badge}
+                    </span>
+                    <span style={{ fontSize: '0.76rem', color: '#cbd5e1', fontWeight: 800 }}>
+                      {profile.age} anos • {profile.weightKg} kg • {(profile.heightCm / 100).toFixed(2)}m (IMC {aiReport.bmi}) • Prontidão {aiReport.readinessScore}%
+                    </span>
                   </div>
-                  <div>
-                    <div style={{ fontSize: '0.72rem', fontWeight: 900, color: '#e2c396', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-                      Diagnóstico da IA Coach
-                    </div>
-                    <div style={{ fontSize: '0.96rem', fontWeight: 900, color: '#ffffff', marginTop: '0.15rem' }}>
-                      {aiReport.testsPassed}/5 Provas no Índice • IMC {aiReport.bmi}
-                    </div>
-                    <div style={{ fontSize: '0.77rem', color: aiReport.bmiColor, fontWeight: 700, marginTop: '0.1rem' }}>
-                      {aiReport.bmiLabel}
-                    </div>
-                  </div>
-                </div>
 
-                {/* Resumo + Prioridade #1 */}
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                  <div style={{ fontSize: '0.84rem', color: '#e2e8f0', lineHeight: 1.45 }}>
-                    {aiReport.coachHeadline}
-                  </div>
-                  <div
+                  <span
                     style={{
+                      fontSize: '0.75rem',
+                      fontWeight: 900,
+                      color: '#fbbf24',
                       display: 'inline-flex',
                       alignItems: 'center',
-                      gap: '0.4rem',
-                      fontSize: '0.78rem',
-                      fontWeight: 800,
-                      color: '#fbbf24'
+                      gap: '0.35rem'
                     }}
                   >
                     <Flame size={14} />
-                    <span>Foco #1 agora: {aiReport.priorityTest.title} ({aiReport.priorityTest.percent}%)</span>
+                    <span>Prioridade #1: {aiReport.primaryNextStep.title}</span>
+                  </span>
+                </div>
+
+                <div style={{ fontSize: '1.02rem', fontWeight: 900, color: '#ffffff', lineHeight: 1.35 }}>
+                  {aiReport.evolutionFeedback.title}
+                </div>
+
+                <div style={{ fontSize: '0.84rem', color: '#e2e8f0', lineHeight: 1.5 }}>
+                  {aiReport.evolutionFeedback.message}
+                </div>
+
+                {/* Strip visual do Próximo Passo Imediato */}
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(185px, 1fr))',
+                    gap: '0.65rem',
+                    marginTop: '0.15rem'
+                  }}
+                >
+                  <div style={{ padding: '0.65rem 0.8rem', borderRadius: '11px', background: 'rgba(0,0,0,0.38)', border: '1px solid rgba(255,255,255,0.08)' }}>
+                    <div style={{ fontSize: '0.66rem', color: '#94a3b8', fontWeight: 800 }}>MÉDIA DE COMEÇO</div>
+                    <div style={{ fontSize: '0.96rem', fontWeight: 900, color: '#cbd5e1', marginTop: '0.15rem' }}>
+                      {aiReport.primaryNextStep.startDisplay}
+                    </div>
                   </div>
+                  <div style={{ padding: '0.65rem 0.8rem', borderRadius: '11px', background: 'rgba(0,0,0,0.38)', border: '1px solid rgba(255,255,255,0.12)' }}>
+                    <div style={{ fontSize: '0.66rem', color: '#94a3b8', fontWeight: 800 }}>SUA MARCA HOJE</div>
+                    <div style={{ fontSize: '0.96rem', fontWeight: 900, color: '#ffffff', marginTop: '0.15rem' }}>
+                      {aiReport.primaryNextStep.currentDisplay}
+                    </div>
+                  </div>
+                  <div style={{ padding: '0.65rem 0.8rem', borderRadius: '11px', background: 'rgba(34, 197, 94, 0.14)', border: '1.5px solid rgba(34, 197, 94, 0.5)' }}>
+                    <div style={{ fontSize: '0.66rem', color: '#86efac', fontWeight: 900 }}>
+                      🎯 PRÓXIMO PASSO DA IA (PASSO {aiReport.primaryNextStep.currentStepNumber}/{aiReport.primaryNextStep.totalSteps})
+                    </div>
+                    <div style={{ fontSize: '1.02rem', fontWeight: 900, color: '#4ade80', marginTop: '0.15rem' }}>
+                      {aiReport.primaryNextStep.nextStepDisplay}
+                    </div>
+                  </div>
+                  <div style={{ padding: '0.65rem 0.8rem', borderRadius: '11px', background: 'rgba(201, 162, 107, 0.1)', border: '1px solid rgba(201, 162, 107, 0.35)' }}>
+                    <div style={{ fontSize: '0.66rem', color: '#e2c396', fontWeight: 800 }}>META FINAL DO EDITAL</div>
+                    <div style={{ fontSize: '0.96rem', fontWeight: 900, color: '#e2c396', marginTop: '0.15rem' }}>
+                      {aiReport.primaryNextStep.editalDisplay}
+                    </div>
+                  </div>
+                </div>
+
+                <div style={{ fontSize: '0.76rem', color: '#94a3b8' }}>
+                  💡 {aiReport.evolutionFeedback.nextCheckinSuggestion}
                 </div>
               </div>
 
-              {/* GRID PRINCIPAL: BIOMETRIA + ALIMENTAR IA */}
+              {/* GRID PRINCIPAL: DADOS PESSOAIS + ALIMENTAR IA */}
               <div
                 style={{
                   display: 'grid',
@@ -874,7 +1020,7 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                   gap: '1rem'
                 }}
               >
-                {/* CARD A: FICHA BIOMÉTRICA */}
+                {/* CARD 1: DADOS PESSOAIS & BIOMETRIA */}
                 <div
                   style={{
                     background: 'rgba(255, 255, 255, 0.028)',
@@ -883,14 +1029,14 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                     padding: '1.15rem',
                     display: 'flex',
                     flexDirection: 'column',
-                    gap: '0.85rem'
+                    gap: '0.82rem'
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                       <Scale size={18} color="#e2c396" />
-                      <h3 style={{ margin: 0, fontSize: '0.96rem', fontWeight: 900, color: '#ffffff' }}>
-                        1. Sua Biometria &amp; Rotina
+                      <h3 style={{ margin: 0, fontSize: '0.95rem', fontWeight: 900, color: '#ffffff' }}>
+                        1. Seus Dados Pessoais (Idade, Peso, Altura)
                       </h3>
                     </div>
                     <span
@@ -907,15 +1053,37 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                     </span>
                   </div>
 
-                  {/* Inputs Biométricos em Grade 3x2 */}
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '0.65rem' }}>
-                    <label style={{ display: 'flex', flexDirection: 'column', gap: '0.28rem' }}>
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                      <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#94a3b8' }}>Idade (anos)</span>
+                      <input
+                        type="number"
+                        min={16}
+                        max={60}
+                        value={profile.age}
+                        onChange={(e) =>
+                          setProfile((p) => ({ ...p, age: Math.max(16, parseInt(e.target.value, 10) || 18) }))
+                        }
+                        style={{
+                          padding: '0.52rem',
+                          borderRadius: '9px',
+                          background: '#07090f',
+                          border: '1px solid rgba(201, 162, 107, 0.35)',
+                          color: '#ffffff',
+                          fontWeight: 900,
+                          fontSize: '0.96rem',
+                          textAlign: 'center'
+                        }}
+                      />
+                    </label>
+
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
                       <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#94a3b8' }}>Peso (kg)</span>
                       <input
                         type="number"
                         step="0.5"
                         min={35}
-                        max={180}
+                        max={190}
                         value={profile.weightKg}
                         onChange={(e) =>
                           setProfile((p) => ({ ...p, weightKg: Math.max(35, parseFloat(e.target.value) || 0) }))
@@ -927,13 +1095,13 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                           border: '1px solid rgba(201, 162, 107, 0.35)',
                           color: '#ffffff',
                           fontWeight: 900,
-                          fontSize: '0.95rem',
+                          fontSize: '0.96rem',
                           textAlign: 'center'
                         }}
                       />
                     </label>
 
-                    <label style={{ display: 'flex', flexDirection: 'column', gap: '0.28rem' }}>
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
                       <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#94a3b8' }}>Altura (cm)</span>
                       <input
                         type="number"
@@ -950,37 +1118,14 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                           border: '1px solid rgba(201, 162, 107, 0.35)',
                           color: '#ffffff',
                           fontWeight: 900,
-                          fontSize: '0.95rem',
+                          fontSize: '0.96rem',
                           textAlign: 'center'
                         }}
                       />
                     </label>
 
-                    <label style={{ display: 'flex', flexDirection: 'column', gap: '0.28rem' }}>
-                      <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#94a3b8' }}>Idade</span>
-                      <input
-                        type="number"
-                        min={16}
-                        max={60}
-                        value={profile.age}
-                        onChange={(e) =>
-                          setProfile((p) => ({ ...p, age: Math.max(16, parseInt(e.target.value, 10) || 18) }))
-                        }
-                        style={{
-                          padding: '0.52rem',
-                          borderRadius: '9px',
-                          background: '#07090f',
-                          border: '1px solid rgba(201, 162, 107, 0.35)',
-                          color: '#ffffff',
-                          fontWeight: 900,
-                          fontSize: '0.95rem',
-                          textAlign: 'center'
-                        }}
-                      />
-                    </label>
-
-                    <label style={{ display: 'flex', flexDirection: 'column', gap: '0.28rem' }}>
-                      <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#94a3b8' }}>Nível Atual</span>
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                      <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#94a3b8' }}>Nível Físico</span>
                       <select
                         value={profile.fitnessLevel}
                         onChange={(e) =>
@@ -1003,7 +1148,7 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                       </select>
                     </label>
 
-                    <label style={{ display: 'flex', flexDirection: 'column', gap: '0.28rem' }}>
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
                       <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#94a3b8' }}>Dias/Semana</span>
                       <select
                         value={profile.trainingDaysPerWeek}
@@ -1027,7 +1172,7 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                       </select>
                     </label>
 
-                    <label style={{ display: 'flex', flexDirection: 'column', gap: '0.28rem' }}>
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
                       <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#94a3b8' }}>Semanas p/ TAF</span>
                       <input
                         type="number"
@@ -1051,16 +1196,15 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                     </label>
                   </div>
 
-                  {/* Alerta de Altura Edital + Conselho IMC */}
                   <div
                     style={{
-                      padding: '0.68rem 0.85rem',
+                      padding: '0.64rem 0.85rem',
                       borderRadius: '10px',
                       background: aiReport.heightCheckPassed ? 'rgba(34, 197, 94, 0.09)' : 'rgba(239, 68, 68, 0.12)',
                       border: aiReport.heightCheckPassed
                         ? '1px solid rgba(34, 197, 94, 0.3)'
                         : '1px solid rgba(239, 68, 68, 0.4)',
-                      fontSize: '0.78rem',
+                      fontSize: '0.77rem',
                       color: aiReport.heightCheckPassed ? '#86efac' : '#fca5a5',
                       display: 'flex',
                       alignItems: 'flex-start',
@@ -1073,16 +1217,17 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
 
                   <div
                     style={{
-                      padding: '0.72rem 0.85rem',
+                      padding: '0.7rem 0.85rem',
                       borderRadius: '10px',
                       background: 'rgba(255, 255, 255, 0.03)',
                       border: '1px solid rgba(255, 255, 255, 0.09)',
-                      fontSize: '0.8rem',
+                      fontSize: '0.79rem',
                       color: '#cbd5e1',
                       lineHeight: 1.48
                     }}
                   >
-                    <strong style={{ color: aiReport.bmiColor }}>Análise Corporal IA:</strong> {aiReport.weightAdvice}
+                    <strong style={{ color: aiReport.bmiColor }}>IMC {aiReport.bmi} ({aiReport.bmiLabel}):</strong>{' '}
+                    {aiReport.weightAdvice}
                   </div>
 
                   <button
@@ -1090,7 +1235,7 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                     disabled={isSyncing}
                     style={{
                       marginTop: 'auto',
-                      padding: '0.65rem 1rem',
+                      padding: '0.62rem 1rem',
                       borderRadius: '10px',
                       background: 'rgba(201, 162, 107, 0.16)',
                       border: '1px solid rgba(201, 162, 107, 0.45)',
@@ -1105,39 +1250,38 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                     }}
                   >
                     <Save size={15} />
-                    <span>Salvar Biometria na Minha Conta</span>
+                    <span>Salvar Dados Pessoais</span>
                   </button>
                 </div>
 
-                {/* CARD B: ALIMENTAR A IA COM EVOLUÇÃO DE HOJE */}
+                {/* CARD 2: O QUE VOCÊ FAZ HOJE -> ALIMENTAR A IA */}
                 <div
                   style={{
-                    background: 'linear-gradient(180deg, rgba(34, 197, 94, 0.06) 0%, rgba(15, 18, 25, 0.9) 100%)',
-                    border: '1px solid rgba(34, 197, 94, 0.34)',
+                    background: 'linear-gradient(180deg, rgba(34, 197, 94, 0.06) 0%, rgba(15, 18, 25, 0.92) 100%)',
+                    border: '1px solid rgba(34, 197, 94, 0.35)',
                     borderRadius: '16px',
                     padding: '1.15rem',
                     display: 'flex',
                     flexDirection: 'column',
-                    gap: '0.8rem'
+                    gap: '0.78rem'
                   }}
                 >
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                       <Sparkles size={18} color="#4ade80" />
-                      <h3 style={{ margin: 0, fontSize: '0.96rem', fontWeight: 900, color: '#ffffff' }}>
-                        2. Alimentar a IA (Check-in de Hoje)
+                      <h3 style={{ margin: 0, fontSize: '0.95rem', fontWeight: 900, color: '#ffffff' }}>
+                        2. Alimente a IA com Suas Marcas de Hoje
                       </h3>
                     </div>
                     <span style={{ fontSize: '0.7rem', fontWeight: 800, color: '#86efac' }}>
-                      Gera média de evolução
+                      {history.length === 0 ? 'Define média de começo' : `Check-in #${history.length + 1}`}
                     </span>
                   </div>
 
                   <div style={{ fontSize: '0.78rem', color: '#94a3b8' }}>
-                    Informe o que você conseguiu fazer hoje nos 5 testes e clique em registrar. A IA compara com seus registros anteriores e ajusta sua rota automaticamente:
+                    Digite quanto você faz <strong>hoje</strong> (ex: 2.400m em 15:00, 1 barra...). A cada novo treino que você alimentar, a IA mede sua evolução e atualiza seu próximo passo:
                   </div>
 
-                  {/* Mini-grade dos 5 índices */}
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))', gap: '0.55rem' }}>
                     <label style={{ display: 'flex', flexDirection: 'column', gap: '0.22rem' }}>
                       <span style={{ fontSize: '0.7rem', fontWeight: 800, color: '#cbd5e1' }}>
@@ -1230,7 +1374,7 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                         <input
                           type="number"
                           min={5}
-                          max={30}
+                          max={35}
                           value={corridaMin}
                           onChange={(e) => setCorridaMin(Math.max(0, parseInt(e.target.value, 10) || 0))}
                           style={{
@@ -1268,11 +1412,11 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
 
                   <input
                     type="text"
-                    placeholder="Observação do treino de hoje (opcional — ex: Pista quente, melhorei 1 barra)"
+                    placeholder="Observação opcional (ex: Corri na pista de manhã, melhorei a respiração)"
                     value={checkinNote}
                     onChange={(e) => setCheckinNote(e.target.value)}
                     style={{
-                      padding: '0.58rem 0.75rem',
+                      padding: '0.56rem 0.75rem',
                       borderRadius: '9px',
                       background: '#07090f',
                       border: '1px solid rgba(255, 255, 255, 0.14)',
@@ -1302,12 +1446,236 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                     }}
                   >
                     <TrendingUp size={17} />
-                    <span>Registrar Evolução de Hoje (Alimentar IA)</span>
+                    <span>
+                      {history.length === 0
+                        ? 'Salvar Média de Começo & Ativar IA'
+                        : 'Alimentar IA & Atualizar Próximo Passo'}
+                    </span>
                   </button>
                 </div>
               </div>
 
-              {/* CARD DE MÉDIA DE EVOLUÇÃO & GRÁFICO HISTÓRICO */}
+              {/* =============================================================== */}
+              {/* SEÇÃO 3: TRILHA PROGRESSIVA DA IA — DEGRAU A DEGRAU             */}
+              {/* =============================================================== */}
+              <div
+                style={{
+                  background: 'rgba(255, 255, 255, 0.025)',
+                  border: '1px solid rgba(201, 162, 107, 0.32)',
+                  borderRadius: '16px',
+                  padding: '1.15rem',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.9rem'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.6rem' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    <Compass size={19} color="#4ade80" />
+                    <div>
+                      <h3 style={{ margin: 0, fontSize: '0.98rem', fontWeight: 900, color: '#ffffff' }}>
+                        3. Sua Escada de Evolução &amp; Próximo Passo (Média de Começo → Edital)
+                      </h3>
+                      <div style={{ fontSize: '0.74rem', color: '#94a3b8' }}>
+                        A IA divide seu objetivo em etapas alcançáveis para sua idade ({profile.age} anos) e peso ({profile.weightKg} kg). Cumpra o degrau em destaque, alimente o sistema e o próximo passo libera automaticamente!
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Filtro rápido por prova */}
+                  <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
+                    <button
+                      onClick={() => setSelectedLadderKey('all')}
+                      style={{
+                        padding: '0.28rem 0.62rem',
+                        borderRadius: '8px',
+                        border: 'none',
+                        background: selectedLadderKey === 'all' ? '#c9a26b' : 'rgba(255,255,255,0.06)',
+                        color: selectedLadderKey === 'all' ? '#090a0e' : '#cbd5e1',
+                        fontSize: '0.72rem',
+                        fontWeight: 900,
+                        cursor: 'pointer'
+                      }}
+                    >
+                      Todas ({aiReport.nextStepPlans.length})
+                    </button>
+                    {aiReport.nextStepPlans.map((plan) => (
+                      <button
+                        key={plan.key}
+                        onClick={() => setSelectedLadderKey(plan.key)}
+                        style={{
+                          padding: '0.28rem 0.62rem',
+                          borderRadius: '8px',
+                          border: 'none',
+                          background: selectedLadderKey === plan.key ? '#22c55e' : 'rgba(255,255,255,0.06)',
+                          color: selectedLadderKey === plan.key ? '#06120a' : '#cbd5e1',
+                          fontSize: '0.72rem',
+                          fontWeight: 900,
+                          cursor: 'pointer'
+                        }}
+                      >
+                        {plan.key === 'peso'
+                          ? 'Peso'
+                          : plan.key === 'corrida'
+                            ? 'Corrida 2.400m'
+                            : plan.key === 'barra'
+                              ? 'Barra'
+                              : plan.key === 'abdominal'
+                                ? 'Abdominal'
+                                : plan.key === 'salto'
+                                  ? 'Salto'
+                                  : 'Natação'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Cards de Escada Progressiva */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}>
+                  {visibleNextStepPlans.map((plan) => (
+                    <div
+                      key={plan.key}
+                      style={{
+                        padding: '1rem',
+                        borderRadius: '14px',
+                        background: 'rgba(7, 9, 15, 0.78)',
+                        border:
+                          plan.key === aiReport.primaryNextStep.key
+                            ? '1.5px solid rgba(34, 197, 94, 0.5)'
+                            : '1px solid rgba(255, 255, 255, 0.09)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '0.7rem'
+                      }}
+                    >
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                          <span style={{ fontSize: '0.92rem', fontWeight: 900, color: '#ffffff' }}>
+                            {plan.title}
+                          </span>
+                          {plan.key === aiReport.primaryNextStep.key && (
+                            <span
+                              style={{
+                                fontSize: '0.66rem',
+                                fontWeight: 900,
+                                padding: '0.14rem 0.5rem',
+                                borderRadius: '999px',
+                                background: 'rgba(245, 158, 11, 0.2)',
+                                color: '#fbbf24'
+                              }}
+                            >
+                              🔥 PRIORIDADE #1
+                            </span>
+                          )}
+                        </div>
+                        <span
+                          style={{
+                            fontSize: '0.76rem',
+                            fontWeight: 900,
+                            padding: '0.2rem 0.65rem',
+                            borderRadius: '999px',
+                            background: plan.achievedEdital ? 'rgba(34, 197, 94, 0.16)' : 'rgba(56, 189, 248, 0.14)',
+                            color: plan.achievedEdital ? '#4ade80' : '#7dd3fc'
+                          }}
+                        >
+                          Próximo Passo: {plan.nextStepDeltaLabel}
+                        </span>
+                      </div>
+
+                      {/* Linha horizontal dos degraus (Média de Começo -> Passo 1 -> Passo 2 -> ... -> Edital) */}
+                      <div style={{ display: 'flex', alignItems: 'stretch', gap: '0.45rem', overflowX: 'auto', paddingBottom: '0.2rem' }}>
+                        {plan.milestones.map((m, idx) => (
+                          <React.Fragment key={`${plan.key}_${m.stepNumber}`}>
+                            <div
+                              style={{
+                                minWidth: '122px',
+                                flex: 1,
+                                padding: '0.55rem 0.65rem',
+                                borderRadius: '10px',
+                                background: m.isCurrentNextStep
+                                  ? 'linear-gradient(135deg, rgba(34, 197, 94, 0.2), rgba(21, 128, 61, 0.16))'
+                                  : m.isCompleted
+                                    ? 'rgba(34, 197, 94, 0.08)'
+                                    : m.isEditalGoal
+                                      ? 'rgba(201, 162, 107, 0.1)'
+                                      : 'rgba(255, 255, 255, 0.03)',
+                                border: m.isCurrentNextStep
+                                  ? '1.5px solid #22c55e'
+                                  : m.isCompleted
+                                    ? '1px solid rgba(34, 197, 94, 0.32)'
+                                    : m.isEditalGoal
+                                      ? '1px solid rgba(201, 162, 107, 0.42)'
+                                      : '1px solid rgba(255, 255, 255, 0.08)',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: '0.16rem'
+                              }}
+                            >
+                              <div
+                                style={{
+                                  fontSize: '0.64rem',
+                                  fontWeight: 900,
+                                  textTransform: 'uppercase',
+                                  color: m.isCurrentNextStep
+                                    ? '#4ade80'
+                                    : m.isStart
+                                      ? '#94a3b8'
+                                      : m.isCompleted
+                                        ? '#86efac'
+                                        : m.isEditalGoal
+                                          ? '#e2c396'
+                                          : '#94a3b8'
+                                }}
+                              >
+                                {m.isCurrentNextStep
+                                  ? `🎯 ${m.label} (AGORA)`
+                                  : m.isStart
+                                    ? '📍 Começo'
+                                    : m.isCompleted
+                                      ? `✓ ${m.label}`
+                                      : m.label}
+                              </div>
+                              <div style={{ fontSize: '0.9rem', fontWeight: 900, color: '#ffffff' }}>
+                                {m.targetDisplay}
+                              </div>
+                              <div style={{ fontSize: '0.68rem', color: m.isCurrentNextStep ? '#bbf7d0' : '#94a3b8', fontWeight: 700 }}>
+                                {m.deltaLabel}
+                              </div>
+                            </div>
+                            {idx < plan.milestones.length - 1 && (
+                              <div style={{ display: 'flex', alignItems: 'center', color: '#475569', flexShrink: 0 }}>
+                                <ArrowRight size={14} />
+                              </div>
+                            )}
+                          </React.Fragment>
+                        ))}
+                      </div>
+
+                      <div style={{ fontSize: '0.79rem', color: '#cbd5e1', lineHeight: 1.48 }}>
+                        <strong style={{ color: '#e2c396' }}>Por que este passo agora:</strong> {plan.whyThisStep}
+                      </div>
+
+                      <div
+                        style={{
+                          padding: '0.62rem 0.78rem',
+                          borderRadius: '9px',
+                          background: 'rgba(34, 197, 94, 0.07)',
+                          borderLeft: '3px solid #22c55e',
+                          fontSize: '0.79rem',
+                          color: '#e2e8f0',
+                          lineHeight: 1.48
+                        }}
+                      >
+                        <strong style={{ color: '#4ade80' }}>Como bater este próximo passo:</strong> {plan.exactWorkoutThisStep}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* =============================================================== */}
+              {/* SEÇÃO 4: MÉDIA DE EVOLUÇÃO & HISTÓRICO ALIMENTADO               */}
+              {/* =============================================================== */}
               <div
                 style={{
                   background: 'rgba(255, 255, 255, 0.025)',
@@ -1323,12 +1691,12 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                   <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                     <TrendingUp size={18} color="#38bdf8" />
                     <h3 style={{ margin: 0, fontSize: '0.96rem', fontWeight: 900, color: '#ffffff' }}>
-                      3. Média de Evolução &amp; Histórico Alimentado
+                      4. Curva Real de Evolução &amp; Histórico Alimentado
                     </h3>
                   </div>
                   <span style={{ fontSize: '0.74rem', color: '#94a3b8' }}>
                     {history.length === 0
-                      ? 'Nenhum check-in registrado ainda'
+                      ? 'Nenhum check-in salvo ainda'
                       : `${history.length} check-in(s) • ${aiReport.evolution.daysTracked || 1} dia(s) acompanhado(s)`}
                   </span>
                 </div>
@@ -1336,26 +1704,25 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                 {history.length === 0 ? (
                   <div
                     style={{
-                      padding: '1.1rem',
+                      padding: '1rem',
                       borderRadius: '12px',
                       background: 'rgba(56, 189, 248, 0.07)',
                       border: '1px dashed rgba(56, 189, 248, 0.35)',
                       color: '#bae6fd',
-                      fontSize: '0.84rem',
+                      fontSize: '0.83rem',
                       lineHeight: 1.5
                     }}
                   >
-                    <strong>Comece agora sua linha do tempo física:</strong> ajuste seu peso, altura e os índices que você faz hoje acima e clique em <strong>“Registrar Evolução de Hoje”</strong>. A cada novo treino que você alimentar, a IA calcula sua <strong>média semanal de evolução</strong> e estima em quantas semanas você alcança 100% de aprovação!
+                    Clique em <strong>“Salvar Média de Começo &amp; Ativar IA”</strong> no card 2 para gravar seu marco zero na nuvem. A cada treino que você alimentar, este gráfico mostra sua curva real de crescimento e calcula automaticamente quantas semanas faltam para 100%.
                   </div>
                 ) : (
                   <>
-                    {/* KPIs de Evolução */}
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '0.7rem' }}>
                       <div style={{ padding: '0.75rem', borderRadius: '12px', background: 'rgba(0,0,0,0.35)', border: '1px solid rgba(255,255,255,0.08)' }}>
                         <div style={{ fontSize: '0.7rem', color: '#94a3b8', fontWeight: 700 }}>MÉDIA SEMANAL</div>
                         <div
                           style={{
-                            fontSize: '1.25rem',
+                            fontSize: '1.22rem',
                             fontWeight: 900,
                             color:
                               history.length < 2
@@ -1375,29 +1742,29 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
 
                       <div style={{ padding: '0.75rem', borderRadius: '12px', background: 'rgba(0,0,0,0.35)', border: '1px solid rgba(255,255,255,0.08)' }}>
                         <div style={{ fontSize: '0.7rem', color: '#94a3b8', fontWeight: 700 }}>EVOLUÇÃO TOTAL</div>
-                        <div style={{ fontSize: '1.25rem', fontWeight: 900, color: '#e2c396' }}>
+                        <div style={{ fontSize: '1.22rem', fontWeight: 900, color: '#e2c396' }}>
                           {history.length < 2
-                            ? `Base: ${history[0].readinessScore}%`
+                            ? `Começo: ${history[0].readinessScore}%`
                             : `${aiReport.evolution.readinessDelta >= 0 ? '+' : ''}${aiReport.evolution.readinessDelta}% prontidão`}
                         </div>
                       </div>
 
                       <div style={{ padding: '0.75rem', borderRadius: '12px', background: 'rgba(0,0,0,0.35)', border: '1px solid rgba(255,255,255,0.08)' }}>
                         <div style={{ fontSize: '0.7rem', color: '#94a3b8', fontWeight: 700 }}>PREVISÃO P/ 100%</div>
-                        <div style={{ fontSize: '1.15rem', fontWeight: 900, color: '#38bdf8' }}>
+                        <div style={{ fontSize: '1.14rem', fontWeight: 900, color: '#38bdf8' }}>
                           {history.length < 2
                             ? 'Registre 2+ dias'
                             : aiReport.evolution.estimatedWeeksTo100 === 0
                               ? '🏆 100% Batido!'
                               : aiReport.evolution.estimatedWeeksTo100 !== null
                                 ? `~${aiReport.evolution.estimatedWeeksTo100} semana(s)`
-                                : 'Acelere treinos'}
+                                : 'Ajuste estímulo'}
                         </div>
                       </div>
 
                       <div style={{ padding: '0.75rem', borderRadius: '12px', background: 'rgba(0,0,0,0.35)', border: '1px solid rgba(255,255,255,0.08)' }}>
                         <div style={{ fontSize: '0.7rem', color: '#94a3b8', fontWeight: 700 }}>VARIAÇÃO DE PESO</div>
-                        <div style={{ fontSize: '1.25rem', fontWeight: 900, color: '#ffffff' }}>
+                        <div style={{ fontSize: '1.22rem', fontWeight: 900, color: '#ffffff' }}>
                           {history.length < 2
                             ? `${history[0].weightKg} kg`
                             : `${aiReport.evolution.weightDeltaKg > 0 ? '+' : ''}${aiReport.evolution.weightDeltaKg} kg`}
@@ -1405,7 +1772,6 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                       </div>
                     </div>
 
-                    {/* Deltas por Prova (quando 2+ registros) */}
                     {history.length >= 2 && (
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
                         {[
@@ -1466,13 +1832,13 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                       </div>
                     )}
 
-                    {/* Gráfico Visual de Barras da Evolução */}
+                    {/* Gráfico Visual */}
                     <div
                       style={{
                         display: 'flex',
                         alignItems: 'flex-end',
                         gap: '0.6rem',
-                        height: '126px',
+                        height: '124px',
                         padding: '0.75rem 0.85rem 0.5rem',
                         borderRadius: '12px',
                         background: 'rgba(0, 0, 0, 0.35)',
@@ -1481,7 +1847,7 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                       }}
                     >
                       {recentChartEntries.map((item, idx) => {
-                        const barH = Math.max(18, Math.round((item.readinessScore / 100) * 76));
+                        const barH = Math.max(18, Math.round((item.readinessScore / 100) * 74));
                         const dt = new Date(item.recordedAt);
                         const dateStr = `${String(dt.getDate()).padStart(2, '0')}/${String(dt.getMonth() + 1).padStart(2, '0')}`;
                         return (
@@ -1522,13 +1888,14 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                       })}
                     </div>
 
-                    {/* Tabela Compacta dos Últimos Registros */}
+                    {/* Log dos últimos check-ins */}
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', maxHeight: '185px', overflowY: 'auto' }}>
                       {[...history]
                         .reverse()
                         .slice(0, 8)
-                        .map((item) => {
+                        .map((item, revIdx) => {
                           const dt = new Date(item.recordedAt);
+                          const isBaseline = revIdx === history.length - 1;
                           return (
                             <div
                               key={item.id}
@@ -1548,7 +1915,7 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                             >
                               <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', flexWrap: 'wrap' }}>
                                 <strong style={{ color: '#e2c396' }}>
-                                  {dt.toLocaleDateString('pt-BR')}
+                                  {dt.toLocaleDateString('pt-BR')} {isBaseline ? '(Começo)' : ''}
                                 </strong>
                                 <span>{item.weightKg}kg</span>
                                 <span>• Barra: <strong>{item.barras}</strong></span>
@@ -1596,109 +1963,7 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                 )}
               </div>
 
-              {/* DIAGNÓSTICO DETALHADO DOS 5 TESTES (O QUE FALTA & O QUE FAZER) */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                  <Target size={18} color="#e2c396" />
-                  <h3 style={{ margin: 0, fontSize: '0.96rem', fontWeight: 900, color: '#ffffff' }}>
-                    4. O que Falta &amp; O que Você Deve Fazer em Cada Prova
-                  </h3>
-                </div>
-
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
-                    gap: '0.85rem'
-                  }}
-                >
-                  {aiReport.diagnostics.map((d) => {
-                    const meta = statusMeta(d.status);
-                    return (
-                      <div
-                        key={d.key}
-                        style={{
-                          background: 'rgba(255, 255, 255, 0.025)',
-                          border: `1px solid ${meta.border}`,
-                          borderRadius: '14px',
-                          padding: '1rem',
-                          display: 'flex',
-                          flexDirection: 'column',
-                          gap: '0.6rem'
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem' }}>
-                          <span style={{ fontSize: '0.88rem', fontWeight: 900, color: '#ffffff' }}>{d.title}</span>
-                          <span
-                            style={{
-                              fontSize: '0.68rem',
-                              fontWeight: 900,
-                              padding: '0.16rem 0.5rem',
-                              borderRadius: '999px',
-                              background: meta.bg,
-                              color: meta.color,
-                              flexShrink: 0
-                            }}
-                          >
-                            {meta.label} • {d.percent}%
-                          </span>
-                        </div>
-
-                        {/* Barra de Progresso */}
-                        <div
-                          style={{
-                            width: '100%',
-                            height: '7px',
-                            borderRadius: '999px',
-                            background: 'rgba(255, 255, 255, 0.08)',
-                            overflow: 'hidden'
-                          }}
-                        >
-                          <div
-                            style={{
-                              width: `${Math.min(100, Math.max(4, d.percent))}%`,
-                              height: '100%',
-                              background: meta.color,
-                              borderRadius: '999px',
-                              transition: 'width 0.3s ease'
-                            }}
-                          />
-                        </div>
-
-                        <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.35rem', fontSize: '0.74rem', color: '#94a3b8' }}>
-                          <span>
-                            Atual: <strong style={{ color: '#ffffff' }}>{d.currentDisplay}</strong>
-                          </span>
-                          <span>
-                            Edital: <strong style={{ color: '#e2c396' }}>{d.targetDisplay}</strong>
-                          </span>
-                          <span>{d.safeTargetDisplay}</span>
-                        </div>
-
-                        <div style={{ fontSize: '0.79rem', color: '#e2e8f0', lineHeight: 1.45 }}>
-                          <strong style={{ color: meta.color }}>O que falta:</strong> {d.gapSummary}
-                        </div>
-
-                        <div
-                          style={{
-                            fontSize: '0.78rem',
-                            color: '#cbd5e1',
-                            lineHeight: 1.45,
-                            padding: '0.58rem 0.7rem',
-                            borderRadius: '9px',
-                            background: 'rgba(0, 0, 0, 0.35)',
-                            borderLeft: `3px solid ${meta.color}`
-                          }}
-                        >
-                          <strong style={{ color: '#ffffff' }}>Treino recomendado pela IA:</strong> {d.actionPlan}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* ROTINA SEMANAL ADAPTADA */}
+              {/* SEÇÃO 5: SEMANA TÁTICA ADAPTADA AO PASSO ATUAL */}
               <div
                 style={{
                   background: 'rgba(201, 162, 107, 0.05)',
@@ -1718,16 +1983,16 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                     </h3>
                   </div>
                   <span style={{ fontSize: '0.73rem', color: '#e2c396', fontWeight: 800 }}>
-                    Priorizando: {aiReport.priorityTest.title}
+                    Calibrada p/ Passo {aiReport.primaryNextStep.currentStepNumber} • {profile.age} anos • {profile.weightKg} kg
                   </span>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.7rem' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(225px, 1fr))', gap: '0.7rem' }}>
                   {aiReport.weeklySplit.map((w) => (
                     <div
                       key={w.day}
                       style={{
-                        padding: '0.8rem',
+                        padding: '0.82rem',
                         borderRadius: '11px',
                         background: 'rgba(7, 9, 15, 0.78)',
                         border: '1px solid rgba(255, 255, 255, 0.09)',
@@ -1740,20 +2005,78 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                         {w.day}
                       </div>
                       <div style={{ fontSize: '0.84rem', fontWeight: 900, color: '#ffffff' }}>{w.focus}</div>
-                      <div style={{ fontSize: '0.76rem', color: '#cbd5e1', lineHeight: 1.42 }}>{w.details}</div>
+                      <div style={{ fontSize: '0.76rem', color: '#cbd5e1', lineHeight: 1.44 }}>{w.details}</div>
                     </div>
                   ))}
+                </div>
+              </div>
+
+              {/* SEÇÃO 6: RAIO-X INDIVIDUAL DAS 5 PROVAS */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  <Target size={18} color="#e2c396" />
+                  <h3 style={{ margin: 0, fontSize: '0.95rem', fontWeight: 900, color: '#ffffff' }}>
+                    6. Raio-X Individual das 5 Provas Oficiais
+                  </h3>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(295px, 1fr))', gap: '0.8rem' }}>
+                  {aiReport.diagnostics.map((d) => {
+                    const meta = statusMeta(d.status);
+                    return (
+                      <div
+                        key={d.key}
+                        style={{
+                          background: 'rgba(255, 255, 255, 0.025)',
+                          border: `1px solid ${meta.border}`,
+                          borderRadius: '14px',
+                          padding: '0.95rem',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '0.55rem'
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem' }}>
+                          <span style={{ fontSize: '0.87rem', fontWeight: 900, color: '#ffffff' }}>{d.title}</span>
+                          <span
+                            style={{
+                              fontSize: '0.68rem',
+                              fontWeight: 900,
+                              padding: '0.15rem 0.5rem',
+                              borderRadius: '999px',
+                              background: meta.bg,
+                              color: meta.color,
+                              flexShrink: 0
+                            }}
+                          >
+                            {meta.label} • {d.percent}%
+                          </span>
+                        </div>
+
+                        <div style={{ width: '100%', height: '6px', borderRadius: '999px', background: 'rgba(255, 255, 255, 0.08)', overflow: 'hidden' }}>
+                          <div style={{ width: `${Math.min(100, Math.max(4, d.percent))}%`, height: '100%', background: meta.color }} />
+                        </div>
+
+                        <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.35rem', fontSize: '0.74rem', color: '#94a3b8' }}>
+                          <span>Hoje: <strong style={{ color: '#ffffff' }}>{d.currentDisplay}</strong></span>
+                          <span>Edital: <strong style={{ color: '#e2c396' }}>{d.targetDisplay}</strong></span>
+                        </div>
+
+                        <div style={{ fontSize: '0.78rem', color: '#e2e8f0', lineHeight: 1.44 }}>
+                          {d.gapSummary}
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             </>
           )}
 
           {/* ================================================================= */}
-          {/* ABA 2: SIMULADOR INTERATIVO DAS 5 PROVAS (AMPLO E LIMPO)          */}
+          {/* ABA 2: SIMULADOR INTERATIVO DAS 5 PROVAS                          */}
           {/* ================================================================= */}
           {activeTab === 'calculadora' && (
             <>
-              {/* Veredicto Topo */}
               <div
                 style={{
                   borderRadius: '14px',
@@ -1810,40 +2133,23 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                   }}
                 >
                   <Brain size={16} />
-                  <span>Salvar &amp; Ver Plano da IA</span>
+                  <span>Ver Próximo Passo na IA</span>
                   <ChevronRight size={15} />
                 </button>
               </div>
 
-              {/* 1º DIA DE PROVAS */}
+              {/* 1º DIA */}
               <div>
-                <div
-                  style={{
-                    fontSize: '0.78rem',
-                    fontWeight: 900,
-                    color: '#e2c396',
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.07em',
-                    marginBottom: '0.65rem'
-                  }}
-                >
+                <div style={{ fontSize: '0.78rem', fontWeight: 900, color: '#e2c396', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: '0.65rem' }}>
                   📅 1º Dia de Testes Oficiais (Barra Fixa, Salto em Distância e Natação 50m)
                 </div>
 
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))',
-                    gap: '0.9rem'
-                  }}
-                >
-                  {/* 1. Barra Fixa */}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: '0.9rem' }}>
+                  {/* 1. Barra */}
                   <div
                     style={{
                       background: 'rgba(255, 255, 255, 0.03)',
-                      border: results.isBarraApta
-                        ? '1.5px solid rgba(34, 197, 94, 0.65)'
-                        : '1.5px solid rgba(239, 68, 68, 0.55)',
+                      border: results.isBarraApta ? '1.5px solid rgba(34, 197, 94, 0.65)' : '1.5px solid rgba(239, 68, 68, 0.55)',
                       borderRadius: '14px',
                       padding: '1.1rem',
                       display: 'flex',
@@ -1855,100 +2161,29 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                       <span style={{ fontSize: '0.94rem', fontWeight: 900, color: '#ffffff' }}>
                         1. {gender === 'male' ? 'Barra Fixa Dinâmica (Pronada)' : 'Isometria na Barra Fixa'}
                       </span>
-                      <span
-                        style={{
-                          fontSize: '0.7rem',
-                          fontWeight: 900,
-                          padding: '0.18rem 0.5rem',
-                          borderRadius: '6px',
-                          background: results.isBarraApta ? 'rgba(34, 197, 94, 0.18)' : 'rgba(239, 68, 68, 0.18)',
-                          color: results.isBarraApta ? '#4ade80' : '#f87171'
-                        }}
-                      >
+                      <span style={{ fontSize: '0.7rem', fontWeight: 900, padding: '0.18rem 0.5rem', borderRadius: '6px', background: results.isBarraApta ? 'rgba(34, 197, 94, 0.18)' : 'rgba(239, 68, 68, 0.18)', color: results.isBarraApta ? '#4ade80' : '#f87171' }}>
                         {results.isBarraApta ? '✓ APTO' : '✗ INAPTO'}
                       </span>
                     </div>
-
                     <div style={{ fontSize: '0.78rem', color: '#94a3b8' }}>
-                      Edital: mínimo <strong style={{ color: '#e2e8f0' }}>{criteria.barraMin} {criteria.barraUnit}</strong> • Folga segura: <strong style={{ color: '#4ade80' }}>{criteria.barraSafe} {criteria.barraUnit}</strong>
+                      Edital: mínimo <strong style={{ color: '#e2e8f0' }}>{criteria.barraMin} {criteria.barraUnit}</strong> • Folga: <strong style={{ color: '#4ade80' }}>{criteria.barraSafe} {criteria.barraUnit}</strong>
                     </div>
-
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                      <button
-                        onClick={() => setBarras((v) => Math.max(0, v - 1))}
-                        style={{
-                          width: '38px',
-                          height: '38px',
-                          borderRadius: '9px',
-                          background: 'rgba(255,255,255,0.06)',
-                          border: '1px solid rgba(255,255,255,0.14)',
-                          color: '#ffffff',
-                          cursor: 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center'
-                        }}
-                      >
-                        <Minus size={16} />
-                      </button>
-                      <input
-                        type="number"
-                        min={0}
-                        max={120}
-                        value={barras}
-                        onChange={(e) => setBarras(Math.max(0, parseInt(e.target.value, 10) || 0))}
-                        style={{
-                          width: '86px',
-                          padding: '0.45rem',
-                          borderRadius: '9px',
-                          background: '#07090f',
-                          border: '1px solid rgba(201, 162, 107, 0.42)',
-                          color: '#e2c396',
-                          fontSize: '1.25rem',
-                          fontWeight: 900,
-                          textAlign: 'center'
-                        }}
-                      />
-                      <button
-                        onClick={() => setBarras((v) => Math.min(120, v + 1))}
-                        style={{
-                          width: '38px',
-                          height: '38px',
-                          borderRadius: '9px',
-                          background: 'rgba(255,255,255,0.06)',
-                          border: '1px solid rgba(255,255,255,0.14)',
-                          color: '#ffffff',
-                          cursor: 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center'
-                        }}
-                      >
-                        <Plus size={16} />
-                      </button>
-                      <span style={{ fontSize: '0.86rem', color: '#cbd5e1', fontWeight: 800 }}>
-                        {criteria.barraUnit}
-                      </span>
+                      <button onClick={() => setBarras((v) => Math.max(0, v - 1))} style={{ width: '38px', height: '38px', borderRadius: '9px', background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.14)', color: '#ffffff', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Minus size={16} /></button>
+                      <input type="number" min={0} max={120} value={barras} onChange={(e) => setBarras(Math.max(0, parseInt(e.target.value, 10) || 0))} style={{ width: '86px', padding: '0.45rem', borderRadius: '9px', background: '#07090f', border: '1px solid rgba(201, 162, 107, 0.42)', color: '#e2c396', fontSize: '1.25rem', fontWeight: 900, textAlign: 'center' }} />
+                      <button onClick={() => setBarras((v) => Math.min(120, v + 1))} style={{ width: '38px', height: '38px', borderRadius: '9px', background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.14)', color: '#ffffff', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Plus size={16} /></button>
+                      <span style={{ fontSize: '0.86rem', color: '#cbd5e1', fontWeight: 800 }}>{criteria.barraUnit}</span>
                     </div>
-
                     <div style={{ width: '100%', height: '6px', borderRadius: '999px', background: 'rgba(255,255,255,0.08)', overflow: 'hidden' }}>
-                      <div
-                        style={{
-                          width: `${readinessInfo.perTestPct.barra}%`,
-                          height: '100%',
-                          background: results.isBarraApta ? '#22c55e' : '#ef4444'
-                        }}
-                      />
+                      <div style={{ width: `${readinessInfo.perTestPct.barra}%`, height: '100%', background: results.isBarraApta ? '#22c55e' : '#ef4444' }} />
                     </div>
                   </div>
 
-                  {/* 2. Salto em Distância */}
+                  {/* 2. Salto */}
                   <div
                     style={{
                       background: 'rgba(255, 255, 255, 0.03)',
-                      border: results.isSaltoApto
-                        ? '1.5px solid rgba(34, 197, 94, 0.65)'
-                        : '1.5px solid rgba(239, 68, 68, 0.55)',
+                      border: results.isSaltoApto ? '1.5px solid rgba(34, 197, 94, 0.65)' : '1.5px solid rgba(239, 68, 68, 0.55)',
                       borderRadius: '14px',
                       padding: '1.1rem',
                       display: 'flex',
@@ -1957,102 +2192,30 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                     }}
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
-                      <span style={{ fontSize: '0.94rem', fontWeight: 900, color: '#ffffff' }}>
-                        2. Salto em Distância
-                      </span>
-                      <span
-                        style={{
-                          fontSize: '0.7rem',
-                          fontWeight: 900,
-                          padding: '0.18rem 0.5rem',
-                          borderRadius: '6px',
-                          background: results.isSaltoApto ? 'rgba(34, 197, 94, 0.18)' : 'rgba(239, 68, 68, 0.18)',
-                          color: results.isSaltoApto ? '#4ade80' : '#f87171'
-                        }}
-                      >
+                      <span style={{ fontSize: '0.94rem', fontWeight: 900, color: '#ffffff' }}>2. Salto em Distância</span>
+                      <span style={{ fontSize: '0.7rem', fontWeight: 900, padding: '0.18rem 0.5rem', borderRadius: '6px', background: results.isSaltoApto ? 'rgba(34, 197, 94, 0.18)' : 'rgba(239, 68, 68, 0.18)', color: results.isSaltoApto ? '#4ade80' : '#f87171' }}>
                         {results.isSaltoApto ? '✓ APTO' : '✗ INAPTO'}
                       </span>
                     </div>
-
                     <div style={{ fontSize: '0.78rem', color: '#94a3b8' }}>
-                      Edital: mínimo <strong style={{ color: '#e2e8f0' }}>{criteria.saltoMin.toFixed(2)} m</strong> • Folga segura: <strong style={{ color: '#4ade80' }}>{criteria.saltoSafe.toFixed(2)} m</strong>
+                      Edital: mínimo <strong style={{ color: '#e2e8f0' }}>{criteria.saltoMin.toFixed(2)} m</strong> • Folga: <strong style={{ color: '#4ade80' }}>{criteria.saltoSafe.toFixed(2)} m</strong>
                     </div>
-
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                      <button
-                        onClick={() => setSalto((v) => Math.max(0, Number((v - 0.1).toFixed(2))))}
-                        style={{
-                          width: '38px',
-                          height: '38px',
-                          borderRadius: '9px',
-                          background: 'rgba(255,255,255,0.06)',
-                          border: '1px solid rgba(255,255,255,0.14)',
-                          color: '#ffffff',
-                          cursor: 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center'
-                        }}
-                      >
-                        <Minus size={16} />
-                      </button>
-                      <input
-                        type="number"
-                        step="0.05"
-                        min={0}
-                        max={7}
-                        value={salto}
-                        onChange={(e) => setSalto(Math.max(0, parseFloat(e.target.value) || 0))}
-                        style={{
-                          width: '86px',
-                          padding: '0.45rem',
-                          borderRadius: '9px',
-                          background: '#07090f',
-                          border: '1px solid rgba(201, 162, 107, 0.42)',
-                          color: '#e2c396',
-                          fontSize: '1.25rem',
-                          fontWeight: 900,
-                          textAlign: 'center'
-                        }}
-                      />
-                      <button
-                        onClick={() => setSalto((v) => Math.min(7, Number((v + 0.1).toFixed(2))))}
-                        style={{
-                          width: '38px',
-                          height: '38px',
-                          borderRadius: '9px',
-                          background: 'rgba(255,255,255,0.06)',
-                          border: '1px solid rgba(255,255,255,0.14)',
-                          color: '#ffffff',
-                          cursor: 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center'
-                        }}
-                      >
-                        <Plus size={16} />
-                      </button>
+                      <button onClick={() => setSalto((v) => Math.max(0, Number((v - 0.1).toFixed(2))))} style={{ width: '38px', height: '38px', borderRadius: '9px', background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.14)', color: '#ffffff', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Minus size={16} /></button>
+                      <input type="number" step="0.05" min={0} max={7} value={salto} onChange={(e) => setSalto(Math.max(0, parseFloat(e.target.value) || 0))} style={{ width: '86px', padding: '0.45rem', borderRadius: '9px', background: '#07090f', border: '1px solid rgba(201, 162, 107, 0.42)', color: '#e2c396', fontSize: '1.25rem', fontWeight: 900, textAlign: 'center' }} />
+                      <button onClick={() => setSalto((v) => Math.min(7, Number((v + 0.1).toFixed(2))))} style={{ width: '38px', height: '38px', borderRadius: '9px', background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.14)', color: '#ffffff', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Plus size={16} /></button>
                       <span style={{ fontSize: '0.86rem', color: '#cbd5e1', fontWeight: 800 }}>metros</span>
                     </div>
-
                     <div style={{ width: '100%', height: '6px', borderRadius: '999px', background: 'rgba(255,255,255,0.08)', overflow: 'hidden' }}>
-                      <div
-                        style={{
-                          width: `${readinessInfo.perTestPct.salto}%`,
-                          height: '100%',
-                          background: results.isSaltoApto ? '#22c55e' : '#ef4444'
-                        }}
-                      />
+                      <div style={{ width: `${readinessInfo.perTestPct.salto}%`, height: '100%', background: results.isSaltoApto ? '#22c55e' : '#ef4444' }} />
                     </div>
                   </div>
 
-                  {/* 3. Natação 50m */}
+                  {/* 3. Natação */}
                   <div
                     style={{
                       background: 'rgba(255, 255, 255, 0.03)',
-                      border: results.isNatacaoApta
-                        ? '1.5px solid rgba(34, 197, 94, 0.65)'
-                        : '1.5px solid rgba(239, 68, 68, 0.55)',
+                      border: results.isNatacaoApta ? '1.5px solid rgba(34, 197, 94, 0.65)' : '1.5px solid rgba(239, 68, 68, 0.55)',
                       borderRadius: '14px',
                       padding: '1.1rem',
                       display: 'flex',
@@ -2061,125 +2224,39 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                     }}
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
-                      <span style={{ fontSize: '0.94rem', fontWeight: 900, color: '#ffffff' }}>
-                        3. Natação (50 metros)
-                      </span>
-                      <span
-                        style={{
-                          fontSize: '0.7rem',
-                          fontWeight: 900,
-                          padding: '0.18rem 0.5rem',
-                          borderRadius: '6px',
-                          background: results.isNatacaoApta ? 'rgba(34, 197, 94, 0.18)' : 'rgba(239, 68, 68, 0.18)',
-                          color: results.isNatacaoApta ? '#4ade80' : '#f87171'
-                        }}
-                      >
+                      <span style={{ fontSize: '0.94rem', fontWeight: 900, color: '#ffffff' }}>3. Natação (50 metros)</span>
+                      <span style={{ fontSize: '0.7rem', fontWeight: 900, padding: '0.18rem 0.5rem', borderRadius: '6px', background: results.isNatacaoApta ? 'rgba(34, 197, 94, 0.18)' : 'rgba(239, 68, 68, 0.18)', color: results.isNatacaoApta ? '#4ade80' : '#f87171' }}>
                         {results.isNatacaoApta ? '✓ APTO' : '✗ INAPTO'}
                       </span>
                     </div>
-
                     <div style={{ fontSize: '0.78rem', color: '#94a3b8' }}>
-                      Edital: máximo <strong style={{ color: '#e2e8f0' }}>{criteria.natacaoMaxSec}s</strong> • Folga segura: <strong style={{ color: '#4ade80' }}>≤ {criteria.natacaoSafeSec}s</strong>
+                      Edital: máximo <strong style={{ color: '#e2e8f0' }}>{criteria.natacaoMaxSec}s</strong> • Folga: <strong style={{ color: '#4ade80' }}>≤ {criteria.natacaoSafeSec}s</strong>
                     </div>
-
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                      <button
-                        onClick={() => setNatacaoSec((v) => Math.max(15, v - 1))}
-                        style={{
-                          width: '38px',
-                          height: '38px',
-                          borderRadius: '9px',
-                          background: 'rgba(255,255,255,0.06)',
-                          border: '1px solid rgba(255,255,255,0.14)',
-                          color: '#ffffff',
-                          cursor: 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center'
-                        }}
-                      >
-                        <Minus size={16} />
-                      </button>
-                      <input
-                        type="number"
-                        min={15}
-                        max={240}
-                        value={natacaoSec}
-                        onChange={(e) => setNatacaoSec(Math.max(0, parseInt(e.target.value, 10) || 0))}
-                        style={{
-                          width: '86px',
-                          padding: '0.45rem',
-                          borderRadius: '9px',
-                          background: '#07090f',
-                          border: '1px solid rgba(201, 162, 107, 0.42)',
-                          color: '#e2c396',
-                          fontSize: '1.25rem',
-                          fontWeight: 900,
-                          textAlign: 'center'
-                        }}
-                      />
-                      <button
-                        onClick={() => setNatacaoSec((v) => Math.min(240, v + 1))}
-                        style={{
-                          width: '38px',
-                          height: '38px',
-                          borderRadius: '9px',
-                          background: 'rgba(255,255,255,0.06)',
-                          border: '1px solid rgba(255,255,255,0.14)',
-                          color: '#ffffff',
-                          cursor: 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center'
-                        }}
-                      >
-                        <Plus size={16} />
-                      </button>
+                      <button onClick={() => setNatacaoSec((v) => Math.max(15, v - 1))} style={{ width: '38px', height: '38px', borderRadius: '9px', background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.14)', color: '#ffffff', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Minus size={16} /></button>
+                      <input type="number" min={15} max={240} value={natacaoSec} onChange={(e) => setNatacaoSec(Math.max(0, parseInt(e.target.value, 10) || 0))} style={{ width: '86px', padding: '0.45rem', borderRadius: '9px', background: '#07090f', border: '1px solid rgba(201, 162, 107, 0.42)', color: '#e2c396', fontSize: '1.25rem', fontWeight: 900, textAlign: 'center' }} />
+                      <button onClick={() => setNatacaoSec((v) => Math.min(240, v + 1))} style={{ width: '38px', height: '38px', borderRadius: '9px', background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.14)', color: '#ffffff', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Plus size={16} /></button>
                       <span style={{ fontSize: '0.86rem', color: '#cbd5e1', fontWeight: 800 }}>segundos</span>
                     </div>
-
                     <div style={{ width: '100%', height: '6px', borderRadius: '999px', background: 'rgba(255,255,255,0.08)', overflow: 'hidden' }}>
-                      <div
-                        style={{
-                          width: `${readinessInfo.perTestPct.natacao}%`,
-                          height: '100%',
-                          background: results.isNatacaoApta ? '#22c55e' : '#ef4444'
-                        }}
-                      />
+                      <div style={{ width: `${readinessInfo.perTestPct.natacao}%`, height: '100%', background: results.isNatacaoApta ? '#22c55e' : '#ef4444' }} />
                     </div>
                   </div>
                 </div>
               </div>
 
-              {/* 2º DIA DE PROVAS */}
+              {/* 2º DIA */}
               <div>
-                <div
-                  style={{
-                    fontSize: '0.78rem',
-                    fontWeight: 900,
-                    color: '#f87171',
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.07em',
-                    marginBottom: '0.65rem'
-                  }}
-                >
+                <div style={{ fontSize: '0.78rem', fontWeight: 900, color: '#f87171', textTransform: 'uppercase', letterSpacing: '0.07em', marginBottom: '0.65rem' }}>
                   📅 2º Dia de Testes Oficiais (Abdominal Remador e Corrida 2.400m)
                 </div>
 
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
-                    gap: '0.9rem'
-                  }}
-                >
-                  {/* 4. Abdominal Remador */}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '0.9rem' }}>
+                  {/* 4. Abdominal */}
                   <div
                     style={{
                       background: 'rgba(255, 255, 255, 0.03)',
-                      border: results.isAbdominalApto
-                        ? '1.5px solid rgba(34, 197, 94, 0.65)'
-                        : '1.5px solid rgba(239, 68, 68, 0.55)',
+                      border: results.isAbdominalApto ? '1.5px solid rgba(34, 197, 94, 0.65)' : '1.5px solid rgba(239, 68, 68, 0.55)',
                       borderRadius: '14px',
                       padding: '1.1rem',
                       display: 'flex',
@@ -2188,101 +2265,30 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                     }}
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span style={{ fontSize: '0.94rem', fontWeight: 900, color: '#ffffff' }}>
-                        4. Abdominal Remador (1 min)
-                      </span>
-                      <span
-                        style={{
-                          fontSize: '0.7rem',
-                          fontWeight: 900,
-                          padding: '0.18rem 0.5rem',
-                          borderRadius: '6px',
-                          background: results.isAbdominalApto ? 'rgba(34, 197, 94, 0.18)' : 'rgba(239, 68, 68, 0.18)',
-                          color: results.isAbdominalApto ? '#4ade80' : '#f87171'
-                        }}
-                      >
+                      <span style={{ fontSize: '0.94rem', fontWeight: 900, color: '#ffffff' }}>4. Abdominal Remador (1 min)</span>
+                      <span style={{ fontSize: '0.7rem', fontWeight: 900, padding: '0.18rem 0.5rem', borderRadius: '6px', background: results.isAbdominalApto ? 'rgba(34, 197, 94, 0.18)' : 'rgba(239, 68, 68, 0.18)', color: results.isAbdominalApto ? '#4ade80' : '#f87171' }}>
                         {results.isAbdominalApto ? '✓ APTO' : '✗ INAPTO'}
                       </span>
                     </div>
-
                     <div style={{ fontSize: '0.78rem', color: '#94a3b8' }}>
                       Edital: mínimo <strong style={{ color: '#e2e8f0' }}>{criteria.abdominaisMin} reps</strong> em 60s • Folga: <strong style={{ color: '#4ade80' }}>{criteria.abdominaisSafe} reps</strong>
                     </div>
-
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                      <button
-                        onClick={() => setAbdominais((v) => Math.max(0, v - 1))}
-                        style={{
-                          width: '38px',
-                          height: '38px',
-                          borderRadius: '9px',
-                          background: 'rgba(255,255,255,0.06)',
-                          border: '1px solid rgba(255,255,255,0.14)',
-                          color: '#ffffff',
-                          cursor: 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center'
-                        }}
-                      >
-                        <Minus size={16} />
-                      </button>
-                      <input
-                        type="number"
-                        min={0}
-                        max={120}
-                        value={abdominais}
-                        onChange={(e) => setAbdominais(Math.max(0, parseInt(e.target.value, 10) || 0))}
-                        style={{
-                          width: '86px',
-                          padding: '0.45rem',
-                          borderRadius: '9px',
-                          background: '#07090f',
-                          border: '1px solid rgba(201, 162, 107, 0.42)',
-                          color: '#e2c396',
-                          fontSize: '1.25rem',
-                          fontWeight: 900,
-                          textAlign: 'center'
-                        }}
-                      />
-                      <button
-                        onClick={() => setAbdominais((v) => Math.min(120, v + 1))}
-                        style={{
-                          width: '38px',
-                          height: '38px',
-                          borderRadius: '9px',
-                          background: 'rgba(255,255,255,0.06)',
-                          border: '1px solid rgba(255,255,255,0.14)',
-                          color: '#ffffff',
-                          cursor: 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center'
-                        }}
-                      >
-                        <Plus size={16} />
-                      </button>
+                      <button onClick={() => setAbdominais((v) => Math.max(0, v - 1))} style={{ width: '38px', height: '38px', borderRadius: '9px', background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.14)', color: '#ffffff', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Minus size={16} /></button>
+                      <input type="number" min={0} max={120} value={abdominais} onChange={(e) => setAbdominais(Math.max(0, parseInt(e.target.value, 10) || 0))} style={{ width: '86px', padding: '0.45rem', borderRadius: '9px', background: '#07090f', border: '1px solid rgba(201, 162, 107, 0.42)', color: '#e2c396', fontSize: '1.25rem', fontWeight: 900, textAlign: 'center' }} />
+                      <button onClick={() => setAbdominais((v) => Math.min(120, v + 1))} style={{ width: '38px', height: '38px', borderRadius: '9px', background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.14)', color: '#ffffff', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Plus size={16} /></button>
                       <span style={{ fontSize: '0.86rem', color: '#cbd5e1', fontWeight: 800 }}>reps em 60s</span>
                     </div>
-
                     <div style={{ width: '100%', height: '6px', borderRadius: '999px', background: 'rgba(255,255,255,0.08)', overflow: 'hidden' }}>
-                      <div
-                        style={{
-                          width: `${readinessInfo.perTestPct.abdominal}%`,
-                          height: '100%',
-                          background: results.isAbdominalApto ? '#22c55e' : '#ef4444'
-                        }}
-                      />
+                      <div style={{ width: `${readinessInfo.perTestPct.abdominal}%`, height: '100%', background: results.isAbdominalApto ? '#22c55e' : '#ef4444' }} />
                     </div>
                   </div>
 
-                  {/* 5. Corrida 2.400m */}
+                  {/* 5. Corrida */}
                   <div
                     style={{
                       background: 'rgba(255, 255, 255, 0.03)',
-                      border: results.isCorridaApta
-                        ? '1.5px solid rgba(34, 197, 94, 0.65)'
-                        : '1.5px solid rgba(239, 68, 68, 0.55)',
+                      border: results.isCorridaApta ? '1.5px solid rgba(34, 197, 94, 0.65)' : '1.5px solid rgba(239, 68, 68, 0.55)',
                       borderRadius: '14px',
                       padding: '1.1rem',
                       display: 'flex',
@@ -2291,77 +2297,23 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                     }}
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span style={{ fontSize: '0.94rem', fontWeight: 900, color: '#ffffff' }}>
-                        5. Corrida de 2.400 metros
-                      </span>
-                      <span
-                        style={{
-                          fontSize: '0.7rem',
-                          fontWeight: 900,
-                          padding: '0.18rem 0.5rem',
-                          borderRadius: '6px',
-                          background: results.isCorridaApta ? 'rgba(34, 197, 94, 0.18)' : 'rgba(239, 68, 68, 0.18)',
-                          color: results.isCorridaApta ? '#4ade80' : '#f87171'
-                        }}
-                      >
+                      <span style={{ fontSize: '0.94rem', fontWeight: 900, color: '#ffffff' }}>5. Corrida de 2.400 metros</span>
+                      <span style={{ fontSize: '0.7rem', fontWeight: 900, padding: '0.18rem 0.5rem', borderRadius: '6px', background: results.isCorridaApta ? 'rgba(34, 197, 94, 0.18)' : 'rgba(239, 68, 68, 0.18)', color: results.isCorridaApta ? '#4ade80' : '#f87171' }}>
                         {results.isCorridaApta ? '✓ APTO' : '✗ INAPTO'}
                       </span>
                     </div>
-
                     <div style={{ fontSize: '0.78rem', color: '#94a3b8' }}>
                       Edital: máximo <strong style={{ color: '#e2e8f0' }}>{formatMmSs(criteria.corridaMaxSec)}</strong> • Seu pace:{' '}
                       <strong style={{ color: '#e2c396' }}>{formatPacePerKm(results.totalCorridaSec)}</strong>
                     </div>
-
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                      <input
-                        type="number"
-                        min={5}
-                        max={30}
-                        value={corridaMin}
-                        onChange={(e) => setCorridaMin(Math.max(0, parseInt(e.target.value, 10) || 0))}
-                        style={{
-                          width: '74px',
-                          padding: '0.45rem',
-                          borderRadius: '9px',
-                          background: '#07090f',
-                          border: '1px solid rgba(201, 162, 107, 0.42)',
-                          color: '#e2c396',
-                          fontSize: '1.25rem',
-                          fontWeight: 900,
-                          textAlign: 'center'
-                        }}
-                      />
+                      <input type="number" min={5} max={35} value={corridaMin} onChange={(e) => setCorridaMin(Math.max(0, parseInt(e.target.value, 10) || 0))} style={{ width: '74px', padding: '0.45rem', borderRadius: '9px', background: '#07090f', border: '1px solid rgba(201, 162, 107, 0.42)', color: '#e2c396', fontSize: '1.25rem', fontWeight: 900, textAlign: 'center' }} />
                       <span style={{ fontSize: '0.86rem', color: '#cbd5e1', fontWeight: 800 }}>min</span>
-                      <input
-                        type="number"
-                        min={0}
-                        max={59}
-                        value={corridaSec}
-                        onChange={(e) => setCorridaSec(Math.min(59, Math.max(0, parseInt(e.target.value, 10) || 0)))}
-                        style={{
-                          width: '74px',
-                          padding: '0.45rem',
-                          borderRadius: '9px',
-                          background: '#07090f',
-                          border: '1px solid rgba(201, 162, 107, 0.42)',
-                          color: '#e2c396',
-                          fontSize: '1.25rem',
-                          fontWeight: 900,
-                          textAlign: 'center'
-                        }}
-                      />
+                      <input type="number" min={0} max={59} value={corridaSec} onChange={(e) => setCorridaSec(Math.min(59, Math.max(0, parseInt(e.target.value, 10) || 0)))} style={{ width: '74px', padding: '0.45rem', borderRadius: '9px', background: '#07090f', border: '1px solid rgba(201, 162, 107, 0.42)', color: '#e2c396', fontSize: '1.25rem', fontWeight: 900, textAlign: 'center' }} />
                       <span style={{ fontSize: '0.86rem', color: '#cbd5e1', fontWeight: 800 }}>seg</span>
                     </div>
-
                     <div style={{ width: '100%', height: '6px', borderRadius: '999px', background: 'rgba(255,255,255,0.08)', overflow: 'hidden' }}>
-                      <div
-                        style={{
-                          width: `${readinessInfo.perTestPct.corrida}%`,
-                          height: '100%',
-                          background: results.isCorridaApta ? '#22c55e' : '#ef4444'
-                        }}
-                      />
+                      <div style={{ width: `${readinessInfo.perTestPct.corrida}%`, height: '100%', background: results.isCorridaApta ? '#22c55e' : '#ef4444' }} />
                     </div>
                   </div>
                 </div>
@@ -2370,19 +2322,10 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
           )}
 
           {/* ================================================================= */}
-          {/* ABA 3: CRONÔMETRO TÁTICO DO TAF                                   */}
+          {/* ABA 3: CRONÔMETRO TÁTICO                                          */}
           {/* ================================================================= */}
           {activeTab === 'cronometro' && (
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center',
-                padding: '1.5rem 0.5rem',
-                gap: '1.4rem'
-              }}
-            >
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '1.5rem 0.5rem', gap: '1.4rem' }}>
               <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', justifyContent: 'center' }}>
                 {(
                   [
@@ -2433,16 +2376,7 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                 <div style={{ fontSize: '0.76rem', fontWeight: 900, color: isTimerRunning ? '#4ade80' : '#e2c396', letterSpacing: '0.1em' }}>
                   {isTimerRunning ? '🚨 CRONÔMETRO EM EXECUÇÃO' : 'PRONTO PARA LARGADA'}
                 </div>
-                <div
-                  style={{
-                    fontSize: '4.8rem',
-                    fontWeight: 900,
-                    color: '#ffffff',
-                    fontFamily: 'monospace',
-                    letterSpacing: '0.05em',
-                    lineHeight: 1.05
-                  }}
-                >
+                <div style={{ fontSize: '4.8rem', fontWeight: 900, color: '#ffffff', fontFamily: 'monospace', letterSpacing: '0.05em', lineHeight: 1.05 }}>
                   {formatMmSs(stopwatchSeconds)}
                 </div>
                 <div style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
@@ -2478,7 +2412,6 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                   {isTimerRunning ? <Pause size={20} /> : <Play size={20} />}
                   <span>{isTimerRunning ? 'Pausar' : 'Iniciar Contagem'}</span>
                 </button>
-
                 <button
                   onClick={handleResetTimer}
                   style={{
@@ -2503,7 +2436,7 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
           )}
 
           {/* ================================================================= */}
-          {/* ABA 4: PLANILHA ESTRUTURADA 8 SEMANAS                             */}
+          {/* ABA 4: PLANILHA 8 SEMANAS                                         */}
           {/* ================================================================= */}
           {activeTab === 'treinamento' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
@@ -2523,7 +2456,7 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                 }}
               >
                 <span>
-                  Ciclo macro de 8 semanas para cravar os 5 índices da PMPE/AOCP. Quer um plano adaptado ao seu peso, altura e ponto fraco?
+                  Ciclo macro de 8 semanas para os 5 índices da PMPE/AOCP. Prefere sua escada personalizada passo a passo para {profile.age} anos e {profile.weightKg} kg?
                 </span>
                 <button
                   onClick={() => {
@@ -2541,7 +2474,7 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                     cursor: 'pointer'
                   }}
                 >
-                  Abrir IA Coach Personalizada →
+                  Abrir Próximo Passo IA →
                 </button>
               </div>
 
@@ -2589,25 +2522,17 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                     }}
                   >
                     <div style={{ fontSize: '0.94rem', fontWeight: 900, color: '#e2c396' }}>{item.fase}</div>
-                    <div style={{ fontSize: '0.8rem', color: '#e2e8f0', lineHeight: 1.45 }}>
-                      <strong style={{ color: '#38bdf8' }}>🏃 Corrida:</strong> {item.corrida}
-                    </div>
-                    <div style={{ fontSize: '0.8rem', color: '#e2e8f0', lineHeight: 1.45 }}>
-                      <strong style={{ color: '#4ade80' }}>💪 Barra:</strong> {item.barra}
-                    </div>
-                    <div style={{ fontSize: '0.8rem', color: '#e2e8f0', lineHeight: 1.45 }}>
-                      <strong style={{ color: '#fbbf24' }}>🏊 Salto &amp; Natação:</strong> {item.saltoNatacao}
-                    </div>
-                    <div style={{ fontSize: '0.8rem', color: '#e2e8f0', lineHeight: 1.45 }}>
-                      <strong style={{ color: '#f472b6' }}>🔥 Abdominal:</strong> {item.abdominal}
-                    </div>
+                    <div style={{ fontSize: '0.8rem', color: '#e2e8f0', lineHeight: 1.45 }}><strong style={{ color: '#38bdf8' }}>🏃 Corrida:</strong> {item.corrida}</div>
+                    <div style={{ fontSize: '0.8rem', color: '#e2e8f0', lineHeight: 1.45 }}><strong style={{ color: '#4ade80' }}>💪 Barra:</strong> {item.barra}</div>
+                    <div style={{ fontSize: '0.8rem', color: '#e2e8f0', lineHeight: 1.45 }}><strong style={{ color: '#fbbf24' }}>🏊 Salto &amp; Natação:</strong> {item.saltoNatacao}</div>
+                    <div style={{ fontSize: '0.8rem', color: '#e2e8f0', lineHeight: 1.45 }}><strong style={{ color: '#f472b6' }}>🔥 Abdominal:</strong> {item.abdominal}</div>
                   </div>
                 ))}
               </div>
             </div>
           )}
 
-          {/* Aviso de Edital discreto dentro do scroll (sem roubar altura fixa da tela) */}
+          {/* Aviso de Edital discreto */}
           <div
             style={{
               marginTop: '0.35rem',

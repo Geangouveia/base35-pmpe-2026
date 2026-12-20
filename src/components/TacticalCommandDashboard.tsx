@@ -32,6 +32,7 @@ interface TacticalCommandDashboardProps {
   onOpenPdf: () => void;
   onOpenSchedule: () => void;
   onOpenTaf: () => void;
+  hasPaidTafAccess?: boolean;
   onOpenPegadinhas: () => void;
   onOpenLawBooklet: () => void;
   onOpenRedacao: () => void;
@@ -61,6 +62,7 @@ export const TacticalCommandDashboard: React.FC<TacticalCommandDashboardProps> =
   onOpenPdf,
   onOpenSchedule,
   onOpenTaf,
+  hasPaidTafAccess = false,
   onOpenPegadinhas,
   onOpenLawBooklet,
   onOpenRedacao,
@@ -840,8 +842,8 @@ export const TacticalCommandDashboard: React.FC<TacticalCommandDashboardProps> =
               gap: '0.35rem'
             }}
           >
-            <Activity size={13} color="#ef4444" />
-            <span>Simulador do TAF</span>
+            <Activity size={13} color={hasPaidTafAccess ? '#22c55e' : '#ef4444'} />
+            <span>{hasPaidTafAccess ? 'Central TAF & IA' : '🔒 TAF & IA (Pagantes)'}</span>
           </button>
 
           <button
