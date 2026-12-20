@@ -23,7 +23,9 @@ import {
   BookOpen,
   Volume2,
   VolumeX,
-  FileText
+  FileText,
+  Pause,
+  Play
 } from 'lucide-react';
 import { sound } from '../utils/sound';
 import { haptics } from '../utils/haptics';
@@ -213,8 +215,15 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
   const [maxStreak, setMaxStreak] = useState(0);
   const [totalCorrect, setTotalCorrect] = useState(0);
 
-  // Tempo dinâmico baseado no Nível de Dificuldade Atual (60s até 25s)
+  // Tempo dinâmico baseado no Nível de Dificuldade Atual (60s até 25s) + opção de pausar tempo
   const [timeLeft, setTimeLeft] = useState(currentTier.timeLimitSec);
+  const [isTimerPaused, setIsTimerPaused] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('base35_survival_timer_paused') === 'true';
+    } catch {
+      return false;
+    }
+  });
   const [isAnswered, setIsAnswered] = useState(false);
   const [selectedOption, setSelectedOption] = useState<number | null>(null);
   const [isGameOver, setIsGameOver] = useState(false);
@@ -267,9 +276,9 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
   // Cálculo da Patente Atual
   const currentRank = PMPE_MILITARY_RANKS[rankIndex] || PMPE_MILITARY_RANKS[0];
 
-  // Cronômetro Tático
+  // Cronômetro Tático (respeita opção "Pausar Tempo" do aluno)
   useEffect(() => {
-    if (isAnswered || isGameOver) {
+    if (isAnswered || isGameOver || isTimerPaused) {
       if (timerRef.current) clearInterval(timerRef.current);
       return;
     }
@@ -289,7 +298,18 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
     };
-  }, [currentIndex, isAnswered, isGameOver]);
+  }, [currentIndex, isAnswered, isGameOver, isTimerPaused]);
+
+  const handleToggleTimerPause = () => {
+    sound.playClick();
+    setIsTimerPaused((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('base35_survival_timer_paused', String(next));
+      } catch {}
+      return next;
+    });
+  };
 
   // Tempo Esgotado
   const handleTimeOut = () => {
@@ -545,8 +565,8 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
   };
 
   // Percentual do Tempo para Barra Circular
-  const timeProgress = (timeLeft / currentTier.timeLimitSec) * 100;
-  const timerColor = timeLeft > 15 ? '#c9a26b' : timeLeft > 7 ? '#c9a26b' : '#dc2626';
+  const timeProgress = isTimerPaused ? 100 : (timeLeft / currentTier.timeLimitSec) * 100;
+  const timerColor = isTimerPaused ? '#38bdf8' : timeLeft > 15 ? '#c9a26b' : timeLeft > 7 ? '#c9a26b' : '#dc2626';
 
   // Se todas as questões do bloco selecionado já foram respondidas hoje
   if (shuffledQuestions.length === 0) {
@@ -846,8 +866,8 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
               </div>
             </div>
 
-            {/* Cronômetro Circular Central */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
+            {/* Cronômetro Circular Central + Botão Pausar/Ativar Tempo */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', flexWrap: 'wrap' }}>
               <div style={{
                 position: 'relative',
                 width: '44px',
@@ -873,17 +893,46 @@ export const SurvivalGame: React.FC<SurvivalGameProps> = ({
                 </svg>
                 <span style={{
                   position: 'absolute',
-                  fontSize: '0.85rem',
+                  fontSize: isTimerPaused ? '0.95rem' : '0.85rem',
                   fontWeight: 900,
                   color: timerColor
                 }}>
-                  {timeLeft}
+                  {isTimerPaused ? '∞' : timeLeft}
                 </span>
               </div>
               <div>
                 <div style={{ fontSize: '0.7rem', color: '#a1a1aa', fontWeight: 800 }}>TEMPO</div>
-                <div style={{ fontSize: '0.85rem', fontWeight: 900, color: timerColor }}>{timeLeft}s</div>
+                <div style={{ fontSize: '0.85rem', fontWeight: 900, color: timerColor }}>
+                  {isTimerPaused ? 'PAUSADO' : `${timeLeft}s`}
+                </div>
               </div>
+              <button
+                type="button"
+                onClick={handleToggleTimerPause}
+                title={isTimerPaused ? 'Retomar contagem do cronômetro' : 'Pausar o tempo para responder sem pressa'}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.32rem',
+                  padding: '0.38rem 0.7rem',
+                  borderRadius: '10px',
+                  background: isTimerPaused
+                    ? 'rgba(56, 189, 248, 0.2)'
+                    : 'rgba(201, 162, 107, 0.14)',
+                  border: isTimerPaused
+                    ? '1px solid rgba(56, 189, 248, 0.65)'
+                    : '1px solid rgba(201, 162, 107, 0.45)',
+                  color: isTimerPaused ? '#7dd3fc' : '#e2c396',
+                  fontSize: '0.72rem',
+                  fontWeight: 900,
+                  cursor: 'pointer',
+                  transition: 'all 0.2s ease',
+                  whiteSpace: 'nowrap'
+                }}
+              >
+                {isTimerPaused ? <Play size={13} /> : <Pause size={13} />}
+                <span>{isTimerPaused ? 'Ativar Tempo' : 'Pausar Tempo'}</span>
+              </button>
             </div>
 
             {/* Patente Militar & Barrinha Tática de Promoção (Comandante Gean) */}

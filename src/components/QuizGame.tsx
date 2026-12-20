@@ -16,7 +16,9 @@ import {
   AlertTriangle, 
   Calculator, 
   BookOpen, 
-  Sparkles 
+  Sparkles,
+  Pause,
+  Play
 } from 'lucide-react';
 import { sound } from '../utils/sound';
 import confetti from 'canvas-confetti';
@@ -60,6 +62,13 @@ export const QuizGame: React.FC<QuizGameProps> = ({
   const [isAnswered, setIsAnswered] = useState(false);
   const [timeLeft, setTimeLeft] = useState(30);
   const [isTimerPaused, setIsTimerPaused] = useState(false);
+  const [isManualTimerOff, setIsManualTimerOff] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('base35_quiz_timer_paused') === 'true';
+    } catch {
+      return false;
+    }
+  });
   const [combo, setCombo] = useState(0);
   const [maxCombo, setMaxCombo] = useState(0);
   const [justEarnedXp, setJustEarnedXp] = useState<number | null>(null);
@@ -79,9 +88,9 @@ export const QuizGame: React.FC<QuizGameProps> = ({
 
   const currentQ = activeQuestions[currentIndex] || activeQuestions[0];
 
-  // Timer Effect (30 segundos por questão para simular ritmo ágil de prova)
+  // Timer Effect (30 segundos por questão, respeitando pausa manual ou Freeze)
   useEffect(() => {
-    if (isAnswered || isTimerPaused) return;
+    if (isAnswered || isTimerPaused || isManualTimerOff) return;
 
     if (timeLeft <= 0) {
       handleTimeOut();
@@ -93,7 +102,18 @@ export const QuizGame: React.FC<QuizGameProps> = ({
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [timeLeft, isAnswered, isTimerPaused]);
+  }, [timeLeft, isAnswered, isTimerPaused, isManualTimerOff]);
+
+  const handleToggleManualTimer = () => {
+    sound.playClick();
+    setIsManualTimerOff((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('base35_quiz_timer_paused', String(next));
+      } catch {}
+      return next;
+    });
+  };
 
   const handleTimeOut = useCallback(() => {
     setIsAnswered(true);
@@ -287,17 +307,39 @@ export const QuizGame: React.FC<QuizGameProps> = ({
             </div>
           )}
 
-          <div className="timer-ring-container">
+          <div className="timer-ring-container" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
             <div
               className="timer-badge"
               style={{
-                borderColor: isTimerPaused ? 'var(--neon-cyan)' : timeLeft < 10 ? '#ef4444' : 'rgba(255,255,255,0.15)',
-                color: isTimerPaused ? 'var(--neon-cyan)' : timeLeft < 10 ? '#f87171' : 'white',
+                borderColor: (isTimerPaused || isManualTimerOff) ? '#38bdf8' : timeLeft < 10 ? '#ef4444' : 'rgba(255,255,255,0.15)',
+                color: (isTimerPaused || isManualTimerOff) ? '#7dd3fc' : timeLeft < 10 ? '#f87171' : 'white',
               }}
             >
               <Timer size={18} />
-              <span>{isTimerPaused ? 'PAUSADO' : `${timeLeft}s`}</span>
+              <span>{(isTimerPaused || isManualTimerOff) ? 'PAUSADO' : `${timeLeft}s`}</span>
             </div>
+            <button
+              type="button"
+              onClick={handleToggleManualTimer}
+              title={isManualTimerOff ? 'Retomar contagem do cronômetro' : 'Pausar o tempo para responder sem pressa'}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.3rem',
+                padding: '0.42rem 0.72rem',
+                borderRadius: '10px',
+                background: isManualTimerOff ? 'rgba(56, 189, 248, 0.2)' : 'rgba(201, 162, 107, 0.14)',
+                border: isManualTimerOff ? '1px solid rgba(56, 189, 248, 0.65)' : '1px solid rgba(201, 162, 107, 0.45)',
+                color: isManualTimerOff ? '#7dd3fc' : '#e2c396',
+                fontSize: '0.74rem',
+                fontWeight: 900,
+                cursor: 'pointer',
+                whiteSpace: 'nowrap'
+              }}
+            >
+              {isManualTimerOff ? <Play size={13} /> : <Pause size={13} />}
+              <span>{isManualTimerOff ? 'Ativar Tempo' : 'Pausar Tempo'}</span>
+            </button>
           </div>
         </div>
       </div>
