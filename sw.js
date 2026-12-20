@@ -1,4 +1,4 @@
-const CACHE_NAME = 'base35-pmpe-cache-v36-taf-ai-coach';
+const CACHE_NAME = 'base35-pmpe-cache-v37-taf-next-step-paid';
 const ASSETS_TO_CACHE = [
   './manifest.json',
   './logo-base35.jpg',
