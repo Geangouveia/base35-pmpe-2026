@@ -1781,7 +1781,7 @@ export function App() {
         onOpenRedacao={() => guardTrial('QG da Redação PMPE + Corretor por Foto', () => setIsRedacaoOpen(true))}
         onOpenRadar={() => guardTrial('Raio-X Radar de Proficiência', () => setIsRadarOpen(true))}
         onOpenFlashcards={() => setActiveMode('flashcards')}
-        onOpenTaf={() => setIsTafOpen(true)}
+        onOpenTaf={() => guardBase35('Central TAF & IA Coach Físico Personalizado', () => setIsTafOpen(true))}
         onOpenPegadinhas={() => guardTrial('Pegadinhas Mortais da AOCP', () => setIsPegadinhasOpen(true))}
         onOpenCertificate={() => guardTrial('Certificado Militar Oficial', () => setIsCertificateOpen(true))}
         onOpenRetaFinal={() => guardTrial('Operação Reta Final (15 Dias)', () => setIsRetaFinalOpen(true))}
@@ -2057,7 +2057,7 @@ export function App() {
                     </span>
                   </div>
                   <div style={{ fontSize: '0.78rem', color: '#dcfce7', marginTop: '0.18rem', lineHeight: 1.4 }}>
-                    Liberado na amostra: <strong>40 questões comentadas</strong> (5 de cada matéria), <strong>Voz Masculina de Quartel</strong>, <strong>15 Flashcards</strong>, <strong>Guia RLM</strong> e <strong>Simulador TAF</strong>. Garanta sua matrícula para destravar as <strong>{questions.length.toLocaleString('pt-BR')} questões</strong> e todos os módulos!
+                    Liberado na amostra: <strong>40 questões comentadas</strong> (5 de cada matéria), <strong>15 Flashcards</strong> e <strong>Guia RLM</strong>. Garanta sua matrícula para destravar as <strong>{questions.length.toLocaleString('pt-BR')} questões</strong>, <strong>Central TAF + IA Coach Físico</strong> e todos os módulos!
                   </div>
                 </div>
               </div>
@@ -2253,7 +2253,7 @@ export function App() {
             onOpenRadar={() => guardTrial('Raio-X Radar de Proficiência', () => setIsRadarOpen(true))}
             onOpenPdf={() => guardTrial('Baixar Caderno em PDF', () => setIsPdfModalOpen(true))}
             onOpenSchedule={() => guardTrial('Cronograma de Estudos', () => setIsScheduleModalOpen(true))}
-            onOpenTaf={() => setIsTafOpen(true)}
+            onOpenTaf={() => guardBase35('Central TAF & IA Coach Físico Personalizado', () => setIsTafOpen(true))}
             onOpenPegadinhas={() => guardTrial('Pegadinhas da AOCP', () => setIsPegadinhasOpen(true))}
             onOpenLawBooklet={() => guardTrial('Caderno de Leis Secas (Vade Mecum)', () => setIsLawBookletOpen(true))}
             onOpenRedacao={() => guardTrial('QG da Redação PMPE + Corretor por Foto', () => setIsRedacaoOpen(true))}
@@ -2545,18 +2545,18 @@ export function App() {
               </div>
             </div>
 
-            {/* Card 3: Simulador TAF PMPE */}
+            {/* Card 3: Central TAF & IA Coach Físico */}
             <div
               onClick={() => {
                 sound.playClick();
-                setIsTafOpen(true);
+                guardBase35('Central TAF & IA Coach Físico Personalizado', () => setIsTafOpen(true));
               }}
               style={{
                 cursor: 'pointer',
                 padding: '1.05rem 1.2rem',
                 borderRadius: '14px',
                 background: 'linear-gradient(135deg, #111216 0%, #18191f 100%)',
-                border: '1px solid #27272a',
+                border: hasBase35Update && !isActiveTrial ? '1.5px solid rgba(34, 197, 94, 0.42)' : '1px solid #27272a',
                 boxShadow: '0 8px 24px rgba(0, 0, 0, 0.55)',
                 display: 'flex',
                 alignItems: 'center',
@@ -2570,7 +2570,7 @@ export function App() {
               }}
               onMouseLeave={(e) => {
                 e.currentTarget.style.transform = 'translateY(0)';
-                e.currentTarget.style.borderColor = '#27272a';
+                e.currentTarget.style.borderColor = hasBase35Update && !isActiveTrial ? 'rgba(34, 197, 94, 0.42)' : '#27272a';
                 e.currentTarget.style.boxShadow = '0 8px 24px rgba(0, 0, 0, 0.55)';
               }}
             >
@@ -2590,14 +2590,32 @@ export function App() {
               <div style={{ flex: 1 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
                   <span style={{ fontSize: '0.96rem', fontWeight: 900, color: '#ffffff' }}>
-                    Simulador TAF PMPE
+                    Central TAF &amp; IA Coach
                   </span>
-                  <span style={{ fontSize: '0.66rem', padding: '0.14rem 0.42rem', borderRadius: '4px', background: isActiveTrial ? 'rgba(34, 197, 94, 0.22)' : 'rgba(201, 162, 107, 0.15)', color: isActiveTrial ? '#86efac' : '#c9a26b', border: isActiveTrial ? '1px solid rgba(34, 197, 94, 0.5)' : '1px solid rgba(201, 162, 107, 0.35)', fontWeight: 900 }}>
-                    {isActiveTrial ? '🎁 LIBERADO NO TESTE' : 'BARRA & 2.400M'}
+                  <span
+                    style={{
+                      fontSize: '0.66rem',
+                      padding: '0.14rem 0.42rem',
+                      borderRadius: '4px',
+                      background: isActiveTrial
+                        ? 'rgba(239, 68, 68, 0.18)'
+                        : !hasBase35Update
+                          ? 'rgba(245, 158, 11, 0.18)'
+                          : 'rgba(34, 197, 94, 0.18)',
+                      color: isActiveTrial ? '#fca5a5' : !hasBase35Update ? '#fbbf24' : '#86efac',
+                      border: isActiveTrial
+                        ? '1px solid rgba(239, 68, 68, 0.45)'
+                        : !hasBase35Update
+                          ? '1px solid rgba(245, 158, 11, 0.45)'
+                          : '1px solid rgba(34, 197, 94, 0.45)',
+                      fontWeight: 900
+                    }}
+                  >
+                    {isActiveTrial ? '🔒 MATRÍCULA' : !hasBase35Update ? '🔒 UPGRADE R$ 10' : '🤖 IA + 5 PROVAS'}
                   </span>
                 </div>
                 <div style={{ fontSize: '0.77rem', color: '#a1a1aa', marginTop: '0.2rem' }}>
-                  Teste suas marcas oficiais de barra, corrida, abdominal e salto (masculino e feminino) com cálculo real
+                  Informe peso, altura e marcas das 5 provas: a IA calcula sua média de evolução, mostra o que falta e prescreve seu treino
                 </div>
               </div>
             </div>
@@ -4308,7 +4326,7 @@ export function App() {
           onClose={() => setIsCutoffModalOpen(false)}
           onOpenSundaySimulado={handleOpenSundaySimuladoGuarded}
           onOpenRedacao={() => guardTrial('QG da Redação PMPE', () => setIsRedacaoOpen(true))}
-          onOpenTaf={() => setIsTafOpen(true)}
+          onOpenTaf={() => guardBase35('Central TAF & IA Coach Físico Personalizado', () => setIsTafOpen(true))}
         />
       )}
 

@@ -769,7 +769,7 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({ onLoginSuccess, incomi
                 <Gift size={14} />
                 <span>EXPERIMENTE A BASE 35 GRÁTIS POR 48 HORAS!</span>
               </div>
-              Libera na hora uma degustação real: <strong>40 questões comentadas AOCP</strong> (todas as 8 matérias), <strong>Flashcards 3D</strong>, <strong>Guia RLM</strong> e <strong>Simulador TAF</strong>!
+              Libera na hora uma degustação real: <strong>40 questões comentadas AOCP</strong> (todas as 8 matérias), <strong>Flashcards 3D</strong> e <strong>Guia RLM</strong>!
             </div>
 
             <div>

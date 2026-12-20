@@ -3,26 +3,47 @@ import {
   Activity,
   Timer,
   CheckCircle2,
-  XCircle,
   AlertTriangle,
   Award,
   Play,
   Pause,
   RotateCcw,
-  Volume2,
-  VolumeX,
   X,
   Printer,
   Calendar,
   Sparkles,
-  ChevronRight,
   TrendingUp,
-  User,
-  Shield,
-  Waves
+  Brain,
+  Scale,
+  Ruler,
+  Target,
+  Plus,
+  Minus,
+  Save,
+  Trash2,
+  Cloud,
+  ChevronRight,
+  Flame,
+  Dumbbell
 } from 'lucide-react';
-import { sound } from '../utils/sound';
 import confetti from 'canvas-confetti';
+import { sound } from '../utils/sound';
+import {
+  type TafGender,
+  type TafFitnessLevel,
+  type TafBiometricProfile,
+  type TafEvolutionEntry,
+  type TafMetricsSnapshot,
+  getTafCriteriaByGender,
+  formatMmSs,
+  formatPacePerKm,
+  getDefaultTafProfile,
+  getLocalTafCoachData,
+  fetchTafCoachDataFromCloud,
+  saveTafCoachDataToCloud,
+  computeReadinessAndPasses,
+  generateTafAiCoachReport
+} from '../utils/tafAiCoach';
 
 interface TafSimulatorModalProps {
   isOpen: boolean;
@@ -30,177 +51,286 @@ interface TafSimulatorModalProps {
   userName?: string;
 }
 
-type Gender = 'male' | 'female';
+type ActiveTab = 'ia_coach' | 'calculadora' | 'cronometro' | 'treinamento';
 
 export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
   isOpen,
   onClose,
   userName = 'Soldado'
 }) => {
-  const [gender, setGender] = useState<Gender>('male');
-  const [activeTab, setActiveTab] = useState<'calculadora' | 'cronometro' | 'treinamento'>('calculadora');
+  const [activeTab, setActiveTab] = useState<ActiveTab>('ia_coach');
+  const [gender, setGender] = useState<TafGender>('male');
 
-  // Índices do Aluno (Iniciados nos padrões mínimos do edital masculino)
-  const [barras, setBarras] = useState<number>(5); // 5 repetições (masc) ou 25 segundos de isometria (fem)
-  const [abdominais, setAbdominais] = useState<number>(40); // 40 reps (masc) ou 36 reps (fem) em 1 minuto
-  const [salto, setSalto] = useState<number>(3.60); // 3,60m (masc) ou 2,80m (fem) no salto em distância
-  const [natacaoSec, setNatacaoSec] = useState<number>(55); // 50 metros em até 60s (masc) ou 70s (fem)
-  const [corridaMin, setCorridaMin] = useState<number>(11); // minutos para 2400m
-  const [corridaSec, setCorridaSec] = useState<number>(20); // segundos para 2400m
+  // Biometria do aluno (alimenta a IA Coach Física)
+  const [profile, setProfile] = useState<TafBiometricProfile>(() => getDefaultTafProfile('male'));
+  const [history, setHistory] = useState<TafEvolutionEntry[]>([]);
+  const [checkinNote, setCheckinNote] = useState<string>('');
+  const [isSyncing, setIsSyncing] = useState<boolean>(false);
+  const [feedbackBanner, setFeedbackBanner] = useState<{ type: 'success' | 'info'; text: string } | null>(null);
 
-  // Alterna o sexo e atualiza os valores padrão para a referência do edital
-  const handleSelectGender = (newGender: Gender) => {
-    sound.playClick();
-    setGender(newGender);
-    if (newGender === 'male') {
-      setBarras(5);
-      setAbdominais(40);
-      setSalto(3.60);
-      setNatacaoSec(55);
-      setCorridaMin(11);
-      setCorridaSec(20);
-    } else {
-      setBarras(25);
-      setAbdominais(36);
-      setSalto(2.80);
-      setNatacaoSec(65);
-      setCorridaMin(13);
-      setCorridaSec(20);
-    }
-  };
-
-  // Critérios Oficiais PMPE (Edital Soldado - Instituto AOCP)
-  const criteria = useMemo(() => {
-    if (gender === 'male') {
-      return {
-        // 1º Dia
-        barraMin: 5,
-        barraLabel: 'Barra Fixa Dinâmica (mínimo 5 repetições)',
-        barraUnit: 'reps',
-        saltoMin: 3.60,
-        saltoLabel: 'Salto em Distância (mínimo 3,60 metros)',
-        natacaoMaxSeconds: 60,
-        natacaoLabel: 'Natação 50 metros (máximo 1\'00" / 60s)',
-        // 2º Dia
-        abdominaisMin: 40,
-        abdominaisLabel: 'Abdominal Remador (mínimo 40 reps em 60s)',
-        corridaMaxSeconds: 11 * 60 + 30, // 11min30s
-        corridaLabel: 'Corrida de 2.400 metros (máximo 11m30s)'
-      };
-    } else {
-      return {
-        // 1º Dia
-        barraMin: 25,
-        barraLabel: 'Isometria na Barra (mínimo 25 segundos)',
-        barraUnit: 'segundos',
-        saltoMin: 2.80,
-        saltoLabel: 'Salto em Distância (mínimo 2,80 metros)',
-        natacaoMaxSeconds: 70,
-        natacaoLabel: 'Natação 50 metros (máximo 1\'10" / 70s)',
-        // 2º Dia
-        abdominaisMin: 36,
-        abdominaisLabel: 'Abdominal Remador (mínimo 36 reps em 60s)',
-        corridaMaxSeconds: 13 * 60 + 30, // 13m30s
-        corridaLabel: 'Corrida de 2.400 metros (máximo 13m30s)'
-      };
-    }
-  }, [gender]);
-
-  // Formatação de Tempo mm:ss
-  const formatTime = (totalSec: number) => {
-    const m = Math.floor(totalSec / 60);
-    const s = totalSec % 60;
-    const pad = (n: number) => String(n).padStart(2, '0');
-    return `${pad(m)}:${pad(s)}`;
-  };
-
-  // Cálculos de Aprovação em conformidade absoluta com o Edital PMPE
-  const results = useMemo(() => {
-    const totalCorridaSec = corridaMin * 60 + corridaSec;
-    const isBarraApta = barras >= criteria.barraMin;
-    const isAbdominalApto = abdominais >= criteria.abdominaisMin;
-    const isSaltoApto = salto >= criteria.saltoMin;
-    const isNatacaoApta = natacaoSec <= criteria.natacaoMaxSeconds && natacaoSec > 0;
-    const isCorridaApta = totalCorridaSec <= criteria.corridaMaxSeconds && totalCorridaSec > 0;
-
-    const isTotalApto = isBarraApta && isAbdominalApto && isSaltoApto && isNatacaoApta && isCorridaApta;
-
-    const fails: string[] = [];
-    if (!isBarraApta) {
-      fails.push(
-        gender === 'male'
-          ? `Barra Fixa Dinâmica: faltam ${criteria.barraMin - barras} repetições para atingir o mínimo oficial de 5.`
-          : `Isometria na Barra: faltam ${criteria.barraMin - barras}s para atingir os 25s obrigatórios com o queixo acima da barra.`
-      );
-    }
-    if (!isAbdominalApto) {
-      fails.push(
-        `Abdominal Remador: faltam ${criteria.abdominaisMin - abdominais} repetições para atingir o mínimo de ${criteria.abdominaisMin} em 1 minuto.`
-      );
-    }
-    if (!isSaltoApto) {
-      fails.push(
-        `Salto em Distância: faltam ${(criteria.saltoMin - salto).toFixed(2)}m para atingir a marca de ${criteria.saltoMin.toFixed(2)}m.`
-      );
-    }
-    if (!isNatacaoApta) {
-      const diffSec = natacaoSec - criteria.natacaoMaxSeconds;
-      fails.push(
-        `Natação 50m: tempo acima do limite por ${diffSec}s (máximo permitido: ${criteria.natacaoMaxSeconds}s).`
-      );
-    }
-    if (!isCorridaApta) {
-      const diffSec = totalCorridaSec - criteria.corridaMaxSeconds;
-      const m = Math.floor(diffSec / 60);
-      const s = diffSec % 60;
-      fails.push(
-        `Corrida de 2.400m: tempo acima do limite por ${m > 0 ? `${m}m` : ''}${s}s (máximo permitido: ${formatTime(criteria.corridaMaxSeconds)}).`
-      );
-    }
-
-    return {
-      isTotalApto,
-      isBarraApta,
-      isAbdominalApto,
-      isSaltoApto,
-      isNatacaoApta,
-      isCorridaApta,
-      fails
-    };
-  }, [barras, abdominais, salto, natacaoSec, corridaMin, corridaSec, criteria, gender]);
+  // Índices atuais das 5 provas oficiais PMPE / AOCP
+  const [barras, setBarras] = useState<number>(5);
+  const [salto, setSalto] = useState<number>(3.6);
+  const [natacaoSec, setNatacaoSec] = useState<number>(55);
+  const [abdominais, setAbdominais] = useState<number>(40);
+  const [corridaMin, setCorridaMin] = useState<number>(11);
+  const [corridaSec, setCorridaSec] = useState<number>(20);
 
   // Cronômetro Tático
   const [stopwatchSeconds, setStopwatchSeconds] = useState(60);
   const [stopwatchTarget, setStopwatchTarget] = useState<'60s' | '25s' | '70s' | '11m30s' | '13m30s'>('60s');
   const [isTimerRunning, setIsTimerRunning] = useState(false);
-  const timerRef = useRef<any>(null);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
+  // Carrega dados biométricos + histórico de evolução da conta na nuvem/local ao abrir
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+
+    const applyLoadedData = (data: { profile: TafBiometricProfile; history: TafEvolutionEntry[] }) => {
+      if (cancelled) return;
+      setProfile(data.profile);
+      setGender(data.profile.gender);
+      setHistory(data.history);
+
+      if (data.history.length > 0) {
+        const last = data.history[data.history.length - 1];
+        setBarras(last.barras);
+        setSalto(last.saltoM);
+        setNatacaoSec(last.natacaoSec);
+        setAbdominais(last.abdominais);
+        setCorridaMin(Math.floor(last.corridaTotalSec / 60));
+        setCorridaSec(last.corridaTotalSec % 60);
+      } else if (data.profile.gender === 'female') {
+        setBarras(25);
+        setSalto(2.8);
+        setNatacaoSec(65);
+        setAbdominais(36);
+        setCorridaMin(13);
+        setCorridaSec(20);
+      } else {
+        setBarras(5);
+        setSalto(3.6);
+        setNatacaoSec(55);
+        setAbdominais(40);
+        setCorridaMin(11);
+        setCorridaSec(20);
+      }
+    };
+
+    const localData = getLocalTafCoachData(userName, 'male');
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+      applyLoadedData(localData);
+      setIsSyncing(true);
+      fetchTafCoachDataFromCloud(userName, localData.profile.gender)
+        .then((cloudData) => {
+          applyLoadedData(cloudData);
+        })
+        .finally(() => {
+          if (!cancelled) setIsSyncing(false);
+        });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, userName]);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+    };
+  }, []);
+
+  const showToast = (text: string, type: 'success' | 'info' = 'success') => {
+    setFeedbackBanner({ type, text });
+    setTimeout(() => {
+      setFeedbackBanner((cur) => (cur?.text === text ? null : cur));
+    }, 4500);
+  };
+
+  // Alterna sexo e ajusta referências quando não há histórico compatível
+  const handleSelectGender = (newGender: TafGender) => {
+    sound.playClick();
+    setGender(newGender);
+    setProfile((prev) => ({ ...prev, gender: newGender }));
+    if (newGender === 'male') {
+      setBarras(5);
+      setSalto(3.6);
+      setNatacaoSec(55);
+      setAbdominais(40);
+      setCorridaMin(11);
+      setCorridaSec(20);
+    } else {
+      setBarras(25);
+      setSalto(2.8);
+      setNatacaoSec(65);
+      setAbdominais(36);
+      setCorridaMin(13);
+      setCorridaSec(20);
+    }
+  };
+
+  const criteria = useMemo(() => getTafCriteriaByGender(gender), [gender]);
+
+  const currentMetrics: TafMetricsSnapshot = useMemo(
+    () => ({
+      barras,
+      saltoM: salto,
+      natacaoSec,
+      abdominais,
+      corridaTotalSec: corridaMin * 60 + corridaSec
+    }),
+    [barras, salto, natacaoSec, abdominais, corridaMin, corridaSec]
+  );
+
+  const readinessInfo = useMemo(
+    () => computeReadinessAndPasses(currentMetrics, gender),
+    [currentMetrics, gender]
+  );
+
+  const aiReport = useMemo(
+    () => generateTafAiCoachReport({ ...profile, gender }, currentMetrics, history),
+    [profile, gender, currentMetrics, history]
+  );
+
+  const results = useMemo(() => {
+    const totalCorridaSec = corridaMin * 60 + corridaSec;
+    const isBarraApta = barras >= criteria.barraMin;
+    const isSaltoApto = salto >= criteria.saltoMin;
+    const isNatacaoApta = natacaoSec > 0 && natacaoSec <= criteria.natacaoMaxSec;
+    const isAbdominalApto = abdominais >= criteria.abdominaisMin;
+    const isCorridaApta = totalCorridaSec > 0 && totalCorridaSec <= criteria.corridaMaxSec;
+    const isTotalApto = isBarraApta && isSaltoApto && isNatacaoApta && isAbdominalApto && isCorridaApta;
+
+    return {
+      isBarraApta,
+      isSaltoApto,
+      isNatacaoApta,
+      isAbdominalApto,
+      isCorridaApta,
+      isTotalApto,
+      totalCorridaSec
+    };
+  }, [barras, salto, natacaoSec, abdominais, corridaMin, corridaSec, criteria]);
+
+  // Salvar somente perfil biométrico na nuvem
+  const handleSaveBiometrics = async () => {
+    sound.playClick();
+    setIsSyncing(true);
+    try {
+      const updatedProfile: TafBiometricProfile = {
+        ...profile,
+        gender,
+        updatedAt: new Date().toISOString()
+      };
+      const saved = await saveTafCoachDataToCloud(userName, {
+        profile: updatedProfile,
+        history
+      });
+      setProfile(saved.profile);
+      showToast('Ficha biométrica salva na sua conta! A IA já recalibrando suas recomendações.', 'success');
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
+  // Alimentar a IA com novo check-in de evolução
+  const handleRegisterEvolutionCheckin = async () => {
+    sound.playLevelUp();
+    setIsSyncing(true);
+    try {
+      const entry: TafEvolutionEntry = {
+        id: `taf_${Date.now()}`,
+        recordedAt: new Date().toISOString(),
+        weightKg: profile.weightKg,
+        barras: currentMetrics.barras,
+        saltoM: Number(currentMetrics.saltoM.toFixed(2)),
+        natacaoSec: currentMetrics.natacaoSec,
+        abdominais: currentMetrics.abdominais,
+        corridaTotalSec: currentMetrics.corridaTotalSec,
+        readinessScore: readinessInfo.readinessScore,
+        testsPassed: readinessInfo.testsPassed,
+        note: checkinNote.trim() || undefined
+      };
+
+      const nextHistory = [...history, entry];
+      const nextProfile: TafBiometricProfile = {
+        ...profile,
+        gender,
+        updatedAt: new Date().toISOString()
+      };
+
+      const saved = await saveTafCoachDataToCloud(userName, {
+        profile: nextProfile,
+        history: nextHistory
+      });
+
+      setProfile(saved.profile);
+      setHistory(saved.history);
+      setCheckinNote('');
+
+      if (entry.testsPassed === 5) {
+        confetti({ particleCount: 75, spread: 70, origin: { y: 0.6 } });
+        showToast(
+          `Evolução #${saved.history.length} registrada (${entry.readinessScore}% • 5/5 APTO)! Parabéns, continue elevando a folga!`,
+          'success'
+        );
+      } else {
+        showToast(
+          `Evolução #${saved.history.length} alimentada na IA (${entry.readinessScore}% • ${entry.testsPassed}/5)! Média semanal atualizada.`,
+          'success'
+        );
+      }
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
+  const handleDeleteEntry = async (entryId: string) => {
+    sound.playClick();
+    const nextHistory = history.filter((item) => item.id !== entryId);
+    setHistory(nextHistory);
+    setIsSyncing(true);
+    try {
+      await saveTafCoachDataToCloud(userName, {
+        profile: { ...profile, gender },
+        history: nextHistory
+      });
+      showToast('Registro removido e média recalculada.', 'info');
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
+  // Cronômetro Tático Handlers
   const setTimerMode = (target: '60s' | '25s' | '70s' | '11m30s' | '13m30s') => {
+    sound.playClick();
     setIsTimerRunning(false);
-    clearInterval(timerRef.current);
+    if (timerRef.current) clearInterval(timerRef.current);
     setStopwatchTarget(target);
     if (target === '60s') setStopwatchSeconds(60);
     else if (target === '25s') setStopwatchSeconds(25);
     else if (target === '70s') setStopwatchSeconds(70);
     else if (target === '11m30s') setStopwatchSeconds(11 * 60 + 30);
-    else if (target === '13m30s') setStopwatchSeconds(13 * 60 + 30);
+    else setStopwatchSeconds(13 * 60 + 30);
   };
 
   const handleToggleTimer = () => {
     if (isTimerRunning) {
       setIsTimerRunning(false);
-      clearInterval(timerRef.current);
+      if (timerRef.current) clearInterval(timerRef.current);
     } else {
       sound.playGunshot38();
       setIsTimerRunning(true);
       timerRef.current = setInterval(() => {
         setStopwatchSeconds((prev) => {
           if (prev <= 1) {
-            clearInterval(timerRef.current);
+            if (timerRef.current) clearInterval(timerRef.current);
             setIsTimerRunning(false);
             sound.playLevelUp();
-            // Apito final sintetizado
-            if ('speechSynthesis' in window) {
+            if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
               const u = new SpeechSynthesisUtterance('Atenção candidato, tempo encerrado no cronômetro do TAF!');
               u.lang = 'pt-BR';
               window.speechSynthesis.speak(u);
@@ -214,21 +344,17 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
   };
 
   const handleResetTimer = () => {
+    sound.playClick();
     setIsTimerRunning(false);
-    clearInterval(timerRef.current);
+    if (timerRef.current) clearInterval(timerRef.current);
     if (stopwatchTarget === '60s') setStopwatchSeconds(60);
     else if (stopwatchTarget === '25s') setStopwatchSeconds(25);
     else if (stopwatchTarget === '70s') setStopwatchSeconds(70);
     else if (stopwatchTarget === '11m30s') setStopwatchSeconds(11 * 60 + 30);
-    else if (stopwatchTarget === '13m30s') setStopwatchSeconds(13 * 60 + 30);
+    else setStopwatchSeconds(13 * 60 + 30);
   };
 
-  useEffect(() => {
-    return () => clearInterval(timerRef.current);
-  }, []);
-
-  if (!isOpen) return null;
-
+  // Impressão da Ficha Oficial + Diagnóstico da IA
   const handlePrintTafPlan = () => {
     sound.playLevelUp();
     const printWindow = window.open('', '_blank');
@@ -239,76 +365,69 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
       <html lang="pt-BR">
       <head>
         <meta charset="UTF-8">
-        <title>Ficha Oficial de Avaliação TAF - PMPE 2026</title>
+        <title>Ficha Oficial TAF & IA Coach BASE 35 - PMPE 2026</title>
         <style>
-          @page { size: A4; margin: 15mm; }
-          body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #111; line-height: 1.5; font-size: 11pt; }
-          .header { border: 2px solid #000; padding: 12px; text-align: center; margin-bottom: 20px; background: #f8fafc; }
-          .header h1 { margin: 0; font-size: 14pt; font-weight: 900; }
-          .table { width: 100%; border-collapse: collapse; margin-top: 15px; }
-          .table th, .table td { border: 1px solid #444; padding: 8px 12px; text-align: left; }
+          @page { size: A4; margin: 14mm; }
+          body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif; color: #111; line-height: 1.45; font-size: 10.5pt; }
+          .header { border: 2px solid #111; padding: 12px; text-align: center; margin-bottom: 14px; background: #f8fafc; }
+          .header h1 { margin: 0; font-size: 13.5pt; font-weight: 900; }
+          .bio { display: flex; justify-content: space-between; border: 1px solid #cbd5e1; padding: 8px 12px; background: #fffbeb; margin-bottom: 14px; font-size: 9.5pt; }
+          .table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+          .table th, .table td { border: 1px solid #444; padding: 7px 10px; text-align: left; }
           .table th { background: #e2e8f0; font-weight: 800; }
-          .verdict { margin-top: 25px; padding: 15px; border: 2px solid ${results.isTotalApto ? '#16a34a' : '#dc2626'}; background: ${results.isTotalApto ? '#f0fdf4' : '#fef2f2'}; font-weight: 900; font-size: 13pt; text-align: center; }
-          .plan-box { margin-top: 25px; border-left: 4px solid #c9a26b; padding-left: 12px; }
+          .verdict { margin-top: 16px; padding: 12px; border: 2px solid ${results.isTotalApto ? '#16a34a' : '#dc2626'}; background: ${results.isTotalApto ? '#f0fdf4' : '#fef2f2'}; font-weight: 900; font-size: 11.5pt; text-align: center; }
+          .plan-box { margin-top: 16px; border-left: 4px solid #b45309; padding-left: 12px; }
         </style>
       </head>
       <body>
         <div class="header">
-          <h1>POLÍCIA MILITAR DE PERNAMBUCO • EDITAL SOLDADO 2026</h1>
-          <div>FICHA DE CONTROLE TÁTICO INDIVIDUAL — TESTE DE APTIDÃO FÍSICA (TAF)</div>
-          <div style="font-size: 9pt; margin-top: 5px;">Candidato: <strong>${userName}</strong> | Sexo: <strong>${gender === 'male' ? 'Masculino' : 'Feminino'}</strong> | Data: <strong>${new Date().toLocaleDateString('pt-BR')}</strong></div>
+          <h1>BASE 35 • POLÍCIA MILITAR DE PERNAMBUCO (EDITAL SOLDADO / AOCP)</h1>
+          <div>RELATÓRIO INDIVIDUAL DE APTIDÃO FÍSICA (TAF) & IA COACH</div>
+          <div style="font-size: 9pt; margin-top: 4px;">Candidato: <strong>${userName}</strong> | Sexo: <strong>${gender === 'male' ? 'Masculino' : 'Feminino'}</strong> | Data: <strong>${new Date().toLocaleDateString('pt-BR')}</strong></div>
+        </div>
+
+        <div class="bio">
+          <div><strong>Peso:</strong> ${profile.weightKg} kg</div>
+          <div><strong>Altura:</strong> ${(profile.heightCm / 100).toFixed(2)} m</div>
+          <div><strong>IMC:</strong> ${aiReport.bmi} (${aiReport.bmiLabel})</div>
+          <div><strong>Prontidão IA:</strong> ${aiReport.readinessScore}% (${aiReport.testsPassed}/5)</div>
         </div>
 
         <table class="table">
           <thead>
             <tr>
               <th>Etapa / Prova Oficial</th>
-              <th>Mínimo Exigido no Edital</th>
-              <th>Seu Índice Atual</th>
-              <th>Resultado</th>
+              <th>Mínimo Edital</th>
+              <th>Seu Índice</th>
+              <th>Status</th>
+              <th>O que fazer (IA)</th>
             </tr>
           </thead>
           <tbody>
-            <tr>
-              <td><strong>1º Dia:</strong> 1. Barra Fixa</td>
-              <td>${criteria.barraMin} ${criteria.barraUnit} (${gender === 'male' ? 'Dinâmica pronada' : 'Isometria'})</td>
-              <td>${barras} ${criteria.barraUnit}</td>
-              <td><strong>${results.isBarraApta ? 'APTO' : 'INAPTO'}</strong></td>
-            </tr>
-            <tr>
-              <td><strong>1º Dia:</strong> 2. Salto em Distância</td>
-              <td>Mínimo ${criteria.saltoMin.toFixed(2)}m</td>
-              <td>${salto.toFixed(2)}m</td>
-              <td><strong>${results.isSaltoApto ? 'APTO' : 'INAPTO'}</strong></td>
-            </tr>
-            <tr>
-              <td><strong>1º Dia:</strong> 3. Natação (50 metros)</td>
-              <td>Máximo ${criteria.natacaoMaxSeconds}s (${gender === 'male' ? "1'00\"" : "1'10\""})</td>
-              <td>${natacaoSec}s</td>
-              <td><strong>${results.isNatacaoApta ? 'APTO' : 'INAPTO'}</strong></td>
-            </tr>
-            <tr>
-              <td><strong>2º Dia:</strong> 4. Abdominal Remador (1 min)</td>
-              <td>Mínimo ${criteria.abdominaisMin} reps</td>
-              <td>${abdominais} reps</td>
-              <td><strong>${results.isAbdominalApto ? 'APTO' : 'INAPTO'}</strong></td>
-            </tr>
-            <tr>
-              <td><strong>2º Dia:</strong> 5. Corrida de 2.400 metros</td>
-              <td>Máximo ${formatTime(criteria.corridaMaxSeconds)}</td>
-              <td>${formatTime(corridaMin * 60 + corridaSec)}</td>
-              <td><strong>${results.isCorridaApta ? 'APTO' : 'INAPTO'}</strong></td>
-            </tr>
+            ${aiReport.diagnostics
+              .map(
+                (d) => `
+              <tr>
+                <td><strong>${d.title}</strong></td>
+                <td>${d.targetDisplay}</td>
+                <td>${d.currentDisplay}</td>
+                <td><strong>${d.status === 'critico' ? 'INAPTO' : d.status === 'no_limite' ? 'APTO (LIMITE)' : 'APTO (SEGURO)'}</strong></td>
+                <td>${d.gapSummary}</td>
+              </tr>
+            `
+              )
+              .join('')}
           </tbody>
         </table>
 
         <div class="verdict">
-          PARECER OFICIAL DO SIMULADOR: ${results.isTotalApto ? '✅ CANDIDATO APTO PARA O COMBATE NA PMPE' : '⚠️ CANDIDATO INAPTO TEMPORARIAMENTE (NECESSÁRIO AJUSTAR METAS)'}
+          PARECER DA IA BASE 35: ${aiReport.coachHeadline}
         </div>
 
         <div class="plan-box">
-          <h3>Diretriz Tática de Treinamento:</h3>
-          <p>Mantenha treinos intervalados de corrida (3x por semana), fortalecimento da pegada na barra fixa (mínimo 5 repetições masculinas ou 25s de isometria feminina), treinos de natação e séries de abdominais remador visando ${criteria.abdominaisMin} reps em 60s. O policial militar deve estar pronto para a mente e para o corpo!</p>
+          <h3>Prioridade #1 Definida pela IA (${aiReport.priorityTest.title}):</h3>
+          <p>${aiReport.priorityTest.actionPlan}</p>
+          <p><strong>Orientação Corporal:</strong> ${aiReport.weightAdvice}</p>
         </div>
       </body>
       </html>
@@ -320,109 +439,199 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
     setTimeout(() => printWindow.print(), 350);
   };
 
+  if (!isOpen) return null;
+
+  const statusMeta = (status: 'critico' | 'no_limite' | 'seguro') => {
+    if (status === 'seguro') {
+      return {
+        label: '✓ SEGURO',
+        color: '#4ade80',
+        bg: 'rgba(34, 197, 94, 0.14)',
+        border: 'rgba(34, 197, 94, 0.4)'
+      };
+    }
+    if (status === 'no_limite') {
+      return {
+        label: '⚠ NO LIMITE',
+        color: '#fbbf24',
+        bg: 'rgba(245, 158, 11, 0.15)',
+        border: 'rgba(245, 158, 11, 0.42)'
+      };
+    }
+    return {
+      label: '✗ INAPTO',
+      color: '#f87171',
+      bg: 'rgba(239, 68, 68, 0.15)',
+      border: 'rgba(239, 68, 68, 0.45)'
+    };
+  };
+
+  const recentChartEntries = history.slice(-10);
+
   return (
     <div
       style={{
         position: 'fixed',
         inset: 0,
-        zIndex: 99999,
-        background: 'rgba(4, 7, 14, 0.96)',
-        backdropFilter: 'blur(14px)',
+        zIndex: 100060,
+        background: 'rgba(3, 5, 10, 0.94)',
+        backdropFilter: 'blur(12px)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
-        padding: '1rem',
-        animation: 'fadeIn 0.25s ease'
+        padding: '0.5rem',
+        animation: 'fadeIn 0.2s ease'
       }}
     >
       <div
         style={{
           width: '100%',
-          maxWidth: '1100px',
-          maxHeight: '94vh',
-          background: 'linear-gradient(180deg, #111216 0%, #08080a 100%)',
-          border: '2px solid rgba(201, 162, 107, 0.45)',
-          borderRadius: '20px',
-          boxShadow: '0 0 50px rgba(0, 0, 0, 0.8), 0 0 30px rgba(201, 162, 107, 0.2)',
+          maxWidth: '1280px',
+          height: '96vh',
+          background: 'linear-gradient(180deg, #0e1016 0%, #07080c 100%)',
+          border: '1px solid rgba(201, 162, 107, 0.4)',
+          borderRadius: '18px',
+          boxShadow: '0 24px 70px rgba(0, 0, 0, 0.85), 0 0 36px rgba(201, 162, 107, 0.14)',
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden'
         }}
       >
-        {/* TOPO */}
+        {/* ================= BARRA SUPERIOR COMPACTA (BASE 35) ================= */}
         <div
           style={{
-            padding: '1.25rem 1.5rem',
-            background: 'linear-gradient(90deg, rgba(30, 58, 138, 0.35) 0%, rgba(12, 13, 16, 0.98) 100%)',
-            borderBottom: '1px solid rgba(201, 162, 107, 0.35)',
+            padding: '0.75rem 1.15rem',
+            background: 'linear-gradient(90deg, rgba(201, 162, 107, 0.12) 0%, rgba(16, 18, 25, 0.96) 55%, rgba(34, 197, 94, 0.08) 100%)',
+            borderBottom: '1px solid rgba(201, 162, 107, 0.24)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            gap: '1rem',
-            flexWrap: 'wrap'
+            flexWrap: 'wrap',
+            gap: '0.65rem',
+            flexShrink: 0
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
+          {/* Título */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem' }}>
             <div
               style={{
-                width: '44px',
-                height: '44px',
-                borderRadius: '12px',
-                background: 'linear-gradient(135deg, #16a34a, #15803d)',
+                width: '38px',
+                height: '38px',
+                borderRadius: '10px',
+                background: 'linear-gradient(135deg, #c9a26b, #8b6838)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
-                boxShadow: '0 0 16px rgba(34, 197, 94, 0.4)',
-                color: '#ffffff'
+                color: '#090a0e',
+                boxShadow: '0 0 18px rgba(201, 162, 107, 0.35)',
+                flexShrink: 0
               }}
             >
-              <Activity size={24} />
+              <Activity size={21} />
             </div>
-
             <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
-                <h2 style={{ margin: 0, fontSize: '1.25rem', fontWeight: 900, color: '#ffffff' }}>
-                  SIMULADOR OFICIAL DO TAF (TESTE FÍSICO PMPE)
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                <h2 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 900, color: '#ffffff', letterSpacing: '0.02em' }}>
+                  CENTRAL TAF &amp; IA COACH FÍSICO
                 </h2>
                 <span
                   style={{
-                    background: 'rgba(34, 197, 94, 0.2)',
-                    border: '1px solid #22c55e',
-                    color: '#4ade80',
-                    padding: '0.15rem 0.55rem',
-                    borderRadius: '6px',
-                    fontSize: '0.72rem',
-                    fontWeight: 900
+                    fontSize: '0.66rem',
+                    fontWeight: 900,
+                    padding: '0.14rem 0.5rem',
+                    borderRadius: '999px',
+                    background: 'rgba(201, 162, 107, 0.16)',
+                    border: '1px solid rgba(201, 162, 107, 0.45)',
+                    color: '#e2c396'
                   }}
                 >
-                  EDITAL SOLDADO • AOCP
+                  PMPE • AOCP
                 </span>
               </div>
-              <div style={{ fontSize: '0.78rem', color: '#93c5fd', marginTop: '0.15rem' }}>
-                Índices oficiais dos 5 testes em 2 dias (Barra, Salto, Natação, Abdominal Remador e Corrida 2.400m).
+              <div style={{ fontSize: '0.73rem', color: '#94a3b8' }}>
+                Candidato: <strong style={{ color: '#e2e8f0' }}>{userName}</strong> • Diagnóstico biométrico e evolução contínua por IA
               </div>
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-            <button
-              onClick={handlePrintTafPlan}
+          {/* Controles Direitos: Sexo + Prontidão + Imprimir + Fechar */}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+            {/* Seletor de Sexo Compacto */}
+            <div
               style={{
-                background: 'rgba(255, 255, 255, 0.08)',
-                border: '1px solid rgba(255, 255, 255, 0.2)',
-                color: '#e2e8f0',
-                padding: '0.45rem 0.85rem',
-                borderRadius: '10px',
-                fontWeight: 800,
-                fontSize: '0.78rem',
                 display: 'flex',
-                alignItems: 'center',
-                gap: '0.4rem',
-                cursor: 'pointer'
+                background: 'rgba(0, 0, 0, 0.45)',
+                borderRadius: '10px',
+                padding: '3px',
+                border: '1px solid rgba(255, 255, 255, 0.12)'
               }}
             >
-              <Printer size={15} />
-              <span>Imprimir Ficha</span>
+              <button
+                onClick={() => handleSelectGender('male')}
+                style={{
+                  padding: '0.32rem 0.7rem',
+                  borderRadius: '7px',
+                  border: 'none',
+                  background: gender === 'male' ? 'linear-gradient(135deg, #c9a26b, #a17c47)' : 'transparent',
+                  color: gender === 'male' ? '#090a0e' : '#94a3b8',
+                  fontWeight: 900,
+                  fontSize: '0.75rem',
+                  cursor: 'pointer'
+                }}
+              >
+                ♂ Masculino
+              </button>
+              <button
+                onClick={() => handleSelectGender('female')}
+                style={{
+                  padding: '0.32rem 0.7rem',
+                  borderRadius: '7px',
+                  border: 'none',
+                  background: gender === 'female' ? 'linear-gradient(135deg, #ec4899, #be185d)' : 'transparent',
+                  color: gender === 'female' ? '#ffffff' : '#94a3b8',
+                  fontWeight: 900,
+                  fontSize: '0.75rem',
+                  cursor: 'pointer'
+                }}
+              >
+                ♀ Feminino
+              </button>
+            </div>
+
+            {/* Indicador Rápido de Prontidão */}
+            <div
+              style={{
+                padding: '0.34rem 0.7rem',
+                borderRadius: '9px',
+                background: results.isTotalApto ? 'rgba(34, 197, 94, 0.14)' : 'rgba(245, 158, 11, 0.14)',
+                border: results.isTotalApto ? '1px solid rgba(34, 197, 94, 0.4)' : '1px solid rgba(245, 158, 11, 0.4)',
+                color: results.isTotalApto ? '#4ade80' : '#fbbf24',
+                fontSize: '0.76rem',
+                fontWeight: 900
+              }}
+            >
+              {readinessInfo.readinessScore}% • {readinessInfo.testsPassed}/5
+            </div>
+
+            <button
+              onClick={handlePrintTafPlan}
+              title="Imprimir Ficha Oficial + Diagnóstico IA"
+              style={{
+                padding: '0.4rem 0.75rem',
+                borderRadius: '9px',
+                background: 'rgba(255, 255, 255, 0.06)',
+                border: '1px solid rgba(255, 255, 255, 0.16)',
+                color: '#e2e8f0',
+                fontSize: '0.76rem',
+                fontWeight: 800,
+                cursor: 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.35rem'
+              }}
+            >
+              <Printer size={14} />
+              <span>Imprimir</span>
             </button>
 
             <button
@@ -430,234 +639,1229 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                 sound.playClick();
                 onClose();
               }}
+              aria-label="Fechar simulador TAF"
               style={{
-                background: 'rgba(255, 255, 255, 0.08)',
+                width: '34px',
+                height: '34px',
+                borderRadius: '9px',
+                background: 'rgba(255, 255, 255, 0.07)',
                 border: '1px solid rgba(255, 255, 255, 0.15)',
-                color: '#ffffff',
-                width: '38px',
-                height: '38px',
-                borderRadius: '10px',
+                color: '#cbd5e1',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 cursor: 'pointer'
               }}
             >
-              <X size={20} />
+              <X size={18} />
             </button>
           </div>
         </div>
 
-        {/* NAVEGAÇÃO DE ABAS & SELETOR DE SEXO */}
+        {/* ================= BARRA DE ABAS COMPACTA ================= */}
         <div
           style={{
-            padding: '0.65rem 1.5rem',
-            background: 'rgba(6, 10, 20, 0.95)',
-            borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
             display: 'flex',
-            justifyContent: 'space-between',
             alignItems: 'center',
+            justifyContent: 'space-between',
             flexWrap: 'wrap',
-            gap: '0.75rem'
+            gap: '0.45rem',
+            padding: '0.55rem 1.15rem',
+            background: 'rgba(7, 9, 14, 0.9)',
+            borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
+            flexShrink: 0
           }}
         >
-          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-            {[
-              { id: 'calculadora', label: '📊 Calculadora de Índices', icon: Activity },
-              { id: 'cronometro', label: '⏱️ Cronômetro Tático do TAF', icon: Timer },
-              { id: 'treinamento', label: '🏋️ Planilha de Treino (8 Semanas)', icon: Calendar }
-            ].map((tab) => {
-              const isActive = activeTab === tab.id;
+          <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap' }}>
+            {(
+              [
+                { id: 'ia_coach', label: 'IA Coach & Evolução', icon: <Brain size={15} />, badge: 'IA' },
+                { id: 'calculadora', label: 'Simulador 5 Provas', icon: <Target size={15} /> },
+                { id: 'cronometro', label: 'Cronômetro Tático', icon: <Timer size={15} /> },
+                { id: 'treinamento', label: 'Planilha 8 Semanas', icon: <Calendar size={15} /> }
+              ] as Array<{ id: ActiveTab; label: string; icon: React.ReactNode; badge?: string }>
+            ).map((tab) => {
+              const active = activeTab === tab.id;
               return (
                 <button
                   key={tab.id}
                   onClick={() => {
                     sound.playClick();
-                    setActiveTab(tab.id as any);
+                    setActiveTab(tab.id);
                   }}
                   style={{
-                    background: isActive ? '#c9a26b' : 'rgba(255, 255, 255, 0.06)',
-                    color: isActive ? '#0a0b0e' : '#cbd5e1',
-                    border: 'none',
-                    padding: '0.45rem 0.95rem',
-                    borderRadius: '8px',
-                    fontSize: '0.82rem',
+                    padding: '0.44rem 0.9rem',
+                    borderRadius: '10px',
+                    background: active
+                      ? tab.id === 'ia_coach'
+                        ? 'linear-gradient(135deg, #22c55e, #15803d)'
+                        : 'linear-gradient(135deg, #c9a26b, #9c7640)'
+                      : 'rgba(255, 255, 255, 0.04)',
+                    color: active ? (tab.id === 'ia_coach' ? '#ffffff' : '#090a0e') : '#cbd5e1',
+                    border: active ? 'none' : '1px solid rgba(255, 255, 255, 0.09)',
                     fontWeight: 900,
+                    fontSize: '0.8rem',
+                    cursor: 'pointer',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '0.4rem',
+                    transition: 'all 0.15s ease'
+                  }}
+                >
+                  {tab.icon}
+                  <span>{tab.label}</span>
+                  {tab.badge && (
+                    <span
+                      style={{
+                        fontSize: '0.62rem',
+                        padding: '0.06rem 0.35rem',
+                        borderRadius: '6px',
+                        background: active ? 'rgba(0, 0, 0, 0.25)' : 'rgba(34, 197, 94, 0.22)',
+                        color: active ? '#ffffff' : '#4ade80'
+                      }}
+                    >
+                      {tab.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', fontSize: '0.72rem', color: '#94a3b8' }}>
+            <Cloud size={13} color={isSyncing ? '#fbbf24' : '#4ade80'} />
+            <span>
+              {isSyncing
+                ? 'Sincronizando com sua conta...'
+                : history.length > 0
+                  ? `${history.length} check-in(s) salvo(s) na nuvem`
+                  : 'Pronto para o 1º registro'}
+            </span>
+          </div>
+        </div>
+
+        {/* ================= CONTEÚDO ROLÁVEL AMPLO (~86% DA TELA) ================= */}
+        <div
+          style={{
+            flex: 1,
+            overflowY: 'auto',
+            padding: '1.15rem 1.25rem 1.5rem',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '1.1rem'
+          }}
+        >
+          {/* Toast de Feedback */}
+          {feedbackBanner && (
+            <div
+              style={{
+                padding: '0.75rem 1rem',
+                borderRadius: '12px',
+                background:
+                  feedbackBanner.type === 'success' ? 'rgba(34, 197, 94, 0.14)' : 'rgba(56, 189, 248, 0.14)',
+                border:
+                  feedbackBanner.type === 'success'
+                    ? '1px solid rgba(34, 197, 94, 0.45)'
+                    : '1px solid rgba(56, 189, 248, 0.45)',
+                color: feedbackBanner.type === 'success' ? '#86efac' : '#7dd3fc',
+                fontSize: '0.84rem',
+                fontWeight: 800,
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.5rem'
+              }}
+            >
+              <CheckCircle2 size={17} />
+              <span>{feedbackBanner.text}</span>
+            </div>
+          )}
+
+          {/* ================================================================= */}
+          {/* ABA 1: IA COACH FÍSICO & EVOLUÇÃO CONTÍNUA                        */}
+          {/* ================================================================= */}
+          {activeTab === 'ia_coach' && (
+            <>
+              {/* Painel Executivo da IA */}
+              <div
+                style={{
+                  borderRadius: '16px',
+                  padding: '1.15rem 1.25rem',
+                  background:
+                    aiReport.testsPassed === 5
+                      ? 'linear-gradient(135deg, rgba(22, 163, 74, 0.16) 0%, rgba(12, 16, 24, 0.95) 60%, rgba(201, 162, 107, 0.12) 100%)'
+                      : 'linear-gradient(135deg, rgba(201, 162, 107, 0.14) 0%, rgba(12, 16, 24, 0.96) 60%, rgba(239, 68, 68, 0.12) 100%)',
+                  border:
+                    aiReport.testsPassed === 5
+                      ? '1px solid rgba(34, 197, 94, 0.4)'
+                      : '1px solid rgba(201, 162, 107, 0.35)',
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+                  gap: '1rem',
+                  alignItems: 'center'
+                }}
+              >
+                {/* Score Prontidão */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '1rem' }}>
+                  <div
+                    style={{
+                      width: '78px',
+                      height: '78px',
+                      borderRadius: '50%',
+                      background: `conic-gradient(${aiReport.readinessScore >= 85 ? '#22c55e' : aiReport.readinessScore >= 65 ? '#f59e0b' : '#ef4444'} ${aiReport.readinessScore * 3.6}deg, rgba(255,255,255,0.08) 0deg)`,
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: '62px',
+                        height: '62px',
+                        borderRadius: '50%',
+                        background: '#0b0d13',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        alignItems: 'center',
+                        justifyContent: 'center'
+                      }}
+                    >
+                      <span style={{ fontSize: '1.15rem', fontWeight: 900, color: '#ffffff', lineHeight: 1 }}>
+                        {aiReport.readinessScore}%
+                      </span>
+                      <span style={{ fontSize: '0.6rem', color: '#94a3b8', fontWeight: 800 }}>TAF IA</span>
+                    </div>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: '0.72rem', fontWeight: 900, color: '#e2c396', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                      Diagnóstico da IA Coach
+                    </div>
+                    <div style={{ fontSize: '0.96rem', fontWeight: 900, color: '#ffffff', marginTop: '0.15rem' }}>
+                      {aiReport.testsPassed}/5 Provas no Índice • IMC {aiReport.bmi}
+                    </div>
+                    <div style={{ fontSize: '0.77rem', color: aiReport.bmiColor, fontWeight: 700, marginTop: '0.1rem' }}>
+                      {aiReport.bmiLabel}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Resumo + Prioridade #1 */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
+                  <div style={{ fontSize: '0.84rem', color: '#e2e8f0', lineHeight: 1.45 }}>
+                    {aiReport.coachHeadline}
+                  </div>
+                  <div
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '0.4rem',
+                      fontSize: '0.78rem',
+                      fontWeight: 800,
+                      color: '#fbbf24'
+                    }}
+                  >
+                    <Flame size={14} />
+                    <span>Foco #1 agora: {aiReport.priorityTest.title} ({aiReport.priorityTest.percent}%)</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* GRID PRINCIPAL: BIOMETRIA + ALIMENTAR IA */}
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))',
+                  gap: '1rem'
+                }}
+              >
+                {/* CARD A: FICHA BIOMÉTRICA */}
+                <div
+                  style={{
+                    background: 'rgba(255, 255, 255, 0.028)',
+                    border: '1px solid rgba(201, 162, 107, 0.28)',
+                    borderRadius: '16px',
+                    padding: '1.15rem',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '0.85rem'
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                      <Scale size={18} color="#e2c396" />
+                      <h3 style={{ margin: 0, fontSize: '0.96rem', fontWeight: 900, color: '#ffffff' }}>
+                        1. Sua Biometria &amp; Rotina
+                      </h3>
+                    </div>
+                    <span
+                      style={{
+                        fontSize: '0.7rem',
+                        fontWeight: 800,
+                        padding: '0.16rem 0.5rem',
+                        borderRadius: '999px',
+                        background: 'rgba(201, 162, 107, 0.14)',
+                        color: '#e2c396'
+                      }}
+                    >
+                      Alvo: {aiReport.idealWeightMinKg}–{aiReport.idealWeightMaxKg} kg
+                    </span>
+                  </div>
+
+                  {/* Inputs Biométricos em Grade 3x2 */}
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '0.65rem' }}>
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: '0.28rem' }}>
+                      <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#94a3b8' }}>Peso (kg)</span>
+                      <input
+                        type="number"
+                        step="0.5"
+                        min={35}
+                        max={180}
+                        value={profile.weightKg}
+                        onChange={(e) =>
+                          setProfile((p) => ({ ...p, weightKg: Math.max(35, parseFloat(e.target.value) || 0) }))
+                        }
+                        style={{
+                          padding: '0.52rem',
+                          borderRadius: '9px',
+                          background: '#07090f',
+                          border: '1px solid rgba(201, 162, 107, 0.35)',
+                          color: '#ffffff',
+                          fontWeight: 900,
+                          fontSize: '0.95rem',
+                          textAlign: 'center'
+                        }}
+                      />
+                    </label>
+
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: '0.28rem' }}>
+                      <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#94a3b8' }}>Altura (cm)</span>
+                      <input
+                        type="number"
+                        min={130}
+                        max={220}
+                        value={profile.heightCm}
+                        onChange={(e) =>
+                          setProfile((p) => ({ ...p, heightCm: Math.max(130, parseInt(e.target.value, 10) || 130) }))
+                        }
+                        style={{
+                          padding: '0.52rem',
+                          borderRadius: '9px',
+                          background: '#07090f',
+                          border: '1px solid rgba(201, 162, 107, 0.35)',
+                          color: '#ffffff',
+                          fontWeight: 900,
+                          fontSize: '0.95rem',
+                          textAlign: 'center'
+                        }}
+                      />
+                    </label>
+
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: '0.28rem' }}>
+                      <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#94a3b8' }}>Idade</span>
+                      <input
+                        type="number"
+                        min={16}
+                        max={60}
+                        value={profile.age}
+                        onChange={(e) =>
+                          setProfile((p) => ({ ...p, age: Math.max(16, parseInt(e.target.value, 10) || 18) }))
+                        }
+                        style={{
+                          padding: '0.52rem',
+                          borderRadius: '9px',
+                          background: '#07090f',
+                          border: '1px solid rgba(201, 162, 107, 0.35)',
+                          color: '#ffffff',
+                          fontWeight: 900,
+                          fontSize: '0.95rem',
+                          textAlign: 'center'
+                        }}
+                      />
+                    </label>
+
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: '0.28rem' }}>
+                      <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#94a3b8' }}>Nível Atual</span>
+                      <select
+                        value={profile.fitnessLevel}
+                        onChange={(e) =>
+                          setProfile((p) => ({ ...p, fitnessLevel: e.target.value as TafFitnessLevel }))
+                        }
+                        style={{
+                          padding: '0.52rem 0.35rem',
+                          borderRadius: '9px',
+                          background: '#07090f',
+                          border: '1px solid rgba(255, 255, 255, 0.16)',
+                          color: '#e2e8f0',
+                          fontWeight: 800,
+                          fontSize: '0.78rem'
+                        }}
+                      >
+                        <option value="sedentario">Sedentário</option>
+                        <option value="iniciante">Iniciante</option>
+                        <option value="intermediario">Intermediário</option>
+                        <option value="avancado">Avançado</option>
+                      </select>
+                    </label>
+
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: '0.28rem' }}>
+                      <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#94a3b8' }}>Dias/Semana</span>
+                      <select
+                        value={profile.trainingDaysPerWeek}
+                        onChange={(e) =>
+                          setProfile((p) => ({ ...p, trainingDaysPerWeek: parseInt(e.target.value, 10) || 4 }))
+                        }
+                        style={{
+                          padding: '0.52rem 0.35rem',
+                          borderRadius: '9px',
+                          background: '#07090f',
+                          border: '1px solid rgba(255, 255, 255, 0.16)',
+                          color: '#e2e8f0',
+                          fontWeight: 800,
+                          fontSize: '0.78rem'
+                        }}
+                      >
+                        <option value={3}>3 dias/sem</option>
+                        <option value={4}>4 dias/sem</option>
+                        <option value={5}>5 dias/sem</option>
+                        <option value={6}>6 dias/sem</option>
+                      </select>
+                    </label>
+
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: '0.28rem' }}>
+                      <span style={{ fontSize: '0.72rem', fontWeight: 800, color: '#94a3b8' }}>Semanas p/ TAF</span>
+                      <input
+                        type="number"
+                        min={2}
+                        max={52}
+                        value={profile.weeksUntilTaf}
+                        onChange={(e) =>
+                          setProfile((p) => ({ ...p, weeksUntilTaf: Math.max(2, parseInt(e.target.value, 10) || 8) }))
+                        }
+                        style={{
+                          padding: '0.52rem',
+                          borderRadius: '9px',
+                          background: '#07090f',
+                          border: '1px solid rgba(255, 255, 255, 0.16)',
+                          color: '#ffffff',
+                          fontWeight: 900,
+                          fontSize: '0.92rem',
+                          textAlign: 'center'
+                        }}
+                      />
+                    </label>
+                  </div>
+
+                  {/* Alerta de Altura Edital + Conselho IMC */}
+                  <div
+                    style={{
+                      padding: '0.68rem 0.85rem',
+                      borderRadius: '10px',
+                      background: aiReport.heightCheckPassed ? 'rgba(34, 197, 94, 0.09)' : 'rgba(239, 68, 68, 0.12)',
+                      border: aiReport.heightCheckPassed
+                        ? '1px solid rgba(34, 197, 94, 0.3)'
+                        : '1px solid rgba(239, 68, 68, 0.4)',
+                      fontSize: '0.78rem',
+                      color: aiReport.heightCheckPassed ? '#86efac' : '#fca5a5',
+                      display: 'flex',
+                      alignItems: 'flex-start',
+                      gap: '0.45rem'
+                    }}
+                  >
+                    <Ruler size={15} style={{ flexShrink: 0, marginTop: '2px' }} />
+                    <span>{aiReport.heightCheckLabel}</span>
+                  </div>
+
+                  <div
+                    style={{
+                      padding: '0.72rem 0.85rem',
+                      borderRadius: '10px',
+                      background: 'rgba(255, 255, 255, 0.03)',
+                      border: '1px solid rgba(255, 255, 255, 0.09)',
+                      fontSize: '0.8rem',
+                      color: '#cbd5e1',
+                      lineHeight: 1.48
+                    }}
+                  >
+                    <strong style={{ color: aiReport.bmiColor }}>Análise Corporal IA:</strong> {aiReport.weightAdvice}
+                  </div>
+
+                  <button
+                    onClick={handleSaveBiometrics}
+                    disabled={isSyncing}
+                    style={{
+                      marginTop: 'auto',
+                      padding: '0.65rem 1rem',
+                      borderRadius: '10px',
+                      background: 'rgba(201, 162, 107, 0.16)',
+                      border: '1px solid rgba(201, 162, 107, 0.45)',
+                      color: '#e2c396',
+                      fontWeight: 900,
+                      fontSize: '0.82rem',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '0.45rem'
+                    }}
+                  >
+                    <Save size={15} />
+                    <span>Salvar Biometria na Minha Conta</span>
+                  </button>
+                </div>
+
+                {/* CARD B: ALIMENTAR A IA COM EVOLUÇÃO DE HOJE */}
+                <div
+                  style={{
+                    background: 'linear-gradient(180deg, rgba(34, 197, 94, 0.06) 0%, rgba(15, 18, 25, 0.9) 100%)',
+                    border: '1px solid rgba(34, 197, 94, 0.34)',
+                    borderRadius: '16px',
+                    padding: '1.15rem',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '0.8rem'
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.5rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                      <Sparkles size={18} color="#4ade80" />
+                      <h3 style={{ margin: 0, fontSize: '0.96rem', fontWeight: 900, color: '#ffffff' }}>
+                        2. Alimentar a IA (Check-in de Hoje)
+                      </h3>
+                    </div>
+                    <span style={{ fontSize: '0.7rem', fontWeight: 800, color: '#86efac' }}>
+                      Gera média de evolução
+                    </span>
+                  </div>
+
+                  <div style={{ fontSize: '0.78rem', color: '#94a3b8' }}>
+                    Informe o que você conseguiu fazer hoje nos 5 testes e clique em registrar. A IA compara com seus registros anteriores e ajusta sua rota automaticamente:
+                  </div>
+
+                  {/* Mini-grade dos 5 índices */}
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))', gap: '0.55rem' }}>
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: '0.22rem' }}>
+                      <span style={{ fontSize: '0.7rem', fontWeight: 800, color: '#cbd5e1' }}>
+                        Barra ({criteria.barraUnit})
+                      </span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={120}
+                        value={barras}
+                        onChange={(e) => setBarras(Math.max(0, parseInt(e.target.value, 10) || 0))}
+                        style={{
+                          padding: '0.48rem',
+                          borderRadius: '8px',
+                          background: '#07090f',
+                          border: results.isBarraApta ? '1px solid #22c55e' : '1px solid rgba(239,68,68,0.6)',
+                          color: '#ffffff',
+                          fontWeight: 900,
+                          textAlign: 'center'
+                        }}
+                      />
+                    </label>
+
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: '0.22rem' }}>
+                      <span style={{ fontSize: '0.7rem', fontWeight: 800, color: '#cbd5e1' }}>Salto (metros)</span>
+                      <input
+                        type="number"
+                        step="0.05"
+                        min={0}
+                        max={7}
+                        value={salto}
+                        onChange={(e) => setSalto(Math.max(0, parseFloat(e.target.value) || 0))}
+                        style={{
+                          padding: '0.48rem',
+                          borderRadius: '8px',
+                          background: '#07090f',
+                          border: results.isSaltoApto ? '1px solid #22c55e' : '1px solid rgba(239,68,68,0.6)',
+                          color: '#ffffff',
+                          fontWeight: 900,
+                          textAlign: 'center'
+                        }}
+                      />
+                    </label>
+
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: '0.22rem' }}>
+                      <span style={{ fontSize: '0.7rem', fontWeight: 800, color: '#cbd5e1' }}>Natação 50m (seg)</span>
+                      <input
+                        type="number"
+                        min={15}
+                        max={240}
+                        value={natacaoSec}
+                        onChange={(e) => setNatacaoSec(Math.max(0, parseInt(e.target.value, 10) || 0))}
+                        style={{
+                          padding: '0.48rem',
+                          borderRadius: '8px',
+                          background: '#07090f',
+                          border: results.isNatacaoApta ? '1px solid #22c55e' : '1px solid rgba(239,68,68,0.6)',
+                          color: '#ffffff',
+                          fontWeight: 900,
+                          textAlign: 'center'
+                        }}
+                      />
+                    </label>
+
+                    <label style={{ display: 'flex', flexDirection: 'column', gap: '0.22rem' }}>
+                      <span style={{ fontSize: '0.7rem', fontWeight: 800, color: '#cbd5e1' }}>Remador (60s)</span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={120}
+                        value={abdominais}
+                        onChange={(e) => setAbdominais(Math.max(0, parseInt(e.target.value, 10) || 0))}
+                        style={{
+                          padding: '0.48rem',
+                          borderRadius: '8px',
+                          background: '#07090f',
+                          border: results.isAbdominalApto ? '1px solid #22c55e' : '1px solid rgba(239,68,68,0.6)',
+                          color: '#ffffff',
+                          fontWeight: 900,
+                          textAlign: 'center'
+                        }}
+                      />
+                    </label>
+
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.22rem', gridColumn: 'span 2' }}>
+                      <span style={{ fontSize: '0.7rem', fontWeight: 800, color: '#cbd5e1' }}>
+                        Corrida 2.400m (min : seg) — Pace: <strong style={{ color: '#e2c396' }}>{formatPacePerKm(results.totalCorridaSec)}</strong>
+                      </span>
+                      <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
+                        <input
+                          type="number"
+                          min={5}
+                          max={30}
+                          value={corridaMin}
+                          onChange={(e) => setCorridaMin(Math.max(0, parseInt(e.target.value, 10) || 0))}
+                          style={{
+                            flex: 1,
+                            padding: '0.48rem',
+                            borderRadius: '8px',
+                            background: '#07090f',
+                            border: results.isCorridaApta ? '1px solid #22c55e' : '1px solid rgba(239,68,68,0.6)',
+                            color: '#ffffff',
+                            fontWeight: 900,
+                            textAlign: 'center'
+                          }}
+                        />
+                        <span style={{ color: '#94a3b8', fontWeight: 900 }}>:</span>
+                        <input
+                          type="number"
+                          min={0}
+                          max={59}
+                          value={corridaSec}
+                          onChange={(e) => setCorridaSec(Math.min(59, Math.max(0, parseInt(e.target.value, 10) || 0)))}
+                          style={{
+                            flex: 1,
+                            padding: '0.48rem',
+                            borderRadius: '8px',
+                            background: '#07090f',
+                            border: results.isCorridaApta ? '1px solid #22c55e' : '1px solid rgba(239,68,68,0.6)',
+                            color: '#ffffff',
+                            fontWeight: 900,
+                            textAlign: 'center'
+                          }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  <input
+                    type="text"
+                    placeholder="Observação do treino de hoje (opcional — ex: Pista quente, melhorei 1 barra)"
+                    value={checkinNote}
+                    onChange={(e) => setCheckinNote(e.target.value)}
+                    style={{
+                      padding: '0.58rem 0.75rem',
+                      borderRadius: '9px',
+                      background: '#07090f',
+                      border: '1px solid rgba(255, 255, 255, 0.14)',
+                      color: '#e2e8f0',
+                      fontSize: '0.8rem'
+                    }}
+                  />
+
+                  <button
+                    onClick={handleRegisterEvolutionCheckin}
+                    disabled={isSyncing}
+                    style={{
+                      marginTop: 'auto',
+                      padding: '0.78rem 1.1rem',
+                      borderRadius: '11px',
+                      background: 'linear-gradient(135deg, #22c55e, #15803d)',
+                      border: 'none',
+                      color: '#ffffff',
+                      fontWeight: 900,
+                      fontSize: '0.88rem',
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '0.5rem',
+                      boxShadow: '0 8px 24px rgba(34, 197, 94, 0.28)'
+                    }}
+                  >
+                    <TrendingUp size={17} />
+                    <span>Registrar Evolução de Hoje (Alimentar IA)</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* CARD DE MÉDIA DE EVOLUÇÃO & GRÁFICO HISTÓRICO */}
+              <div
+                style={{
+                  background: 'rgba(255, 255, 255, 0.025)',
+                  border: '1px solid rgba(255, 255, 255, 0.1)',
+                  borderRadius: '16px',
+                  padding: '1.15rem',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.9rem'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    <TrendingUp size={18} color="#38bdf8" />
+                    <h3 style={{ margin: 0, fontSize: '0.96rem', fontWeight: 900, color: '#ffffff' }}>
+                      3. Média de Evolução &amp; Histórico Alimentado
+                    </h3>
+                  </div>
+                  <span style={{ fontSize: '0.74rem', color: '#94a3b8' }}>
+                    {history.length === 0
+                      ? 'Nenhum check-in registrado ainda'
+                      : `${history.length} check-in(s) • ${aiReport.evolution.daysTracked || 1} dia(s) acompanhado(s)`}
+                  </span>
+                </div>
+
+                {history.length === 0 ? (
+                  <div
+                    style={{
+                      padding: '1.1rem',
+                      borderRadius: '12px',
+                      background: 'rgba(56, 189, 248, 0.07)',
+                      border: '1px dashed rgba(56, 189, 248, 0.35)',
+                      color: '#bae6fd',
+                      fontSize: '0.84rem',
+                      lineHeight: 1.5
+                    }}
+                  >
+                    <strong>Comece agora sua linha do tempo física:</strong> ajuste seu peso, altura e os índices que você faz hoje acima e clique em <strong>“Registrar Evolução de Hoje”</strong>. A cada novo treino que você alimentar, a IA calcula sua <strong>média semanal de evolução</strong> e estima em quantas semanas você alcança 100% de aprovação!
+                  </div>
+                ) : (
+                  <>
+                    {/* KPIs de Evolução */}
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '0.7rem' }}>
+                      <div style={{ padding: '0.75rem', borderRadius: '12px', background: 'rgba(0,0,0,0.35)', border: '1px solid rgba(255,255,255,0.08)' }}>
+                        <div style={{ fontSize: '0.7rem', color: '#94a3b8', fontWeight: 700 }}>MÉDIA SEMANAL</div>
+                        <div
+                          style={{
+                            fontSize: '1.25rem',
+                            fontWeight: 900,
+                            color:
+                              history.length < 2
+                                ? '#cbd5e1'
+                                : aiReport.evolution.avgReadinessGainPerWeek > 0
+                                  ? '#4ade80'
+                                  : aiReport.evolution.avgReadinessGainPerWeek < 0
+                                    ? '#f87171'
+                                    : '#fbbf24'
+                          }}
+                        >
+                          {history.length < 2
+                            ? 'Aguardando 2º'
+                            : `${aiReport.evolution.avgReadinessGainPerWeek >= 0 ? '+' : ''}${aiReport.evolution.avgReadinessGainPerWeek}% / sem`}
+                        </div>
+                      </div>
+
+                      <div style={{ padding: '0.75rem', borderRadius: '12px', background: 'rgba(0,0,0,0.35)', border: '1px solid rgba(255,255,255,0.08)' }}>
+                        <div style={{ fontSize: '0.7rem', color: '#94a3b8', fontWeight: 700 }}>EVOLUÇÃO TOTAL</div>
+                        <div style={{ fontSize: '1.25rem', fontWeight: 900, color: '#e2c396' }}>
+                          {history.length < 2
+                            ? `Base: ${history[0].readinessScore}%`
+                            : `${aiReport.evolution.readinessDelta >= 0 ? '+' : ''}${aiReport.evolution.readinessDelta}% prontidão`}
+                        </div>
+                      </div>
+
+                      <div style={{ padding: '0.75rem', borderRadius: '12px', background: 'rgba(0,0,0,0.35)', border: '1px solid rgba(255,255,255,0.08)' }}>
+                        <div style={{ fontSize: '0.7rem', color: '#94a3b8', fontWeight: 700 }}>PREVISÃO P/ 100%</div>
+                        <div style={{ fontSize: '1.15rem', fontWeight: 900, color: '#38bdf8' }}>
+                          {history.length < 2
+                            ? 'Registre 2+ dias'
+                            : aiReport.evolution.estimatedWeeksTo100 === 0
+                              ? '🏆 100% Batido!'
+                              : aiReport.evolution.estimatedWeeksTo100 !== null
+                                ? `~${aiReport.evolution.estimatedWeeksTo100} semana(s)`
+                                : 'Acelere treinos'}
+                        </div>
+                      </div>
+
+                      <div style={{ padding: '0.75rem', borderRadius: '12px', background: 'rgba(0,0,0,0.35)', border: '1px solid rgba(255,255,255,0.08)' }}>
+                        <div style={{ fontSize: '0.7rem', color: '#94a3b8', fontWeight: 700 }}>VARIAÇÃO DE PESO</div>
+                        <div style={{ fontSize: '1.25rem', fontWeight: 900, color: '#ffffff' }}>
+                          {history.length < 2
+                            ? `${history[0].weightKg} kg`
+                            : `${aiReport.evolution.weightDeltaKg > 0 ? '+' : ''}${aiReport.evolution.weightDeltaKg} kg`}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Deltas por Prova (quando 2+ registros) */}
+                    {history.length >= 2 && (
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+                        {[
+                          {
+                            label: 'Barra',
+                            val: `${aiReport.evolution.barraDelta >= 0 ? '+' : ''}${aiReport.evolution.barraDelta} ${criteria.barraUnit}`,
+                            good: aiReport.evolution.barraDelta > 0,
+                            bad: aiReport.evolution.barraDelta < 0
+                          },
+                          {
+                            label: 'Salto',
+                            val: `${aiReport.evolution.saltoDeltaM >= 0 ? '+' : ''}${aiReport.evolution.saltoDeltaM.toFixed(2)}m`,
+                            good: aiReport.evolution.saltoDeltaM > 0,
+                            bad: aiReport.evolution.saltoDeltaM < 0
+                          },
+                          {
+                            label: 'Natação 50m',
+                            val: `${aiReport.evolution.natacaoDeltaSec > 0 ? '+' : ''}${aiReport.evolution.natacaoDeltaSec}s`,
+                            good: aiReport.evolution.natacaoDeltaSec < 0,
+                            bad: aiReport.evolution.natacaoDeltaSec > 0
+                          },
+                          {
+                            label: 'Abdominal',
+                            val: `${aiReport.evolution.abdominalDelta >= 0 ? '+' : ''}${aiReport.evolution.abdominalDelta} reps`,
+                            good: aiReport.evolution.abdominalDelta > 0,
+                            bad: aiReport.evolution.abdominalDelta < 0
+                          },
+                          {
+                            label: 'Corrida 2.400m',
+                            val: `${aiReport.evolution.corridaDeltaSec > 0 ? '+' : '-'}${formatMmSs(Math.abs(aiReport.evolution.corridaDeltaSec))}`,
+                            good: aiReport.evolution.corridaDeltaSec < 0,
+                            bad: aiReport.evolution.corridaDeltaSec > 0
+                          }
+                        ].map((d) => (
+                          <span
+                            key={d.label}
+                            style={{
+                              fontSize: '0.75rem',
+                              fontWeight: 800,
+                              padding: '0.28rem 0.65rem',
+                              borderRadius: '999px',
+                              background: d.good
+                                ? 'rgba(34, 197, 94, 0.14)'
+                                : d.bad
+                                  ? 'rgba(239, 68, 68, 0.14)'
+                                  : 'rgba(255, 255, 255, 0.06)',
+                              border: d.good
+                                ? '1px solid rgba(34, 197, 94, 0.35)'
+                                : d.bad
+                                  ? '1px solid rgba(239, 68, 68, 0.35)'
+                                  : '1px solid rgba(255, 255, 255, 0.12)',
+                              color: d.good ? '#4ade80' : d.bad ? '#f87171' : '#cbd5e1'
+                            }}
+                          >
+                            {d.label}: {d.val}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Gráfico Visual de Barras da Evolução */}
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'flex-end',
+                        gap: '0.6rem',
+                        height: '126px',
+                        padding: '0.75rem 0.85rem 0.5rem',
+                        borderRadius: '12px',
+                        background: 'rgba(0, 0, 0, 0.35)',
+                        border: '1px solid rgba(255, 255, 255, 0.07)',
+                        overflowX: 'auto'
+                      }}
+                    >
+                      {recentChartEntries.map((item, idx) => {
+                        const barH = Math.max(18, Math.round((item.readinessScore / 100) * 76));
+                        const dt = new Date(item.recordedAt);
+                        const dateStr = `${String(dt.getDate()).padStart(2, '0')}/${String(dt.getMonth() + 1).padStart(2, '0')}`;
+                        return (
+                          <div
+                            key={item.id}
+                            style={{
+                              minWidth: '58px',
+                              flex: 1,
+                              display: 'flex',
+                              flexDirection: 'column',
+                              alignItems: 'center',
+                              gap: '0.25rem'
+                            }}
+                          >
+                            <span style={{ fontSize: '0.7rem', fontWeight: 900, color: '#ffffff' }}>
+                              {item.readinessScore}%
+                            </span>
+                            <div
+                              style={{
+                                width: '100%',
+                                maxWidth: '42px',
+                                height: `${barH}px`,
+                                borderRadius: '8px 8px 4px 4px',
+                                background:
+                                  item.testsPassed === 5
+                                    ? 'linear-gradient(180deg, #4ade80, #16a34a)'
+                                    : idx === recentChartEntries.length - 1
+                                      ? 'linear-gradient(180deg, #e2c396, #a67c46)'
+                                      : 'linear-gradient(180deg, #38bdf8, #0284c7)',
+                                transition: 'height 0.3s ease'
+                              }}
+                            />
+                            <span style={{ fontSize: '0.65rem', color: '#94a3b8', fontWeight: 700 }}>
+                              {dateStr}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    {/* Tabela Compacta dos Últimos Registros */}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', maxHeight: '185px', overflowY: 'auto' }}>
+                      {[...history]
+                        .reverse()
+                        .slice(0, 8)
+                        .map((item) => {
+                          const dt = new Date(item.recordedAt);
+                          return (
+                            <div
+                              key={item.id}
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                flexWrap: 'wrap',
+                                gap: '0.5rem',
+                                padding: '0.52rem 0.75rem',
+                                borderRadius: '9px',
+                                background: 'rgba(255, 255, 255, 0.03)',
+                                border: '1px solid rgba(255, 255, 255, 0.07)',
+                                fontSize: '0.75rem',
+                                color: '#cbd5e1'
+                              }}
+                            >
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', flexWrap: 'wrap' }}>
+                                <strong style={{ color: '#e2c396' }}>
+                                  {dt.toLocaleDateString('pt-BR')}
+                                </strong>
+                                <span>{item.weightKg}kg</span>
+                                <span>• Barra: <strong>{item.barras}</strong></span>
+                                <span>• Salto: <strong>{item.saltoM.toFixed(2)}m</strong></span>
+                                <span>• Nat: <strong>{item.natacaoSec}s</strong></span>
+                                <span>• Abd: <strong>{item.abdominais}</strong></span>
+                                <span>• 2.4km: <strong>{formatMmSs(item.corridaTotalSec)}</strong></span>
+                                {item.note && (
+                                  <span style={{ color: '#94a3b8', fontStyle: 'italic' }}>“{item.note}”</span>
+                                )}
+                              </div>
+
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                                <span
+                                  style={{
+                                    padding: '0.12rem 0.45rem',
+                                    borderRadius: '6px',
+                                    fontWeight: 900,
+                                    background:
+                                      item.testsPassed === 5 ? 'rgba(34,197,94,0.16)' : 'rgba(245,158,11,0.16)',
+                                    color: item.testsPassed === 5 ? '#4ade80' : '#fbbf24'
+                                  }}
+                                >
+                                  {item.readinessScore}% ({item.testsPassed}/5)
+                                </span>
+                                <button
+                                  onClick={() => handleDeleteEntry(item.id)}
+                                  title="Remover este registro"
+                                  style={{
+                                    background: 'transparent',
+                                    border: 'none',
+                                    color: '#64748b',
+                                    cursor: 'pointer',
+                                    padding: '0.15rem'
+                                  }}
+                                >
+                                  <Trash2 size={14} />
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                    </div>
+                  </>
+                )}
+              </div>
+
+              {/* DIAGNÓSTICO DETALHADO DOS 5 TESTES (O QUE FALTA & O QUE FAZER) */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                  <Target size={18} color="#e2c396" />
+                  <h3 style={{ margin: 0, fontSize: '0.96rem', fontWeight: 900, color: '#ffffff' }}>
+                    4. O que Falta &amp; O que Você Deve Fazer em Cada Prova
+                  </h3>
+                </div>
+
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
+                    gap: '0.85rem'
+                  }}
+                >
+                  {aiReport.diagnostics.map((d) => {
+                    const meta = statusMeta(d.status);
+                    return (
+                      <div
+                        key={d.key}
+                        style={{
+                          background: 'rgba(255, 255, 255, 0.025)',
+                          border: `1px solid ${meta.border}`,
+                          borderRadius: '14px',
+                          padding: '1rem',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '0.6rem'
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem' }}>
+                          <span style={{ fontSize: '0.88rem', fontWeight: 900, color: '#ffffff' }}>{d.title}</span>
+                          <span
+                            style={{
+                              fontSize: '0.68rem',
+                              fontWeight: 900,
+                              padding: '0.16rem 0.5rem',
+                              borderRadius: '999px',
+                              background: meta.bg,
+                              color: meta.color,
+                              flexShrink: 0
+                            }}
+                          >
+                            {meta.label} • {d.percent}%
+                          </span>
+                        </div>
+
+                        {/* Barra de Progresso */}
+                        <div
+                          style={{
+                            width: '100%',
+                            height: '7px',
+                            borderRadius: '999px',
+                            background: 'rgba(255, 255, 255, 0.08)',
+                            overflow: 'hidden'
+                          }}
+                        >
+                          <div
+                            style={{
+                              width: `${Math.min(100, Math.max(4, d.percent))}%`,
+                              height: '100%',
+                              background: meta.color,
+                              borderRadius: '999px',
+                              transition: 'width 0.3s ease'
+                            }}
+                          />
+                        </div>
+
+                        <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.35rem', fontSize: '0.74rem', color: '#94a3b8' }}>
+                          <span>
+                            Atual: <strong style={{ color: '#ffffff' }}>{d.currentDisplay}</strong>
+                          </span>
+                          <span>
+                            Edital: <strong style={{ color: '#e2c396' }}>{d.targetDisplay}</strong>
+                          </span>
+                          <span>{d.safeTargetDisplay}</span>
+                        </div>
+
+                        <div style={{ fontSize: '0.79rem', color: '#e2e8f0', lineHeight: 1.45 }}>
+                          <strong style={{ color: meta.color }}>O que falta:</strong> {d.gapSummary}
+                        </div>
+
+                        <div
+                          style={{
+                            fontSize: '0.78rem',
+                            color: '#cbd5e1',
+                            lineHeight: 1.45,
+                            padding: '0.58rem 0.7rem',
+                            borderRadius: '9px',
+                            background: 'rgba(0, 0, 0, 0.35)',
+                            borderLeft: `3px solid ${meta.color}`
+                          }}
+                        >
+                          <strong style={{ color: '#ffffff' }}>Treino recomendado pela IA:</strong> {d.actionPlan}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* ROTINA SEMANAL ADAPTADA */}
+              <div
+                style={{
+                  background: 'rgba(201, 162, 107, 0.05)',
+                  border: '1px solid rgba(201, 162, 107, 0.25)',
+                  borderRadius: '16px',
+                  padding: '1.1rem',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  gap: '0.75rem'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                    <Dumbbell size={18} color="#e2c396" />
+                    <h3 style={{ margin: 0, fontSize: '0.95rem', fontWeight: 900, color: '#ffffff' }}>
+                      5. Sua Semana Tática Personalizada ({profile.trainingDaysPerWeek} Dias/Semana)
+                    </h3>
+                  </div>
+                  <span style={{ fontSize: '0.73rem', color: '#e2c396', fontWeight: 800 }}>
+                    Priorizando: {aiReport.priorityTest.title}
+                  </span>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.7rem' }}>
+                  {aiReport.weeklySplit.map((w) => (
+                    <div
+                      key={w.day}
+                      style={{
+                        padding: '0.8rem',
+                        borderRadius: '11px',
+                        background: 'rgba(7, 9, 15, 0.78)',
+                        border: '1px solid rgba(255, 255, 255, 0.09)',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '0.3rem'
+                      }}
+                    >
+                      <div style={{ fontSize: '0.72rem', fontWeight: 900, color: '#e2c396', textTransform: 'uppercase' }}>
+                        {w.day}
+                      </div>
+                      <div style={{ fontSize: '0.84rem', fontWeight: 900, color: '#ffffff' }}>{w.focus}</div>
+                      <div style={{ fontSize: '0.76rem', color: '#cbd5e1', lineHeight: 1.42 }}>{w.details}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
+
+          {/* ================================================================= */}
+          {/* ABA 2: SIMULADOR INTERATIVO DAS 5 PROVAS (AMPLO E LIMPO)          */}
+          {/* ================================================================= */}
+          {activeTab === 'calculadora' && (
+            <>
+              {/* Veredicto Topo */}
+              <div
+                style={{
+                  borderRadius: '14px',
+                  padding: '1rem 1.2rem',
+                  background: results.isTotalApto
+                    ? 'linear-gradient(135deg, rgba(22, 163, 74, 0.18), rgba(10, 14, 20, 0.95))'
+                    : 'linear-gradient(135deg, rgba(239, 68, 68, 0.18), rgba(10, 14, 20, 0.95))',
+                  border: results.isTotalApto
+                    ? '1px solid rgba(34, 197, 94, 0.45)'
+                    : '1px solid rgba(239, 68, 68, 0.45)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: '0.85rem'
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.85rem' }}>
+                  {results.isTotalApto ? (
+                    <Award size={32} color="#4ade80" />
+                  ) : (
+                    <AlertTriangle size={32} color="#f87171" />
+                  )}
+                  <div>
+                    <div style={{ fontSize: '1.05rem', fontWeight: 900, color: results.isTotalApto ? '#4ade80' : '#fca5a5' }}>
+                      {results.isTotalApto
+                        ? 'APTO NOS 5 ÍNDICES OFICIAIS DO EDITAL PMPE!'
+                        : `INAPTO TEMPORARIAMENTE (${readinessInfo.testsPassed}/5 PROVAS BATIDAS)`}
+                    </div>
+                    <div style={{ fontSize: '0.8rem', color: '#cbd5e1' }}>
+                      Prontidão geral: <strong>{readinessInfo.readinessScore}%</strong> • Modalidade:{' '}
+                      <strong>{gender === 'male' ? 'Masculino' : 'Feminino'}</strong>
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => {
+                    sound.playClick();
+                    setActiveTab('ia_coach');
+                  }}
+                  style={{
+                    padding: '0.62rem 1.05rem',
+                    borderRadius: '10px',
+                    background: 'linear-gradient(135deg, #22c55e, #15803d)',
+                    border: 'none',
+                    color: '#ffffff',
+                    fontWeight: 900,
+                    fontSize: '0.82rem',
                     cursor: 'pointer',
                     display: 'flex',
                     alignItems: 'center',
                     gap: '0.4rem'
                   }}
                 >
-                  <tab.icon size={15} />
-                  <span>{tab.label}</span>
+                  <Brain size={16} />
+                  <span>Salvar &amp; Ver Plano da IA</span>
+                  <ChevronRight size={15} />
                 </button>
-              );
-            })}
-          </div>
-
-          {/* Seletor de Sexo */}
-          <div
-            style={{
-              display: 'flex',
-              background: 'rgba(255, 255, 255, 0.06)',
-              borderRadius: '8px',
-              padding: '0.15rem',
-              border: '1px solid rgba(255, 255, 255, 0.15)'
-            }}
-          >
-            <button
-              onClick={() => handleSelectGender('male')}
-              style={{
-                background: gender === 'male' ? '#3b82f6' : 'transparent',
-                color: gender === 'male' ? '#ffffff' : '#94a3b8',
-                border: 'none',
-                padding: '0.35rem 0.85rem',
-                borderRadius: '6px',
-                fontSize: '0.8rem',
-                fontWeight: 900,
-                cursor: 'pointer'
-              }}
-            >
-              ♂ Masculino (5 Barras / 40 Remadores)
-            </button>
-            <button
-              onClick={() => handleSelectGender('female')}
-              style={{
-                background: gender === 'female' ? '#ec4899' : 'transparent',
-                color: gender === 'female' ? '#ffffff' : '#94a3b8',
-                border: 'none',
-                padding: '0.35rem 0.85rem',
-                borderRadius: '6px',
-                fontSize: '0.8rem',
-                fontWeight: 900,
-                cursor: 'pointer'
-              }}
-            >
-              ♀ Feminino (25s Isometria / 36 Remadores)
-            </button>
-          </div>
-        </div>
-
-        {/* CORPO DO MODAL */}
-        <div
-          style={{
-            flex: 1,
-            overflowY: 'auto',
-            padding: '1.5rem',
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '1.5rem'
-          }}
-        >
-          {activeTab === 'calculadora' ? (
-            <>
-              {/* PLACAR DE STATUS GERAL DO TAF */}
-              <div
-                style={{
-                  textAlign: 'center',
-                  padding: '1.5rem',
-                  borderRadius: '16px',
-                  background: results.isTotalApto
-                    ? 'linear-gradient(135deg, rgba(34, 197, 94, 0.2) 0%, rgba(12, 13, 16, 0.97) 100%)'
-                    : 'linear-gradient(135deg, rgba(239, 68, 68, 0.2) 0%, rgba(12, 13, 16, 0.97) 100%)',
-                  border: results.isTotalApto ? '2px solid #22c55e' : '2px solid #ef4444',
-                  boxShadow: results.isTotalApto ? '0 0 30px rgba(34, 197, 94, 0.25)' : '0 0 30px rgba(239, 68, 68, 0.25)'
-                }}
-              >
-                <div style={{ fontSize: '2.5rem', marginBottom: '0.35rem' }}>
-                  {results.isTotalApto ? '🎖️' : '⚠️'}
-                </div>
-
-                <div
-                  style={{
-                    display: 'inline-block',
-                    background: results.isTotalApto ? '#16a34a' : '#dc2626',
-                    color: '#ffffff',
-                    padding: '0.25rem 1.15rem',
-                    borderRadius: '999px',
-                    fontSize: '0.85rem',
-                    fontWeight: 900,
-                    letterSpacing: '0.06em',
-                    textTransform: 'uppercase',
-                    marginBottom: '0.5rem'
-                  }}
-                >
-                  {results.isTotalApto ? 'STATUS: APTO PARA A POLÍCIA MILITAR' : 'STATUS: INAPTO TEMPORARIAMENTE NO TAF'}
-                </div>
-
-                <div style={{ fontSize: '0.95rem', color: '#e2e8f0', maxWidth: '700px', margin: '0.25rem auto 0' }}>
-                  {results.isTotalApto
-                    ? `Excelente, recruta! Seus índices cumprem ou superam todos os 5 testes eliminatórios previstos no edital oficial da PMPE (${gender === 'male' ? 'Mínimo 5 barras, 40 abdominais, 3,60m no salto, natação e corrida 11m30s' : 'Mínimo 25s isometria, 36 abdominais, 2,80m no salto, natação e corrida 13m30s'}).`
-                    : 'Atenção, o TAF elimina sem dó no concurso da PMPE. Veja abaixo as provas onde você ainda não atingiu o índice mínimo e ajuste os treinos hoje mesmo:'}
-                </div>
-
-                {results.fails.length > 0 && (
-                  <div
-                    style={{
-                      marginTop: '0.85rem',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      gap: '0.35rem',
-                      alignItems: 'center'
-                    }}
-                  >
-                    {results.fails.map((f, i) => (
-                      <div
-                        key={i}
-                        style={{
-                          background: 'rgba(239, 68, 68, 0.15)',
-                          border: '1px solid rgba(239, 68, 68, 0.4)',
-                          color: '#fca5a5',
-                          padding: '0.35rem 0.85rem',
-                          borderRadius: '8px',
-                          fontSize: '0.82rem',
-                          fontWeight: 700
-                        }}
-                      >
-                        ⚠️ {f}
-                      </div>
-                    ))}
-                  </div>
-                )}
               </div>
 
-              {/* SEÇÃO 1: 1º DIA DE TESTES DO EDITAL PMPE */}
+              {/* 1º DIA DE PROVAS */}
               <div>
-                <div style={{ fontSize: '0.84rem', fontWeight: 900, color: '#e2c396', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '0.65rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                  <span>📅 1º Dia de Testes Oficiais: Barra, Salto e Natação</span>
+                <div
+                  style={{
+                    fontSize: '0.78rem',
+                    fontWeight: 900,
+                    color: '#e2c396',
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.07em',
+                    marginBottom: '0.65rem'
+                  }}
+                >
+                  📅 1º Dia de Testes Oficiais (Barra Fixa, Salto em Distância e Natação 50m)
                 </div>
 
                 <div
                   style={{
                     display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
-                    gap: '1rem'
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))',
+                    gap: '0.9rem'
                   }}
                 >
                   {/* 1. Barra Fixa */}
                   <div
                     style={{
                       background: 'rgba(255, 255, 255, 0.03)',
-                      border: results.isBarraApta ? '1.5px solid #22c55e' : '1.5px solid rgba(239, 68, 68, 0.5)',
+                      border: results.isBarraApta
+                        ? '1.5px solid rgba(34, 197, 94, 0.65)'
+                        : '1.5px solid rgba(239, 68, 68, 0.55)',
                       borderRadius: '14px',
-                      padding: '1.15rem',
+                      padding: '1.1rem',
                       display: 'flex',
                       flexDirection: 'column',
-                      gap: '0.65rem'
+                      gap: '0.7rem'
                     }}
                   >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span style={{ fontSize: '0.92rem', fontWeight: 800, color: '#ffffff' }}>
-                        1. {gender === 'male' ? 'Barra Dinâmica (Pronada)' : 'Isometria na Barra'}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+                      <span style={{ fontSize: '0.94rem', fontWeight: 900, color: '#ffffff' }}>
+                        1. {gender === 'male' ? 'Barra Fixa Dinâmica (Pronada)' : 'Isometria na Barra Fixa'}
                       </span>
                       <span
                         style={{
                           fontSize: '0.7rem',
                           fontWeight: 900,
-                          padding: '0.15rem 0.45rem',
-                          borderRadius: '4px',
-                          background: results.isBarraApta ? 'rgba(34, 197, 94, 0.2)' : 'rgba(239, 68, 68, 0.2)',
+                          padding: '0.18rem 0.5rem',
+                          borderRadius: '6px',
+                          background: results.isBarraApta ? 'rgba(34, 197, 94, 0.18)' : 'rgba(239, 68, 68, 0.18)',
                           color: results.isBarraApta ? '#4ade80' : '#f87171'
                         }}
                       >
@@ -666,31 +1870,75 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                     </div>
 
                     <div style={{ fontSize: '0.78rem', color: '#94a3b8' }}>
-                      Exigido no Edital: Mínimo <strong>{criteria.barraMin} {criteria.barraUnit}</strong>
+                      Edital: mínimo <strong style={{ color: '#e2e8f0' }}>{criteria.barraMin} {criteria.barraUnit}</strong> • Folga segura: <strong style={{ color: '#4ade80' }}>{criteria.barraSafe} {criteria.barraUnit}</strong>
                     </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginTop: '0.25rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                      <button
+                        onClick={() => setBarras((v) => Math.max(0, v - 1))}
+                        style={{
+                          width: '38px',
+                          height: '38px',
+                          borderRadius: '9px',
+                          background: 'rgba(255,255,255,0.06)',
+                          border: '1px solid rgba(255,255,255,0.14)',
+                          color: '#ffffff',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center'
+                        }}
+                      >
+                        <Minus size={16} />
+                      </button>
                       <input
                         type="number"
                         min={0}
-                        max={60}
+                        max={120}
                         value={barras}
                         onChange={(e) => setBarras(Math.max(0, parseInt(e.target.value, 10) || 0))}
                         style={{
-                          width: '80px',
-                          padding: '0.5rem',
-                          borderRadius: '8px',
-                          background: '#07090e',
-                          border: '1px solid rgba(201, 162, 107, 0.4)',
+                          width: '86px',
+                          padding: '0.45rem',
+                          borderRadius: '9px',
+                          background: '#07090f',
+                          border: '1px solid rgba(201, 162, 107, 0.42)',
                           color: '#e2c396',
-                          fontSize: '1.2rem',
+                          fontSize: '1.25rem',
                           fontWeight: 900,
                           textAlign: 'center'
                         }}
                       />
-                      <span style={{ fontSize: '0.88rem', color: '#e2e8f0', fontWeight: 700 }}>
-                        {criteria.barraUnit} ({gender === 'male' ? 'reps' : 'segundos'})
+                      <button
+                        onClick={() => setBarras((v) => Math.min(120, v + 1))}
+                        style={{
+                          width: '38px',
+                          height: '38px',
+                          borderRadius: '9px',
+                          background: 'rgba(255,255,255,0.06)',
+                          border: '1px solid rgba(255,255,255,0.14)',
+                          color: '#ffffff',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center'
+                        }}
+                      >
+                        <Plus size={16} />
+                      </button>
+                      <span style={{ fontSize: '0.86rem', color: '#cbd5e1', fontWeight: 800 }}>
+                        {criteria.barraUnit}
                       </span>
+                    </div>
+
+                    <div style={{ width: '100%', height: '6px', borderRadius: '999px', background: 'rgba(255,255,255,0.08)', overflow: 'hidden' }}>
+                      <div
+                        style={{
+                          width: `${readinessInfo.perTestPct.barra}%`,
+                          height: '100%',
+                          background: results.isBarraApta ? '#22c55e' : '#ef4444'
+                        }}
+                      />
                     </div>
                   </div>
 
@@ -698,25 +1946,27 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                   <div
                     style={{
                       background: 'rgba(255, 255, 255, 0.03)',
-                      border: results.isSaltoApto ? '1.5px solid #22c55e' : '1.5px solid rgba(239, 68, 68, 0.5)',
+                      border: results.isSaltoApto
+                        ? '1.5px solid rgba(34, 197, 94, 0.65)'
+                        : '1.5px solid rgba(239, 68, 68, 0.55)',
                       borderRadius: '14px',
-                      padding: '1.15rem',
+                      padding: '1.1rem',
                       display: 'flex',
                       flexDirection: 'column',
-                      gap: '0.65rem'
+                      gap: '0.7rem'
                     }}
                   >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span style={{ fontSize: '0.92rem', fontWeight: 800, color: '#ffffff' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+                      <span style={{ fontSize: '0.94rem', fontWeight: 900, color: '#ffffff' }}>
                         2. Salto em Distância
                       </span>
                       <span
                         style={{
                           fontSize: '0.7rem',
                           fontWeight: 900,
-                          padding: '0.15rem 0.45rem',
-                          borderRadius: '4px',
-                          background: results.isSaltoApto ? 'rgba(34, 197, 94, 0.2)' : 'rgba(239, 68, 68, 0.2)',
+                          padding: '0.18rem 0.5rem',
+                          borderRadius: '6px',
+                          background: results.isSaltoApto ? 'rgba(34, 197, 94, 0.18)' : 'rgba(239, 68, 68, 0.18)',
                           color: results.isSaltoApto ? '#4ade80' : '#f87171'
                         }}
                       >
@@ -725,58 +1975,102 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                     </div>
 
                     <div style={{ fontSize: '0.78rem', color: '#94a3b8' }}>
-                      Exigido no Edital: Mínimo <strong>{criteria.saltoMin.toFixed(2)} metros</strong>
+                      Edital: mínimo <strong style={{ color: '#e2e8f0' }}>{criteria.saltoMin.toFixed(2)} m</strong> • Folga segura: <strong style={{ color: '#4ade80' }}>{criteria.saltoSafe.toFixed(2)} m</strong>
                     </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginTop: '0.25rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                      <button
+                        onClick={() => setSalto((v) => Math.max(0, Number((v - 0.1).toFixed(2))))}
+                        style={{
+                          width: '38px',
+                          height: '38px',
+                          borderRadius: '9px',
+                          background: 'rgba(255,255,255,0.06)',
+                          border: '1px solid rgba(255,255,255,0.14)',
+                          color: '#ffffff',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center'
+                        }}
+                      >
+                        <Minus size={16} />
+                      </button>
                       <input
                         type="number"
-                        step={0.05}
+                        step="0.05"
                         min={0}
-                        max={6.0}
+                        max={7}
                         value={salto}
                         onChange={(e) => setSalto(Math.max(0, parseFloat(e.target.value) || 0))}
                         style={{
-                          width: '80px',
-                          padding: '0.5rem',
-                          borderRadius: '8px',
-                          background: '#07090e',
-                          border: '1px solid rgba(201, 162, 107, 0.4)',
+                          width: '86px',
+                          padding: '0.45rem',
+                          borderRadius: '9px',
+                          background: '#07090f',
+                          border: '1px solid rgba(201, 162, 107, 0.42)',
                           color: '#e2c396',
-                          fontSize: '1.2rem',
+                          fontSize: '1.25rem',
                           fontWeight: 900,
                           textAlign: 'center'
                         }}
                       />
-                      <span style={{ fontSize: '0.88rem', color: '#e2e8f0', fontWeight: 700 }}>
-                        metros
-                      </span>
+                      <button
+                        onClick={() => setSalto((v) => Math.min(7, Number((v + 0.1).toFixed(2))))}
+                        style={{
+                          width: '38px',
+                          height: '38px',
+                          borderRadius: '9px',
+                          background: 'rgba(255,255,255,0.06)',
+                          border: '1px solid rgba(255,255,255,0.14)',
+                          color: '#ffffff',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center'
+                        }}
+                      >
+                        <Plus size={16} />
+                      </button>
+                      <span style={{ fontSize: '0.86rem', color: '#cbd5e1', fontWeight: 800 }}>metros</span>
+                    </div>
+
+                    <div style={{ width: '100%', height: '6px', borderRadius: '999px', background: 'rgba(255,255,255,0.08)', overflow: 'hidden' }}>
+                      <div
+                        style={{
+                          width: `${readinessInfo.perTestPct.salto}%`,
+                          height: '100%',
+                          background: results.isSaltoApto ? '#22c55e' : '#ef4444'
+                        }}
+                      />
                     </div>
                   </div>
 
-                  {/* 3. Natação (50 metros) */}
+                  {/* 3. Natação 50m */}
                   <div
                     style={{
                       background: 'rgba(255, 255, 255, 0.03)',
-                      border: results.isNatacaoApta ? '1.5px solid #22c55e' : '1.5px solid rgba(239, 68, 68, 0.5)',
+                      border: results.isNatacaoApta
+                        ? '1.5px solid rgba(34, 197, 94, 0.65)'
+                        : '1.5px solid rgba(239, 68, 68, 0.55)',
                       borderRadius: '14px',
-                      padding: '1.15rem',
+                      padding: '1.1rem',
                       display: 'flex',
                       flexDirection: 'column',
-                      gap: '0.65rem'
+                      gap: '0.7rem'
                     }}
                   >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span style={{ fontSize: '0.92rem', fontWeight: 800, color: '#ffffff' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem' }}>
+                      <span style={{ fontSize: '0.94rem', fontWeight: 900, color: '#ffffff' }}>
                         3. Natação (50 metros)
                       </span>
                       <span
                         style={{
                           fontSize: '0.7rem',
                           fontWeight: 900,
-                          padding: '0.15rem 0.45rem',
-                          borderRadius: '4px',
-                          background: results.isNatacaoApta ? 'rgba(34, 197, 94, 0.2)' : 'rgba(239, 68, 68, 0.2)',
+                          padding: '0.18rem 0.5rem',
+                          borderRadius: '6px',
+                          background: results.isNatacaoApta ? 'rgba(34, 197, 94, 0.18)' : 'rgba(239, 68, 68, 0.18)',
                           color: results.isNatacaoApta ? '#4ade80' : '#f87171'
                         }}
                       >
@@ -785,72 +2079,125 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                     </div>
 
                     <div style={{ fontSize: '0.78rem', color: '#94a3b8' }}>
-                      Exigido no Edital: Máximo <strong>{criteria.natacaoMaxSeconds}s ({gender === 'male' ? "1'00\"" : "1'10\""})</strong>
+                      Edital: máximo <strong style={{ color: '#e2e8f0' }}>{criteria.natacaoMaxSec}s</strong> • Folga segura: <strong style={{ color: '#4ade80' }}>≤ {criteria.natacaoSafeSec}s</strong>
                     </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginTop: '0.25rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                      <button
+                        onClick={() => setNatacaoSec((v) => Math.max(15, v - 1))}
+                        style={{
+                          width: '38px',
+                          height: '38px',
+                          borderRadius: '9px',
+                          background: 'rgba(255,255,255,0.06)',
+                          border: '1px solid rgba(255,255,255,0.14)',
+                          color: '#ffffff',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center'
+                        }}
+                      >
+                        <Minus size={16} />
+                      </button>
                       <input
                         type="number"
-                        min={0}
-                        max={180}
+                        min={15}
+                        max={240}
                         value={natacaoSec}
                         onChange={(e) => setNatacaoSec(Math.max(0, parseInt(e.target.value, 10) || 0))}
                         style={{
-                          width: '80px',
-                          padding: '0.5rem',
-                          borderRadius: '8px',
-                          background: '#07090e',
-                          border: '1px solid rgba(201, 162, 107, 0.4)',
+                          width: '86px',
+                          padding: '0.45rem',
+                          borderRadius: '9px',
+                          background: '#07090f',
+                          border: '1px solid rgba(201, 162, 107, 0.42)',
                           color: '#e2c396',
-                          fontSize: '1.2rem',
+                          fontSize: '1.25rem',
                           fontWeight: 900,
                           textAlign: 'center'
                         }}
                       />
-                      <span style={{ fontSize: '0.88rem', color: '#e2e8f0', fontWeight: 700 }}>
-                        segundos
-                      </span>
+                      <button
+                        onClick={() => setNatacaoSec((v) => Math.min(240, v + 1))}
+                        style={{
+                          width: '38px',
+                          height: '38px',
+                          borderRadius: '9px',
+                          background: 'rgba(255,255,255,0.06)',
+                          border: '1px solid rgba(255,255,255,0.14)',
+                          color: '#ffffff',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center'
+                        }}
+                      >
+                        <Plus size={16} />
+                      </button>
+                      <span style={{ fontSize: '0.86rem', color: '#cbd5e1', fontWeight: 800 }}>segundos</span>
+                    </div>
+
+                    <div style={{ width: '100%', height: '6px', borderRadius: '999px', background: 'rgba(255,255,255,0.08)', overflow: 'hidden' }}>
+                      <div
+                        style={{
+                          width: `${readinessInfo.perTestPct.natacao}%`,
+                          height: '100%',
+                          background: results.isNatacaoApta ? '#22c55e' : '#ef4444'
+                        }}
+                      />
                     </div>
                   </div>
                 </div>
               </div>
 
-              {/* SEÇÃO 2: 2º DIA DE TESTES DO EDITAL PMPE */}
+              {/* 2º DIA DE PROVAS */}
               <div>
-                <div style={{ fontSize: '0.84rem', fontWeight: 900, color: '#ef4444', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '0.65rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                  <span>📅 2º Dia de Testes Oficiais: Abdominal Remador e Corrida 2.400m</span>
+                <div
+                  style={{
+                    fontSize: '0.78rem',
+                    fontWeight: 900,
+                    color: '#f87171',
+                    textTransform: 'uppercase',
+                    letterSpacing: '0.07em',
+                    marginBottom: '0.65rem'
+                  }}
+                >
+                  📅 2º Dia de Testes Oficiais (Abdominal Remador e Corrida 2.400m)
                 </div>
 
                 <div
                   style={{
                     display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
-                    gap: '1rem'
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))',
+                    gap: '0.9rem'
                   }}
                 >
                   {/* 4. Abdominal Remador */}
                   <div
                     style={{
                       background: 'rgba(255, 255, 255, 0.03)',
-                      border: results.isAbdominalApto ? '1.5px solid #22c55e' : '1.5px solid rgba(239, 68, 68, 0.5)',
+                      border: results.isAbdominalApto
+                        ? '1.5px solid rgba(34, 197, 94, 0.65)'
+                        : '1.5px solid rgba(239, 68, 68, 0.55)',
                       borderRadius: '14px',
-                      padding: '1.15rem',
+                      padding: '1.1rem',
                       display: 'flex',
                       flexDirection: 'column',
-                      gap: '0.65rem'
+                      gap: '0.7rem'
                     }}
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span style={{ fontSize: '0.92rem', fontWeight: 800, color: '#ffffff' }}>
+                      <span style={{ fontSize: '0.94rem', fontWeight: 900, color: '#ffffff' }}>
                         4. Abdominal Remador (1 min)
                       </span>
                       <span
                         style={{
                           fontSize: '0.7rem',
                           fontWeight: 900,
-                          padding: '0.15rem 0.45rem',
-                          borderRadius: '4px',
-                          background: results.isAbdominalApto ? 'rgba(34, 197, 94, 0.2)' : 'rgba(239, 68, 68, 0.2)',
+                          padding: '0.18rem 0.5rem',
+                          borderRadius: '6px',
+                          background: results.isAbdominalApto ? 'rgba(34, 197, 94, 0.18)' : 'rgba(239, 68, 68, 0.18)',
                           color: results.isAbdominalApto ? '#4ade80' : '#f87171'
                         }}
                       >
@@ -859,57 +2206,101 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                     </div>
 
                     <div style={{ fontSize: '0.78rem', color: '#94a3b8' }}>
-                      Exigido no Edital: Mínimo <strong>{criteria.abdominaisMin} reps</strong> em 60 segundos
+                      Edital: mínimo <strong style={{ color: '#e2e8f0' }}>{criteria.abdominaisMin} reps</strong> em 60s • Folga: <strong style={{ color: '#4ade80' }}>{criteria.abdominaisSafe} reps</strong>
                     </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginTop: '0.25rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                      <button
+                        onClick={() => setAbdominais((v) => Math.max(0, v - 1))}
+                        style={{
+                          width: '38px',
+                          height: '38px',
+                          borderRadius: '9px',
+                          background: 'rgba(255,255,255,0.06)',
+                          border: '1px solid rgba(255,255,255,0.14)',
+                          color: '#ffffff',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center'
+                        }}
+                      >
+                        <Minus size={16} />
+                      </button>
                       <input
                         type="number"
                         min={0}
-                        max={100}
+                        max={120}
                         value={abdominais}
                         onChange={(e) => setAbdominais(Math.max(0, parseInt(e.target.value, 10) || 0))}
                         style={{
-                          width: '80px',
-                          padding: '0.5rem',
-                          borderRadius: '8px',
-                          background: '#07090e',
-                          border: '1px solid rgba(201, 162, 107, 0.4)',
+                          width: '86px',
+                          padding: '0.45rem',
+                          borderRadius: '9px',
+                          background: '#07090f',
+                          border: '1px solid rgba(201, 162, 107, 0.42)',
                           color: '#e2c396',
-                          fontSize: '1.2rem',
+                          fontSize: '1.25rem',
                           fontWeight: 900,
                           textAlign: 'center'
                         }}
                       />
-                      <span style={{ fontSize: '0.88rem', color: '#e2e8f0', fontWeight: 700 }}>
-                        repetições em 60s
-                      </span>
+                      <button
+                        onClick={() => setAbdominais((v) => Math.min(120, v + 1))}
+                        style={{
+                          width: '38px',
+                          height: '38px',
+                          borderRadius: '9px',
+                          background: 'rgba(255,255,255,0.06)',
+                          border: '1px solid rgba(255,255,255,0.14)',
+                          color: '#ffffff',
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center'
+                        }}
+                      >
+                        <Plus size={16} />
+                      </button>
+                      <span style={{ fontSize: '0.86rem', color: '#cbd5e1', fontWeight: 800 }}>reps em 60s</span>
+                    </div>
+
+                    <div style={{ width: '100%', height: '6px', borderRadius: '999px', background: 'rgba(255,255,255,0.08)', overflow: 'hidden' }}>
+                      <div
+                        style={{
+                          width: `${readinessInfo.perTestPct.abdominal}%`,
+                          height: '100%',
+                          background: results.isAbdominalApto ? '#22c55e' : '#ef4444'
+                        }}
+                      />
                     </div>
                   </div>
 
-                  {/* 5. Corrida de 2.400 Metros */}
+                  {/* 5. Corrida 2.400m */}
                   <div
                     style={{
                       background: 'rgba(255, 255, 255, 0.03)',
-                      border: results.isCorridaApta ? '1.5px solid #22c55e' : '1.5px solid rgba(239, 68, 68, 0.5)',
+                      border: results.isCorridaApta
+                        ? '1.5px solid rgba(34, 197, 94, 0.65)'
+                        : '1.5px solid rgba(239, 68, 68, 0.55)',
                       borderRadius: '14px',
-                      padding: '1.15rem',
+                      padding: '1.1rem',
                       display: 'flex',
                       flexDirection: 'column',
-                      gap: '0.65rem'
+                      gap: '0.7rem'
                     }}
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span style={{ fontSize: '0.92rem', fontWeight: 800, color: '#ffffff' }}>
+                      <span style={{ fontSize: '0.94rem', fontWeight: 900, color: '#ffffff' }}>
                         5. Corrida de 2.400 metros
                       </span>
                       <span
                         style={{
                           fontSize: '0.7rem',
                           fontWeight: 900,
-                          padding: '0.15rem 0.45rem',
-                          borderRadius: '4px',
-                          background: results.isCorridaApta ? 'rgba(34, 197, 94, 0.2)' : 'rgba(239, 68, 68, 0.2)',
+                          padding: '0.18rem 0.5rem',
+                          borderRadius: '6px',
+                          background: results.isCorridaApta ? 'rgba(34, 197, 94, 0.18)' : 'rgba(239, 68, 68, 0.18)',
                           color: results.isCorridaApta ? '#4ade80' : '#f87171'
                         }}
                       >
@@ -918,29 +2309,30 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                     </div>
 
                     <div style={{ fontSize: '0.78rem', color: '#94a3b8' }}>
-                      Exigido no Edital: Máximo <strong>{formatTime(criteria.corridaMaxSeconds)}</strong>
+                      Edital: máximo <strong style={{ color: '#e2e8f0' }}>{formatMmSs(criteria.corridaMaxSec)}</strong> • Seu pace:{' '}
+                      <strong style={{ color: '#e2c396' }}>{formatPacePerKm(results.totalCorridaSec)}</strong>
                     </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', marginTop: '0.25rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                       <input
                         type="number"
-                        min={0}
+                        min={5}
                         max={30}
                         value={corridaMin}
                         onChange={(e) => setCorridaMin(Math.max(0, parseInt(e.target.value, 10) || 0))}
                         style={{
-                          width: '56px',
-                          padding: '0.5rem',
-                          borderRadius: '8px',
-                          background: '#07090e',
-                          border: '1px solid rgba(201, 162, 107, 0.4)',
+                          width: '74px',
+                          padding: '0.45rem',
+                          borderRadius: '9px',
+                          background: '#07090f',
+                          border: '1px solid rgba(201, 162, 107, 0.42)',
                           color: '#e2c396',
-                          fontSize: '1.2rem',
+                          fontSize: '1.25rem',
                           fontWeight: 900,
                           textAlign: 'center'
                         }}
                       />
-                      <span style={{ fontSize: '0.88rem', color: '#cbd5e1', fontWeight: 800 }}>min</span>
+                      <span style={{ fontSize: '0.86rem', color: '#cbd5e1', fontWeight: 800 }}>min</span>
                       <input
                         type="number"
                         min={0}
@@ -948,159 +2340,125 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                         value={corridaSec}
                         onChange={(e) => setCorridaSec(Math.min(59, Math.max(0, parseInt(e.target.value, 10) || 0)))}
                         style={{
-                          width: '56px',
-                          padding: '0.5rem',
-                          borderRadius: '8px',
-                          background: '#07090e',
-                          border: '1px solid rgba(201, 162, 107, 0.4)',
+                          width: '74px',
+                          padding: '0.45rem',
+                          borderRadius: '9px',
+                          background: '#07090f',
+                          border: '1px solid rgba(201, 162, 107, 0.42)',
                           color: '#e2c396',
-                          fontSize: '1.2rem',
+                          fontSize: '1.25rem',
                           fontWeight: 900,
                           textAlign: 'center'
                         }}
                       />
-                      <span style={{ fontSize: '0.88rem', color: '#cbd5e1', fontWeight: 800 }}>seg</span>
+                      <span style={{ fontSize: '0.86rem', color: '#cbd5e1', fontWeight: 800 }}>seg</span>
+                    </div>
+
+                    <div style={{ width: '100%', height: '6px', borderRadius: '999px', background: 'rgba(255,255,255,0.08)', overflow: 'hidden' }}>
+                      <div
+                        style={{
+                          width: `${readinessInfo.perTestPct.corrida}%`,
+                          height: '100%',
+                          background: results.isCorridaApta ? '#22c55e' : '#ef4444'
+                        }}
+                      />
                     </div>
                   </div>
                 </div>
               </div>
             </>
-          ) : activeTab === 'cronometro' ? (
-            /* ================= CRONÔMETRO TÁTICO COM APITO ================= */
+          )}
+
+          {/* ================================================================= */}
+          {/* ABA 3: CRONÔMETRO TÁTICO DO TAF                                   */}
+          {/* ================================================================= */}
+          {activeTab === 'cronometro' && (
             <div
               style={{
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
                 justifyContent: 'center',
-                padding: '2rem 1rem',
-                gap: '1.5rem'
+                padding: '1.5rem 0.5rem',
+                gap: '1.4rem'
               }}
             >
-              {/* Botões de Presets Oficiais */}
-              <div style={{ display: 'flex', gap: '0.65rem', flexWrap: 'wrap', justifyContent: 'center' }}>
-                <button
-                  onClick={() => setTimerMode('60s')}
-                  style={{
-                    padding: '0.5rem 1rem',
-                    borderRadius: '10px',
-                    background: stopwatchTarget === '60s' ? '#c9a26b' : 'rgba(255,255,255,0.06)',
-                    color: stopwatchTarget === '60s' ? '#0a0b0e' : '#cbd5e1',
-                    border: 'none',
-                    fontWeight: 900,
-                    cursor: 'pointer'
-                  }}
-                >
-                  ⏱️ 60s (Remador / Natação Masc)
-                </button>
-
-                <button
-                  onClick={() => setTimerMode('25s')}
-                  style={{
-                    padding: '0.5rem 1rem',
-                    borderRadius: '10px',
-                    background: stopwatchTarget === '25s' ? '#ec4899' : 'rgba(255,255,255,0.06)',
-                    color: stopwatchTarget === '25s' ? '#0a0b0e' : '#cbd5e1',
-                    border: 'none',
-                    fontWeight: 900,
-                    cursor: 'pointer'
-                  }}
-                >
-                  ⏱️ 25s (Isometria Barra Feminina)
-                </button>
-
-                <button
-                  onClick={() => setTimerMode('70s')}
-                  style={{
-                    padding: '0.5rem 1rem',
-                    borderRadius: '10px',
-                    background: stopwatchTarget === '70s' ? '#38bdf8' : 'rgba(255,255,255,0.06)',
-                    color: stopwatchTarget === '70s' ? '#0a0b0e' : '#cbd5e1',
-                    border: 'none',
-                    fontWeight: 900,
-                    cursor: 'pointer'
-                  }}
-                >
-                  🏊 70s (Natação 50m Feminina)
-                </button>
-
-                <button
-                  onClick={() => setTimerMode('11m30s')}
-                  style={{
-                    padding: '0.5rem 1rem',
-                    borderRadius: '10px',
-                    background: stopwatchTarget === '11m30s' ? '#22c55e' : 'rgba(255,255,255,0.06)',
-                    color: stopwatchTarget === '11m30s' ? '#0a0b0e' : '#cbd5e1',
-                    border: 'none',
-                    fontWeight: 900,
-                    cursor: 'pointer'
-                  }}
-                >
-                  🏃‍♂️ 11m30s (Corrida 2.400m Masc)
-                </button>
-
-                <button
-                  onClick={() => setTimerMode('13m30s')}
-                  style={{
-                    padding: '0.5rem 1rem',
-                    borderRadius: '10px',
-                    background: stopwatchTarget === '13m30s' ? '#a855f7' : 'rgba(255,255,255,0.06)',
-                    color: stopwatchTarget === '13m30s' ? '#0a0b0e' : '#cbd5e1',
-                    border: 'none',
-                    fontWeight: 900,
-                    cursor: 'pointer'
-                  }}
-                >
-                  🏃‍♀️ 13m30s (Corrida 2.400m Fem)
-                </button>
+              <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap', justifyContent: 'center' }}>
+                {(
+                  [
+                    { id: '60s', label: '⏱️ 60s (Remador / Natação Masc)', color: '#c9a26b', darkText: true },
+                    { id: '25s', label: '⏱️ 25s (Isometria Barra Fem)', color: '#ec4899', darkText: false },
+                    { id: '70s', label: '🏊 70s (Natação 50m Fem)', color: '#38bdf8', darkText: true },
+                    { id: '11m30s', label: '🏃‍♂️ 11m30s (Corrida 2.400m Masc)', color: '#22c55e', darkText: true },
+                    { id: '13m30s', label: '🏃‍♀️ 13m30s (Corrida 2.400m Fem)', color: '#a855f7', darkText: false }
+                  ] as const
+                ).map((preset) => {
+                  const selected = stopwatchTarget === preset.id;
+                  return (
+                    <button
+                      key={preset.id}
+                      onClick={() => setTimerMode(preset.id)}
+                      style={{
+                        padding: '0.55rem 1rem',
+                        borderRadius: '10px',
+                        background: selected ? preset.color : 'rgba(255,255,255,0.05)',
+                        color: selected ? (preset.darkText ? '#090a0e' : '#ffffff') : '#cbd5e1',
+                        border: selected ? 'none' : '1px solid rgba(255,255,255,0.1)',
+                        fontWeight: 900,
+                        fontSize: '0.82rem',
+                        cursor: 'pointer'
+                      }}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
               </div>
 
-              {/* Visor Gigante com Efeito Militar */}
               <div
                 style={{
-                  width: '320px',
-                  height: '180px',
+                  width: '100%',
+                  maxWidth: '380px',
+                  padding: '2rem 1.5rem',
                   borderRadius: '24px',
-                  background: 'linear-gradient(180deg, #060911 0%, #020306 100%)',
+                  background: 'linear-gradient(180deg, #070a12 0%, #030408 100%)',
                   border: isTimerRunning ? '3px solid #22c55e' : '3px solid rgba(201, 162, 107, 0.5)',
-                  boxShadow: isTimerRunning ? '0 0 35px rgba(34, 197, 94, 0.4)' : '0 0 25px rgba(201, 162, 107, 0.2)',
+                  boxShadow: isTimerRunning ? '0 0 38px rgba(34, 197, 94, 0.35)' : '0 0 28px rgba(201, 162, 107, 0.18)',
                   display: 'flex',
                   flexDirection: 'column',
                   alignItems: 'center',
-                  justifyContent: 'center',
-                  transition: 'all 0.3s ease'
+                  gap: '0.35rem'
                 }}
               >
-                <div style={{ fontSize: '0.75rem', fontWeight: 900, color: isTimerRunning ? '#4ade80' : '#e2c396', letterSpacing: '0.1em', textTransform: 'uppercase' }}>
-                  {isTimerRunning ? '🚨 CRONÔMETRO ATIVO' : 'PAUSADO / AGUARDANDO'}
+                <div style={{ fontSize: '0.76rem', fontWeight: 900, color: isTimerRunning ? '#4ade80' : '#e2c396', letterSpacing: '0.1em' }}>
+                  {isTimerRunning ? '🚨 CRONÔMETRO EM EXECUÇÃO' : 'PRONTO PARA LARGADA'}
                 </div>
                 <div
                   style={{
-                    fontSize: '4.5rem',
+                    fontSize: '4.8rem',
                     fontWeight: 900,
                     color: '#ffffff',
                     fontFamily: 'monospace',
                     letterSpacing: '0.05em',
-                    lineHeight: 1.1
+                    lineHeight: 1.05
                   }}
                 >
-                  {formatTime(stopwatchSeconds)}
+                  {formatMmSs(stopwatchSeconds)}
                 </div>
-                <div style={{ fontSize: '0.75rem', color: '#94a3b8' }}>
+                <div style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
                   {stopwatchTarget === '60s'
                     ? 'Meta: 40 reps (masc) / 36 reps (fem)'
                     : stopwatchTarget === '25s'
-                    ? 'Meta: 25s de isometria na barra fixa feminina'
-                    : stopwatchTarget === '70s'
-                    ? 'Meta: 50m natação feminina'
-                    : stopwatchTarget === '11m30s'
-                    ? 'Meta: 2.400m masculino'
-                    : 'Meta: 2.400m feminino'}
+                      ? 'Meta: 25s de isometria na barra fixa feminina'
+                      : stopwatchTarget === '70s'
+                        ? 'Meta: 50m natação feminina'
+                        : stopwatchTarget === '11m30s'
+                          ? 'Meta: 2.400m masculino (pace 4:47/km)'
+                          : 'Meta: 2.400m feminino (pace 5:37/km)'}
                 </div>
               </div>
 
-              {/* Botões de Ação */}
-              <div style={{ display: 'flex', gap: '1rem' }}>
+              <div style={{ display: 'flex', gap: '0.85rem', flexWrap: 'wrap', justifyContent: 'center' }}>
                 <button
                   onClick={handleToggleTimer}
                   style={{
@@ -1114,8 +2472,7 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                     cursor: 'pointer',
                     display: 'flex',
                     alignItems: 'center',
-                    gap: '0.5rem',
-                    boxShadow: isTimerRunning ? '0 0 20px rgba(239, 68, 68, 0.4)' : '0 0 20px rgba(34, 197, 94, 0.4)'
+                    gap: '0.5rem'
                   }}
                 >
                   {isTimerRunning ? <Pause size={20} /> : <Play size={20} />}
@@ -1129,13 +2486,13 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                     borderRadius: '14px',
                     background: 'rgba(255, 255, 255, 0.08)',
                     color: '#e2e8f0',
-                    border: '1px solid rgba(255, 255, 255, 0.2)',
+                    border: '1px solid rgba(255, 255, 255, 0.18)',
                     fontWeight: 900,
-                    fontSize: '0.9rem',
+                    fontSize: '0.92rem',
                     cursor: 'pointer',
                     display: 'flex',
                     alignItems: 'center',
-                    gap: '0.5rem'
+                    gap: '0.45rem'
                   }}
                 >
                   <RotateCcw size={18} />
@@ -1143,62 +2500,105 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
                 </button>
               </div>
             </div>
-          ) : (
-            /* ================= PLANILHA DE TREINAMENTO 8 SEMANAS ================= */
+          )}
+
+          {/* ================================================================= */}
+          {/* ABA 4: PLANILHA ESTRUTURADA 8 SEMANAS                             */}
+          {/* ================================================================= */}
+          {activeTab === 'treinamento' && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-              <div style={{ fontSize: '0.9rem', color: '#cbd5e1' }}>
-                Cronograma tático desenvolvido especificamente para candidatos que precisam bater os índices oficiais da PMPE (5 barras, 40 remadores, salto 3,60m e 2.400m em 11m30s / fem: 25s barra, 36 remadores, salto 2,80m e 2.400m em 13m30s):
+              <div
+                style={{
+                  padding: '0.85rem 1rem',
+                  borderRadius: '12px',
+                  background: 'rgba(201, 162, 107, 0.08)',
+                  border: '1px solid rgba(201, 162, 107, 0.28)',
+                  fontSize: '0.84rem',
+                  color: '#e2e8f0',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  flexWrap: 'wrap',
+                  gap: '0.75rem'
+                }}
+              >
+                <span>
+                  Ciclo macro de 8 semanas para cravar os 5 índices da PMPE/AOCP. Quer um plano adaptado ao seu peso, altura e ponto fraco?
+                </span>
+                <button
+                  onClick={() => {
+                    sound.playClick();
+                    setActiveTab('ia_coach');
+                  }}
+                  style={{
+                    padding: '0.45rem 0.9rem',
+                    borderRadius: '9px',
+                    background: '#22c55e',
+                    border: 'none',
+                    color: '#06120a',
+                    fontWeight: 900,
+                    fontSize: '0.78rem',
+                    cursor: 'pointer'
+                  }}
+                >
+                  Abrir IA Coach Personalizada →
+                </button>
               </div>
 
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: '1rem' }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: '0.95rem' }}>
                 {[
                   {
                     fase: 'Semanas 1 & 2 • Construção da Base',
-                    corrida: 'Trote leve de 20 min (3x/sem) intercalando 2 min correndo e 1 min andando.',
-                    barra: 'Isometria na barra 4x10s com auxílio de elástico ou banco para ganhar força nos dorsais.',
-                    abdominal: '4 séries de 25 abdominais remadores controlados + prancha de 30s.'
+                    corrida: 'Trote leve 20–25 min (3x/sem) intercalando 2 min correndo e 1 min caminhando.',
+                    barra: 'Isometria na barra 4x10s + elástico/graviton para fortalecer dorsais e pegada pronada.',
+                    saltoNatacao: 'Educativos de respiração lateral na piscina (6x25m) + saltos parados 4x6.',
+                    abdominal: '4 séries de 25 abdominais remadores controlados + prancha 3x30s.'
                   },
                   {
                     fase: 'Semanas 3 & 4 • Resistência & Volume',
-                    corrida: 'Tiros de 400m em pista (5 a 6 repetições com 1 min de intervalo).',
-                    barra: 'Barra negativa (subir com impulso e descer em 5 segundos estritos) + isometria até a falha.',
-                    abdominal: '4 séries de 30 abdominais remadores cronometrados visando acelerar o giro.'
+                    corrida: 'Tiros de 400m em pista (6 repetições com 1 min de descanso) no pace alvo.',
+                    barra: 'Barras negativas lentas (subir com impulso e descer em 5s estritos) + puxadas pronadas.',
+                    saltoNatacao: '8x25m velocidade na piscina + 6 saltos com corrida curta marcando a tábua.',
+                    abdominal: 'EMOM 6x20s em ritmo de prova buscando 15+ repetições por bloco.'
                   },
                   {
                     fase: 'Semanas 5 & 6 • Simulação nos Padrões PMPE',
-                    corrida: 'Simulado real de 2.400m aos sábados com cronômetro cravado (meta: sub-11m30s masc / sub-13m30s fem).',
-                    barra: 'Tentativa de repetições completas estritas (meta: atingir as 5 barras completas masculinas ou 25s fem).',
-                    abdominal: 'Treino de 1 minuto em ritmo de prova visando cravar 40 repetições masculinas / 36 femininas.'
+                    corrida: 'Simulado real de 2.400m aos sábados cronometrado (sub-11m30s masc / sub-13m30s fem).',
+                    barra: 'Séries estritas completas com queixo acima da barra e extensão total dos braços.',
+                    saltoNatacao: '4x50m cronometrados (com virada firme) + saltos medidos com trena.',
+                    abdominal: 'Testes cronometrados de 60s cravando 40+ reps (masc) / 36+ reps (fem).'
                   },
                   {
-                    fase: 'Semanas 7 & 8 • Polimento & Descanso',
-                    corrida: 'Tiros curtos de velocidade de 200m, hidratação e manutenção leve.',
-                    barra: 'Execução estrita com técnica da banca AOCP (queixo acima da barra, pegada pronada sem balançar pernas).',
-                    abdominal: 'Simulado completo com intervalo de 15 minutos entre as provas, simulando o dia D da PMPE.'
+                    fase: 'Semanas 7 & 8 • Polimento & Dia D',
+                    corrida: 'Tiros curtos de 200m, soltura leve, sono regulado e hidratação reforçada.',
+                    barra: 'Execução técnica rigorosa nos padrões da banca Instituto AOCP sem balançar pernas.',
+                    saltoNatacao: 'Simulado do 1º Dia completo (Barra + Salto + Natação 50m) com intervalo real.',
+                    abdominal: 'Simulado do 2º Dia completo (Remador 60s + Corrida 2.400m) e descanso 48h antes.'
                   }
                 ].map((item, idx) => (
                   <div
                     key={idx}
                     style={{
                       background: 'rgba(255, 255, 255, 0.03)',
-                      border: '1px solid rgba(201, 162, 107, 0.3)',
+                      border: '1px solid rgba(201, 162, 107, 0.28)',
                       borderRadius: '14px',
-                      padding: '1.15rem',
+                      padding: '1.1rem',
                       display: 'flex',
                       flexDirection: 'column',
-                      gap: '0.5rem'
+                      gap: '0.55rem'
                     }}
                   >
-                    <div style={{ fontSize: '0.92rem', fontWeight: 900, color: '#e2c396' }}>
-                      {item.fase}
-                    </div>
-                    <div style={{ fontSize: '0.8rem', color: '#e2e8f0' }}>
+                    <div style={{ fontSize: '0.94rem', fontWeight: 900, color: '#e2c396' }}>{item.fase}</div>
+                    <div style={{ fontSize: '0.8rem', color: '#e2e8f0', lineHeight: 1.45 }}>
                       <strong style={{ color: '#38bdf8' }}>🏃 Corrida:</strong> {item.corrida}
                     </div>
-                    <div style={{ fontSize: '0.8rem', color: '#e2e8f0' }}>
+                    <div style={{ fontSize: '0.8rem', color: '#e2e8f0', lineHeight: 1.45 }}>
                       <strong style={{ color: '#4ade80' }}>💪 Barra:</strong> {item.barra}
                     </div>
-                    <div style={{ fontSize: '0.8rem', color: '#e2e8f0' }}>
+                    <div style={{ fontSize: '0.8rem', color: '#e2e8f0', lineHeight: 1.45 }}>
+                      <strong style={{ color: '#fbbf24' }}>🏊 Salto &amp; Natação:</strong> {item.saltoNatacao}
+                    </div>
+                    <div style={{ fontSize: '0.8rem', color: '#e2e8f0', lineHeight: 1.45 }}>
                       <strong style={{ color: '#f472b6' }}>🔥 Abdominal:</strong> {item.abdominal}
                     </div>
                   </div>
@@ -1206,43 +2606,46 @@ export const TafSimulatorModal: React.FC<TafSimulatorModalProps> = ({
               </div>
             </div>
           )}
-        </div>
 
-        {/* RODAPÉ */}
-        <div
-          style={{
-            padding: '1rem 1.5rem',
-            background: 'rgba(12, 13, 16, 0.97)',
-            borderTop: '1px solid rgba(255, 255, 255, 0.1)',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-            gap: '1rem'
-          }}
-        >
-          <div style={{ fontSize: '0.8rem', color: '#94a3b8' }}>
-            Edital PMPE / Instituto AOCP: O TAF é <strong style={{ color: '#f87171' }}>ELIMINATÓRIO</strong> em 2 dias consecutivos. Índice mínimo masculino: <strong>5 barras e 40 remadores</strong>; feminino: <strong>25s isometria e 36 remadores</strong>.
-          </div>
-
-          <button
-            onClick={() => {
-              sound.playClick();
-              onClose();
-            }}
+          {/* Aviso de Edital discreto dentro do scroll (sem roubar altura fixa da tela) */}
+          <div
             style={{
-              padding: '0.65rem 1.5rem',
-              borderRadius: '10px',
-              background: 'linear-gradient(135deg, #16a34a, #15803d)',
-              color: '#ffffff',
-              fontWeight: 900,
-              fontSize: '0.88rem',
-              border: 'none',
-              cursor: 'pointer'
+              marginTop: '0.35rem',
+              padding: '0.75rem 1rem',
+              borderRadius: '12px',
+              background: 'rgba(255, 255, 255, 0.02)',
+              border: '1px solid rgba(255, 255, 255, 0.07)',
+              fontSize: '0.76rem',
+              color: '#94a3b8',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: '0.6rem'
             }}
           >
-            Foco na Farda da PMPE!
-          </button>
+            <span>
+              Edital PMPE / Instituto AOCP: o TAF é <strong style={{ color: '#f87171' }}>ELIMINATÓRIO</strong> em 2 dias consecutivos. Masc: <strong>5 barras, 3,60m salto, 60s natação, 40 remadores, 11m30s corrida</strong> | Fem: <strong>25s barra, 2,80m salto, 70s natação, 36 remadores, 13m30s corrida</strong>.
+            </span>
+            <button
+              onClick={() => {
+                sound.playClick();
+                onClose();
+              }}
+              style={{
+                padding: '0.45rem 0.95rem',
+                borderRadius: '8px',
+                background: 'rgba(201, 162, 107, 0.16)',
+                border: '1px solid rgba(201, 162, 107, 0.4)',
+                color: '#e2c396',
+                fontWeight: 900,
+                fontSize: '0.76rem',
+                cursor: 'pointer'
+              }}
+            >
+              Voltar aos Estudos
+            </button>
+          </div>
         </div>
       </div>
     </div>

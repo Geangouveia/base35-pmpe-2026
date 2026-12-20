@@ -1023,10 +1023,10 @@ export const Header: React.FC<HeaderProps> = ({
                       >
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
                           <Activity size={15} color="#c9a26b" />
-                          <span>Simulador TAF PMPE</span>
+                          <span>Central TAF &amp; IA Coach</span>
                         </div>
-                        <span style={{ fontSize: '0.62rem', padding: '0.1rem 0.35rem', borderRadius: '4px', background: '#946f40', color: '#07080a', fontWeight: 900 }}>
-                          OFICIAL
+                        <span style={{ fontSize: '0.62rem', padding: '0.1rem 0.35rem', borderRadius: '4px', background: '#22c55e', color: '#07080a', fontWeight: 900 }}>
+                          IA COACH
                         </span>
                       </button>
                     )}
