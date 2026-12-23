@@ -7,10 +7,18 @@
 import type { CategoryId, QuizQuestion } from '../types/game';
 import { getLocalLiveTelemetry } from './platformTracker';
 
+export interface QuestionMasteryCounter {
+  hits: number;
+  misses: number;
+  streak: number;
+  lastAnsweredAt: string;
+}
+
 export interface QuestionHistoryMap {
   answeredIds: string[];
   correctIds: string[];
   wrongIds: string[];
+  perQuestion?: Record<string, QuestionMasteryCounter>;
 }
 
 function getHistoryStorageKey(userName: string): string {
@@ -27,13 +35,14 @@ export function getUserQuestionHistory(userName: string | null | undefined): Que
       return {
         answeredIds: Array.isArray(parsed.answeredIds) ? parsed.answeredIds : [],
         correctIds: Array.isArray(parsed.correctIds) ? parsed.correctIds : [],
-        wrongIds: Array.isArray(parsed.wrongIds) ? parsed.wrongIds : []
+        wrongIds: Array.isArray(parsed.wrongIds) ? parsed.wrongIds : [],
+        perQuestion: parsed.perQuestion && typeof parsed.perQuestion === 'object' ? parsed.perQuestion : {}
       };
     }
   } catch {
     // fallback
   }
-  return { answeredIds: [], correctIds: [], wrongIds: [] };
+  return { answeredIds: [], correctIds: [], wrongIds: [], perQuestion: {} };
 }
 
 export function recordQuestionHistoryAnswer(
@@ -47,19 +56,35 @@ export function recordQuestionHistoryAnswer(
   const answeredSet = new Set(current.answeredIds);
   const correctSet = new Set(current.correctIds);
   const wrongSet = new Set(current.wrongIds);
+  const perQuestion: Record<string, QuestionMasteryCounter> = { ...(current.perQuestion || {}) };
+  const prevQ = perQuestion[questionId] || { hits: 0, misses: 0, streak: 0, lastAnsweredAt: '' };
+  const nowIso = new Date().toISOString();
 
   answeredSet.add(questionId);
   if (isCorrect) {
     correctSet.add(questionId);
     wrongSet.delete(questionId);
+    perQuestion[questionId] = {
+      hits: prevQ.hits + 1,
+      misses: prevQ.misses,
+      streak: prevQ.streak + 1,
+      lastAnsweredAt: nowIso
+    };
   } else {
     wrongSet.add(questionId);
+    perQuestion[questionId] = {
+      hits: prevQ.hits,
+      misses: prevQ.misses + 1,
+      streak: 0,
+      lastAnsweredAt: nowIso
+    };
   }
 
   const next: QuestionHistoryMap = {
     answeredIds: Array.from(answeredSet),
     correctIds: Array.from(correctSet),
-    wrongIds: Array.from(wrongSet)
+    wrongIds: Array.from(wrongSet),
+    perQuestion
   };
 
   try {

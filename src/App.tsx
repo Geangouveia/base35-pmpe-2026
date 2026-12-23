@@ -55,6 +55,9 @@ const RetaFinalModal = lazy(() => import('./components/RetaFinalModal').then((m)
 const TacticalPodcastModal = lazy(() => import('./components/TacticalPodcastModal').then((m) => ({ default: m.TacticalPodcastModal })));
 const VoiceStudioModal = lazy(() => import('./components/VoiceStudioModal').then((m) => ({ default: m.VoiceStudioModal })));
 const StudentStudyReportModal = lazy(() => import('./components/StudentStudyReportModal').then((m) => ({ default: m.StudentStudyReportModal })));
+const StudentPerformanceHubModal = lazy(() => import('./components/StudentPerformanceHubModal').then((m) => ({ default: m.StudentPerformanceHubModal })));
+import type { PerformanceHubTab } from './components/StudentPerformanceHubModal';
+import { StudentEvolutionSpotlightCard } from './components/StudentEvolutionSpotlightCard';
 const CutoffThermometerModal = lazy(() => import('./components/CutoffThermometerModal').then((m) => ({ default: m.CutoffThermometerModal })));
 const StoryCardModal = lazy(() => import('./components/StoryCardModal').then((m) => ({ default: m.StoryCardModal })));
 const ReferralModal = lazy(() => import('./components/ReferralModal').then((m) => ({ default: m.ReferralModal })));
@@ -401,6 +404,7 @@ export function App() {
   const [isRetaFinalOpen, setIsRetaFinalOpen] = useState(false);
   const [isPodcastOpen, setIsPodcastOpen] = useState(false);
   const [isStudyReportOpen, setIsStudyReportOpen] = useState(false);
+  const [performanceHubTab, setPerformanceHubTab] = useState<PerformanceHubTab | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [pendingMistakesCount, setPendingMistakesCount] = useState<number>(0);
   const [isRondaNoturna, setIsRondaNoturna] = useState<boolean>(() => isRondaNoturnaActive());
@@ -422,12 +426,13 @@ export function App() {
     currentUser && (isMasterUser(currentUser) || (!trialStatus.isTrial && hasBase35Update))
   );
 
-  // Garante fechamento imediato do TAF caso a conta não seja pagante
+  // Garante fechamento imediato do TAF e da Central de Evolução caso a conta não seja pagante
   useEffect(() => {
-    if (isTafOpen && !isPaidBase35User) {
-      setIsTafOpen(false);
+    if (!isPaidBase35User) {
+      if (isTafOpen) setIsTafOpen(false);
+      if (performanceHubTab) setPerformanceHubTab(null);
     }
-  }, [isTafOpen, isPaidBase35User]);
+  }, [isTafOpen, performanceHubTab, isPaidBase35User]);
 
   // Monitora em tempo real na nuvem se o Comandante Gean liberou a Atualização BASE 35 ou efetivou a matrícula do Teste Grátis
   useEffect(() => {
@@ -702,7 +707,7 @@ export function App() {
   // Determina a atividade atual do aluno na plataforma (exibida ao vivo no painel do Comandante e no Relatório do Aluno)
   const currentActivityLabel = useMemo(() => {
     if (isCommanderScreenOpen) return 'Sala de Comando';
-    if (isStudyReportOpen) return 'Relatório de Estudos & Tempo';
+    if (isStudyReportOpen || performanceHubTab) return 'Central de Evolução & Estatísticas';
     if (isCompetitionModalOpen) return 'Competição Semanal';
     if (isLawBookletOpen) return 'Vade Mecum (Leis Secas)';
     if (isActionGameOpen) return 'Operação Rua 16-Bit';
@@ -1762,7 +1767,10 @@ export function App() {
         onToggleIronicVoice={handleToggleIronicVoice}
         timeTodaySeconds={liveTelemetry?.timeTodaySeconds || 0}
         totalTimeSeconds={Math.max(liveTelemetry?.totalTimeSeconds || 0, liveTelemetry?.timeTodaySeconds || 0)}
-        onOpenStudyReport={() => setIsStudyReportOpen(true)}
+        onOpenStudyReport={() => {
+          if (isPaidBase35User) setPerformanceHubTab('evolucao');
+          else setIsStudyReportOpen(true);
+        }}
         onOpenAchievements={() => setIsAchievementsOpen(true)}
         onOpenDeckCreator={() => guardTrial('Estúdio de Criação de Questões', () => setIsDeckCreatorOpen(true))}
         onResetToHome={() => {
@@ -2253,6 +2261,34 @@ export function App() {
             );
           })()}
 
+          {/* CENTRAL INTERATIVA DE EVOLUÇÃO, SABEDORIA & ESTATÍSTICAS DO ALUNO (SÓ PAGANTES) */}
+          <StudentEvolutionSpotlightCard
+            userName={currentUser || 'Soldado'}
+            stats={stats}
+            telemetry={liveTelemetry}
+            allQuestions={questions}
+            isPaidAccess={isPaidBase35User}
+            isTrialUser={trialStatus.isTrial}
+            onOpenHub={(tab) =>
+              guardBase35('Central de Estatísticas, Evolução & Sabedoria do Aluno', () =>
+                setPerformanceHubTab(tab)
+              )
+            }
+            onTrainSubject={(catId) => {
+              guardBase35('Treino Cirúrgico por Matéria (Central de Evolução)', () => {
+                setSelectedCategory(catId);
+                setSelectedSimulado('all');
+                setSmartFilter('all');
+                setBlitzQuestionsOverride(null);
+                setGameSessionNonce((p) => p + 1);
+                setActiveMode('quiz');
+              });
+            }}
+            onStartWeakPointsBlitz={() =>
+              guardBase35('Bateria Relâmpago Pontos Fracos (10Q)', () => handleStartWeakPointsBlitz())
+            }
+          />
+
           {/* PAINEL TÁTICO DE COMANDO, ESTATÍSTICAS EM TEMPO REAL & TEMPO NA PLATAFORMA */}
           <TacticalCommandDashboard
             userName={currentUser || ''}
@@ -2270,7 +2306,10 @@ export function App() {
             onOpenLawBooklet={() => guardTrial('Caderno de Leis Secas (Vade Mecum)', () => setIsLawBookletOpen(true))}
             onOpenRedacao={() => guardTrial('QG da Redação PMPE + Corretor por Foto', () => setIsRedacaoOpen(true))}
             onOpenAnalytics={() => guardTrial('Estatísticas do Pelotão', () => setIsAnalyticsModalOpen(true))}
-            onOpenStudyReport={() => setIsStudyReportOpen(true)}
+            onOpenStudyReport={() => {
+              if (isPaidBase35User) setPerformanceHubTab('evolucao');
+              else setIsStudyReportOpen(true);
+            }}
           />
 
           {/* #11 MISSÕES DIÁRIAS DO SARGENTO (3 ORDENS COM BÔNUS +250 XP) */}
@@ -4442,6 +4481,40 @@ export function App() {
         <VoiceStudioModal
           isOpen={isVoiceStudioOpen}
           onClose={() => setIsVoiceStudioOpen(false)}
+        />
+      )}
+
+      {/* CENTRAL INTERATIVA DE EVOLUÇÃO, REGRESSÃO & SABEDORIA DO ALUNO (EXCLUSIVO PAGANTES) */}
+      {performanceHubTab && isPaidBase35User && (
+        <StudentPerformanceHubModal
+          isOpen={Boolean(performanceHubTab)}
+          onClose={() => setPerformanceHubTab(null)}
+          userName={currentUser || 'Soldado'}
+          stats={stats}
+          telemetry={liveTelemetry}
+          allQuestions={questions}
+          initialTab={performanceHubTab}
+          isPaidAccess={isPaidBase35User}
+          onRequestUpgrade={() =>
+            trialStatus.isTrial
+              ? requestTrialUpgrade('Central de Estatísticas, Evolução & Sabedoria do Aluno')
+              : requestBase35Upgrade('Central de Estatísticas, Evolução & Sabedoria do Aluno')
+          }
+          onTrainSubject={(catId) => {
+            setSelectedCategory(catId);
+            setSelectedSimulado('all');
+            setSmartFilter('all');
+            setBlitzQuestionsOverride(null);
+            setGameSessionNonce((p) => p + 1);
+            setActiveMode('quiz');
+          }}
+          onStartWeakPointsBlitz={handleStartWeakPointsBlitz}
+          onOpenMistakes={() => setIsMistakeNotebookOpen(true)}
+          onOpenSundaySimulado={handleOpenSundaySimuladoGuarded}
+          onOpenTaf={() => guardBase35('Central TAF & IA Coach Físico Personalizado', () => setIsTafOpen(true))}
+          onOpenGoldenNotebook={() =>
+            guardBase35('Caderno de Ouro ⭐ (Favoritas & Notas na Nuvem)', () => setGoldenNotebookTab('bookmarks'))
+          }
         />
       )}
 
