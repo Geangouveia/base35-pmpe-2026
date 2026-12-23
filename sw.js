@@ -1,4 +1,4 @@
-const CACHE_NAME = 'base35-pmpe-cache-v38-auto-refresh';
+const CACHE_NAME = 'base35-pmpe-cache-v39-student-evolution-hub';
 const ASSETS_TO_CACHE = [
   './manifest.json',
   './logo-base35.jpg',
